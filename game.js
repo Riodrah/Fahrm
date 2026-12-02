@@ -1331,7 +1331,6 @@ function hudBox(x, y, icon, txt, alignRight) {
 function drawHUD() {
   drawSunBar();
   const top = safeT + BAR_H + 4, m = mode();
-  hudBox(LW - 4, top, null, clockText(), true);
   if (m === 'plow' || m === 'sow') {
     hudBox(4, top, 'sack', String(wk.seeds));
     const plowed = cellCount(PLOWED) + cellCount(SPROUT), tot = COLS * ROWS;
