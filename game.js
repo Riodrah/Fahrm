@@ -1393,13 +1393,13 @@ function drawIntro() {
   R(0, 0, LW, LH, 'rgba(8,12,24,0.55)');
   const d = DAYS[dayIdx];
   let y = Math.max(safeT + 12, Math.round(LH * 0.16));
-  drawText('WOCHE ' + save.week, LW / 2, y, 1, '#bbb', PAL.out, 'center');
+  drawText('WOCHE ' + (d.mode === 'sunday' ? save.week - 1 : save.week), LW / 2, y, 1, '#bbb', PAL.out, 'center');
   y += 14;
   const sc = Math.min(14, Math.floor((LW - 30) / 11));
   const pop = Math.min(1, (t - introAt) / 0.25);
   const s2 = Math.max(2, Math.round(sc * (0.6 + 0.4 * pop)));
   drawTitle(d.k, LW / 2, y + Math.round((sc - s2) * 3.5), s2);
-  y += 7 * sc + 14;
+  y += 9 * sc + 8;   // Platz für den Schatten der großen Buchstaben
   drawText(d.name, LW / 2, y, 2, '#fff', PAL.out, 'center');
   y += 24;
   d.hint.forEach((h, i) => drawText(h, LW / 2, y + i * 11, 1, i === d.hint.length - 1 && d.mode === 'harvest' ? PAL.redHi : PAL.y1, PAL.out, 'center'));
@@ -1571,9 +1571,14 @@ function drawSunday() {
 function render() {
   const m = mode();
   if (state === 'menu') { drawFieldWorld(); drawMenu(); }
-  else if (state === 'pay' || (state === 'intro' && m === 'pay')) { drawPay(); if (state === 'intro') drawIntro(); }
-  else if (state === 'shop' || (state === 'intro' && m === 'shop')) { drawShop(); if (state === 'intro') drawIntro(); }
-  else if (state === 'sunday' || (state === 'intro' && m === 'sunday')) { drawSunday(); if (state === 'intro') drawIntro(); }
+  else if (state === 'intro' && (m === 'pay' || m === 'shop' || m === 'sunday')) {
+    R(0, 0, LW, LH, '#1c1408');
+    for (let y = 0; y < LH; y += 8) R(0, y, LW, 1, '#2a1e10');
+    drawIntro();
+  }
+  else if (state === 'pay') drawPay();
+  else if (state === 'shop') drawShop();
+  else if (state === 'sunday') drawSunday();
   else {
     if (m === 'drive') drawDriveWorld(); else drawFieldWorld();
     if (state === 'play') drawHUD();
