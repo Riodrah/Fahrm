@@ -14,7 +14,7 @@ Online: https://riodrah.github.io/Fahrm/
 |-----|--------------|
 | **MO – Pflügen** | Das Feld ist nur Erde voller Steine. Steine mit dem Pflug hinter dem Trecker einsammeln. Jeder Stein gibt **Samen**. |
 | **DI – Säen** | Der Trecker mit Sämaschine fährt allein über das Feld. **Tippen** sät einen Setzling, und ein runder Bereich wird grün. |
-| **MI – Ernten** | Mit dem Mähdrescher ernten und das Korn zum Hänger links am Feld bringen. 3 Steine bedeuten: kaputt. Jeder Hänger fasst **500 Korn**. |
+| **MI – Ernten** | Mit dem Mähdrescher ernten und das Korn zu den Hängern links am Feld bringen. Jeder Hänger fasst **500 Korn**. Über Nacht kommen neue Steine aufs Feld. Triffst du einen, qualmt der Motor und der Mähdrescher steht 3 Sekunden still. |
 | **DO – Liefern** | Mit dem Trecker und deinen Hängern zur Scheune fahren. Vormittags geht es über die Landstraße mit Autos und Rehen. Ab Nachmittag kommt die Stadt mit vielen Autos und Menschen. Zu viel Schaden kostet Hänger und deren Korn. |
 | **FR – Zahltag** | Das angekommene Korn wird zu Geld: **4 Korn = 1 €**. |
 | **SA – Händler** | Upgrades kaufen: Feldgröße, Tempo, Mähwerk, Hänger (bis 5), Korntank, Grubber, Samen, Panzerung. |
