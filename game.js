@@ -194,6 +194,15 @@ const SACK = ['.t.t.', '..t..', '.###.', '#####', '##€##', '#####', '#####', '
 const drawSack = (x, y) => bitmap(SACK, x, y, (ch, r, b) => ch === 't' ? PAL.woodDk : ch === '€' ? PAL.g1 : b < 2 ? '#ecd8a8' : '#c8a868');
 const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
 const drawHeart = (x, y, col) => bitmap(HEART, x, y, (ch, r, b) => r === 1 && b === 1 ? '#ffd0c0' : col);
+// Lautsprecher-Knopf (an: Schallwellen, aus: rotes X)
+const SPK_ON = ['...#....w..', '..##..w..w.', '####...w..w', '####...w..w', '####...w..w', '..##..w..w.', '...#....w..'];
+const SPK_OFF = ['...#.......', '..##..x...x', '####...x.x.', '####....x..', '####...x.x.', '..##..x...x', '...#.......'];
+function soundButton(cx, y, muted) {
+  const w = 21, h = 15, x = Math.round(cx - w / 2);
+  panel(x, y, w, h);
+  bitmap(muted ? SPK_OFF : SPK_ON, x + 5, y + 4, (ch, r) => ch === 'x' ? PAL.redHi : ch === 'w' ? PAL.y1 : r === 0 || r === 6 || ch === '#' && r < 2 ? '#fff' : '#d0d0d0');
+  return { x: x - 10, y: y - 8, w: w + 20, h: h + 16 };
+}
 const COIN = ['.###.', '#yyy#', '#y#y#', '#yyy#', '.###.'];
 
 // ---------- Sound: Chiptune-Synthesizer (Web Audio) ----------
@@ -1344,7 +1353,7 @@ function drawMenu() {
   y += ph + 16;
   if (Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM STARTEN', LW / 2, y, LW >= 230 ? 2 : 1, '#fff', PAL.out, 'center');
   const byy = LH - safeB - 23;
-  ui.sound = button('TON: ' + (Snd.muted ? 'AUS' : 'AN'), LW / 2, byy, Snd.muted ? '#aaa' : '#fff');
+  ui.sound = soundButton(LW / 2, byy, Snd.muted);
   ui.install = null;
   const offer = App.offer;
   if (offer) ui.install = button('APP INSTALLIEREN', LW / 2, byy - 25, PAL.y1);
