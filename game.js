@@ -82,7 +82,7 @@ const FONT = {
   U:[17,17,17,17,17,17,14], V:[17,17,17,17,17,10,4], W:[17,17,17,21,21,21,10], X:[17,17,10,4,10,17,17],
   Y:[17,17,10,4,4,4,4], Z:[31,1,2,4,8,16,31],
   'Ä':[17,0,14,17,31,17,17], 'Ö':[17,0,14,17,17,17,14], 'Ü':[17,0,17,17,17,17,14],
-  0:[14,17,19,21,25,17,14], 1:[4,12,4,4,4,4,14], 2:[14,17,1,2,4,8,31], 3:[31,2,4,2,1,17,14],
+  0:[14,17,17,17,17,17,14], 1:[4,12,4,4,4,4,14], 2:[14,17,1,2,4,8,31], 3:[31,2,4,2,1,17,14],
   4:[2,6,10,18,31,2,2], 5:[31,16,30,1,1,17,14], 6:[6,8,16,30,17,17,14], 7:[31,1,2,4,8,8,8],
   8:[14,17,17,14,17,17,14], 9:[14,17,17,15,1,2,12],
   ':':[0,12,12,0,12,12,0], '!':[4,4,4,4,4,0,4], '-':[0,0,0,31,0,0,0], '+':[0,4,4,31,4,4,0],
@@ -794,38 +794,92 @@ function drawHeart(x, y, col) {
   for (let r = 0; r < 6; r++) for (let b = 0; b < 7; b++) if ((HEART[r] >> (6 - b)) & 1) R(x + b + 1, y + r + 1, 1, 1, PAL.out);
   for (let r = 0; r < 6; r++) for (let b = 0; b < 7; b++) if ((HEART[r] >> (6 - b)) & 1) R(x + b, y + r, 1, 1, r === 1 && b === 1 ? '#ffd0c0' : col);
 }
+// Tagesbalken über die ganze obere Kante: Himmel von Morgen bis Nacht, Sonne wandert mit
+const BAR_SKY = [[0, '#1c2a5a'], [0.07, '#d8705a'], [0.16, '#f4c27a'], [0.28, '#7fc8f0'], [0.72, '#7fc8f0'],
+                 [0.84, '#f6b45a'], [0.93, '#c8504a'], [1, '#1c2050']].map(([p, c]) => [p, hex(c)]);
+const SUN = [0b0011100, 0b0111110, 0b1111111, 0b1111111, 0b1111111, 0b0111110, 0b0011100];
+function barSky(p) {
+  for (let i = 0; i < BAR_SKY.length - 1; i++) {
+    const a = BAR_SKY[i], b = BAR_SKY[i + 1];
+    if (p <= b[0]) { const k = (p - a[0]) / (b[0] - a[0]); return a[1].map((v, j) => Math.round(v + (b[1][j] - v) * k)); }
+  }
+  return BAR_SKY[BAR_SKY.length - 1][1];
+}
+const BAR_H = 16;
+function drawSunBar() {
+  const y0 = 0, h = safeT + BAR_H;
+  for (let x = 0; x < LW; x++) {
+    const c = barSky(x / (LW - 1));
+    R(x, y0, 1, h, 'rgb(' + c.join(',') + ')');
+  }
+  // vergangene Zeit leicht abgedunkelt
+  const p = dayProgress(), sx = Math.round(p * (LW - 11)) + 5;
+  R(0, y0, sx, h, 'rgba(0,0,0,0.25)');
+  // Horizont + Kante
+  R(0, h - 3, LW, 2, '#3f7a28'); R(0, h - 1, LW, 1, PAL.out);
+  // Sonne auf einem flachen Bogen (bleibt ganz im Balken)
+  const sy = Math.round(safeT + 6 - Math.sin(p * Math.PI) * 3);
+  const low = p < 0.12 || p > 0.86, col = low ? '#ff8a3a' : '#ffe46a', glow = low ? '#ffb070' : '#fff6b0';
+  if (Math.floor(t * 3) % 2 === 0) for (const [dx, dy] of [[-2, 3], [8, 3], [3, -2], [3, 8]]) R(sx - 3 + dx, sy + dy, 1, 1, glow);
+  for (let r = 0; r < 7; r++) for (let b = 0; b < 7; b++) if ((SUN[r] >> (6 - b)) & 1) {
+    R(sx - 3 + b + 1, sy + r + 1, 1, 1, PAL.out);
+  }
+  for (let r = 0; r < 7; r++) for (let b = 0; b < 7; b++) if ((SUN[r] >> (6 - b)) & 1) {
+    R(sx - 3 + b, sy + r, 1, 1, r < 2 && b < 4 ? glow : col);
+  }
+}
+
+// Kleine Weizenähre als Symbol für die Punkte
+const EAR = ['..#..', '.#.#.', '.###.', '#.#.#', '.###.', '#.#.#', '.###.', '..#..', '..#..', '..#..'];
+function drawEar(x, y) {
+  EAR.forEach((row, r) => [...row].forEach((ch, b) => { if (ch === '#') R(x + b + 1, y + r + 1, 1, 1, PAL.out); }));
+  EAR.forEach((row, r) => [...row].forEach((ch, b) => { if (ch === '#') R(x + b, y + r, 1, 1, r < 7 ? (b < 2 ? PAL.grainHi : PAL.y1) : PAL.y2); }));
+}
+// Runde Tankanzeige, die sich von unten füllt
+function drawTankGauge(cx, cy, r, level, full) {
+  const fillY = cy + (r - 2) - level * (2 * (r - 2) + 1);
+  const blink = full && Math.floor(t * 6) % 2;
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+    const d = Math.hypot(x, y);
+    if (d > r + 0.4) continue;
+    const px = cx + x, py = cy + y;
+    let c;
+    if (d > r - 0.6) c = PAL.out;
+    else if (d > r - 1.6) c = PAL.white;
+    else if (py > fillY) {
+      if (py - fillY < 1.5) c = blink ? '#fff' : PAL.grainHi;            // Kornoberfläche
+      else c = blink ? PAL.redHi : ((x + py) % 5 === 0 ? PAL.grainHi : (y > r * 0.5 ? PAL.y2 : PAL.grain));
+    } else c = (x < -r * 0.3 && y < -r * 0.3) ? PAL.blue2 : PAL.blue4;
+    R(px, py, 1, 1, c);
+  }
+  R(cx - Math.round(r * 0.45), cy - Math.round(r * 0.55), 2, 1, 'rgba(255,255,255,0.7)'); // Glanzpunkt
+}
+
 function drawHUD() {
-  const top = safeT + 4;
-  // Punkte
+  drawSunBar();
+  const top = safeT + BAR_H + 4;
+  // Punkte: Ähre + Zahl
   const sTxt = String(Math.floor(score));
-  const pw = Math.max(44, textW(sTxt, 2) + 10);
-  panel(4, top, pw, 28);
-  drawText('KORN', 8, top + 4, 1, PAL.y1);
-  drawText(sTxt, 8, top + 13, 2, '#fff');
-  // Zeit
+  const pw = textW(sTxt, 2) + 22;
+  panel(4, top, pw, 20);
+  drawEar(8, top + 5);
+  drawText(sTxt, 17, top + 4, 2, '#fff');
+  // Uhrzeit
   const tt = clockText();
-  const low = time <= 10;
+  const late = time <= HOUR * 2;
   const tw = textW(tt, 2) + 10;
-  panel(LW - 4 - tw, top, tw, 28);
-  drawText(time <= HOUR * 2 ? 'BALD NACHT' : 'UHR', LW - 4 - tw + 4, top + 4, 1, PAL.y1);
-  drawText(tt, LW - 4 - tw + 5, top + 13, 2, low && Math.floor(t * 4) % 2 ? PAL.redHi : '#fff');
+  panel(LW - 4 - tw, top, tw, 20);
+  drawText(tt, LW - 4 - tw + 5, top + 4, 2, late && Math.floor(t * 3) % 2 ? '#ffb347' : '#fff');
   // Leben
   for (let i = 0; i < LIVES; i++) {
     const on = !(lives === 1 && Math.floor(t * 3) % 2);
-    drawHeart(LW - 4 - (LIVES - i) * 10, top + 32, i < lives ? (on ? PAL.redHi : '#ff9a7a') : '#4a4a4a');
+    drawHeart(LW - 4 - (LIVES - i) * 10, top + 25, i < lives ? (on ? PAL.redHi : '#ff9a7a') : '#4a4a4a');
   }
   if (!cb.moving && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM LOSFAHREN', LW / 2, LH * 0.38, LW >= 260 ? 2 : 1, '#fff', PAL.out, 'center');
-  // Tankanzeige
-  const by = top + 33, bw = 64;
-  drawText('TANK', 4, by + 1, 1, '#fff');
-  const bx = 30;
-  R(bx - 1, by - 1, bw + 2, 9, PAL.out); R(bx, by, bw, 7, PAL.white); R(bx + 1, by + 1, bw - 2, 5, PAL.blue4);
-  const full = cb.tank >= TANK_MAX, segs = Math.floor((bw - 2) / 4), fill = Math.round(segs * cb.tank / TANK_MAX);
-  for (let i = 0; i < fill; i++) {
-    const col = full ? (Math.floor(t * 6) % 2 ? PAL.redHi : PAL.y1) : (i % 2 ? PAL.grain : PAL.grainHi);
-    R(bx + 1 + i * 4, by + 1, 3, 5, col);
-  }
-  if (full && Math.floor(t * 3) % 2 === 0) drawText('TANK VOLL! AB ZUM ANHÄNGER', LW / 2, by + 14, 1, PAL.y1, PAL.out, 'center');
+  // Tank als Kreis
+  const full = cb.tank >= TANK_MAX, gr = 11;
+  drawTankGauge(4 + gr + 1, top + 25 + gr, gr, cb.tank / TANK_MAX, full);
+  if (full && Math.floor(t * 3) % 2 === 0) drawText('TANK VOLL! AB ZUM ANHÄNGER', LW / 2, top + 30, 1, PAL.y1, PAL.out, 'center');
 }
 
 function drawMenu() {
