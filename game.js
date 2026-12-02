@@ -826,11 +826,6 @@ function drawHUD() {
     R(bx + 1 + i * 4, by + 1, 3, 5, col);
   }
   if (full && Math.floor(t * 3) % 2 === 0) drawText('TANK VOLL! AB ZUM ANHÄNGER', LW / 2, by + 14, 1, PAL.y1, PAL.out, 'center');
-  // Lenk-Pfeile unten
-  const s = steerInput(), ay = LH - safeB - 30;
-  g.globalAlpha = s < 0 ? 1 : 0.35; drawText('<', 10, ay, 3, '#fff');
-  g.globalAlpha = s > 0 ? 1 : 0.35; drawText('>', LW - 10, ay, 3, '#fff', PAL.out, 'right');
-  g.globalAlpha = 1;
 }
 
 function drawMenu() {
