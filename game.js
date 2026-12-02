@@ -688,7 +688,6 @@ function drawBarn() {
   for (let k = y + 4; k < y + h; k += 4) { R(l, k, w / 2, 1, '#9c3824'); R(x, k, w / 2, 1, '#6e2418'); }
   R(x - 1, y, 2, h, '#e0d6c0');
   R(l, y, w, 2, PAL.white); R(l, y + h - 2, w, 2, '#d8cfb8');
-  drawText('FAHRM', x, y + h / 2 + 6, 1, PAL.white, PAL.out, 'center');
   // Scheunentor: zwei Flügel, die nach außen aufschwingen
   const ang = door * Math.PI / 2, len = (w - 12) / 2;
   for (const [hx, dir] of [[l + 6, 1], [l + w - 6, -1]]) {
