@@ -330,7 +330,12 @@ const App = (() => {
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; });
   addEventListener('appinstalled', () => { deferred = null; });
   return {
-    get offer() { return isApp() ? null : deferred ? 'button' : isIOS ? 'ios' : null; },
+    get offer() { return isApp() ? null : deferred ? 'button' : 'help'; },
+    get helpLines() {
+      if (isIOS) return ['IN SAFARI ÖFFNEN,', 'UNTEN AUF  TEILEN  TIPPEN,', 'DANN  ZUM HOME-BILDSCHIRM'];
+      if (touch) return ['IN CHROME OBEN RECHTS', 'AUF DIE 3 PUNKTE TIPPEN,', 'DANN  APP INSTALLIEREN', 'ODER  ZUM STARTBILDSCHIRM'];
+      return ['IN CHROME ODER EDGE', 'RECHTS IN DER ADRESSLEISTE', 'AUF DAS INSTALLIEREN-SYMBOL', 'KLICKEN (BILDSCHIRM MIT PFEIL)'];
+    },
     requestInstall() { wantInstall = true; },
     requestFullscreen() { if (touch && !isApp()) wantFull = true; },
     flush() {
@@ -618,7 +623,8 @@ const inRect = (r, x, y) => r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.
 function onTap(lx, ly) {
   if (state === 'menu') {
     if (inRect(ui.sound, lx, ly)) { Snd.toggleMute(); Snd.click(); return; }
-    if (inRect(ui.install, lx, ly)) { if (App.offer === 'button') { App.requestInstall(); Snd.click(); } return; }
+    if (ui.help) { ui.help = false; Snd.click(); return; }
+    if (inRect(ui.install, lx, ly)) { if (App.offer === 'button') App.requestInstall(); else ui.help = true; Snd.click(); return; }
     if (inRect(ui.reset, lx, ly)) { if (ui.resetArmed) { save = { week: 1, money: 0, up: defUp() }; storeSave(); ui.resetArmed = false; Snd.buzz(); } else { ui.resetArmed = true; Snd.click(); } return; }
     App.requestFullscreen(); startWeek();
   } else if (state === 'intro') {
@@ -1341,12 +1347,20 @@ function drawMenu() {
   ui.sound = button('TON: ' + (Snd.muted ? 'AUS' : 'AN'), LW / 2, byy, Snd.muted ? '#aaa' : '#fff');
   ui.install = null;
   const offer = App.offer;
-  if (offer === 'button') ui.install = button('APP INSTALLIEREN', LW / 2, byy - 25, PAL.y1);
-  else if (offer === 'ios') drawText('ALS APP: TEILEN > ZUM HOME-BILDSCHIRM', LW / 2, byy - 14, 1, '#fff', PAL.out, 'center');
+  if (offer) ui.install = button('APP INSTALLIEREN', LW / 2, byy - 25, PAL.y1);
   if (save.week > 1 || save.money > 0) {
     const ry = byy - (offer ? 50 : 25);
     ui.reset = button(ui.resetArmed ? 'WIRKLICH NEU? TIPPEN' : 'NEUES SPIEL', LW / 2, ry, ui.resetArmed ? PAL.redHi : '#bbb');
   } else ui.reset = null;
+  if (ui.help) {
+    const lines = App.helpLines, pw = Math.min(LW - 12, 180), ph = 34 + lines.length * 11 + 14;
+    const x = Math.round((LW - pw) / 2), y2 = Math.round((LH - ph) / 2);
+    R(0, 0, LW, LH, 'rgba(0,0,0,0.6)');
+    panel(x, y2, pw, ph);
+    drawText('ALS APP INSTALLIEREN', LW / 2, y2 + 8, 1, PAL.y1, PAL.out, 'center');
+    lines.forEach((l, i) => drawText(l, LW / 2, y2 + 26 + i * 11, 1, '#fff', PAL.out, 'center'));
+    drawText('TIPPEN = ZURÜCK', LW / 2, y2 + ph - 12, 1, '#9fb0d0', PAL.out, 'center');
+  }
 }
 function drawIntro() {
   R(0, 0, LW, LH, 'rgba(8,12,24,0.55)');
