@@ -19,6 +19,18 @@ Online: https://riodrah.github.io/Fahrm/
 - Wer das ganze Feld vor der Nacht aberntet und abliefert, bekommt einen Zeitbonus.
 - Der Rekord wird auf dem Gerät gespeichert.
 
+## Als App aufs Handy installieren
+
+Fahrm ist eine installierbare Web-App (PWA). Sie läuft im Vollbild, im Hochformat und nach dem ersten Start auch offline.
+
+- **Android (Chrome):** https://riodrah.github.io/Fahrm/ öffnen und im Startbildschirm des Spiels auf
+  **APP INSTALLIEREN** tippen. Alternativ im Chrome-Menü ⋮ auf „App installieren“ tippen.
+- **iPhone/iPad (Safari):** Seite öffnen, unten auf **Teilen** tippen, dann **„Zum Home-Bildschirm“** wählen.
+
+Danach liegt das Mähdrescher-Icon auf dem Home-Bildschirm.
+
+Die Icons in `icons/` werden mit `node tools/make-icons.js` erzeugt.
+
 ## Starten
 
 Es braucht keinen Build und keine Abhängigkeiten. Einfach `index.html` im Browser öffnen

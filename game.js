@@ -385,7 +385,7 @@ let lives = LIVES, broken = false, door = 1;
 const cam = { x: 0, y: 0 };
 const ap = { tx: 0, ty: 0, t: 0 };
 const sndT = { harv: 0, unload: 0 };
-let soundBtn = null, menuBtn = null;
+let soundBtn = null, menuBtn = null, installBtn = null;
 
 function newWorld(inBarn) {
   buildField();
@@ -409,11 +409,13 @@ function startGame() {
   newWorld(true);
   state = 'play'; score = 0; time = GAME_TIME; stonesHit = 0; lastSec = 99; fieldDone = false; bonus = 0;
   lives = LIVES; broken = false;
+  App.wakeOn();
   Snd.start(); Snd.engineStart(); Snd.startMusic();
 }
 function goMenu() { newWorld(false); state = 'menu'; Snd.click(); Snd.startMusic(); }
 function gameOver() {
   state = 'over'; overAt = t;
+  App.wakeOff();
   if (fieldDone) { bonus = Math.round(time * 10); score += bonus; }
   finalScore = Math.floor(score);
   newBest = finalScore > best;
@@ -429,6 +431,34 @@ function burst(x, y, n, cols, spd = 40) {
   }
 }
 
+// ---------- App: Installieren, Vollbild, Bildschirm an ----------
+const App = (() => {
+  let deferred = null, wake = null, wantInstall = false, wantFull = false;
+  const isApp = () => matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const touch = matchMedia('(pointer: coarse)').matches;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; });
+  addEventListener('appinstalled', () => { deferred = null; });
+  return {
+    // Was der Startbildschirm anbieten soll: 'button' (Android/Chrome), 'ios' (Anleitung) oder nichts
+    get offer() { return isApp() ? null : deferred ? 'button' : isIOS ? 'ios' : null; },
+    requestInstall() { wantInstall = true; },
+    requestFullscreen() { if (touch && !isApp()) wantFull = true; },
+    // Muss in einem Ereignis mit Nutzer-Aktivierung laufen (pointerup / keydown)
+    flush() {
+      if (wantInstall && deferred) { const d = deferred; deferred = null; d.prompt(); d.userChoice.catch(() => {}); }
+      if (wantFull && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+          if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {});
+        }).catch(() => {});
+      }
+      wantInstall = wantFull = false;
+    },
+    async wakeOn() { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {} },
+    wakeOff() { if (wake) { wake.release().catch(() => {}); wake = null; } }
+  };
+})();
+
 // ---------- Eingabe ----------
 const keys = { L: false, R: false };
 const ptrs = new Map();
@@ -442,11 +472,13 @@ const inRect = (r, x, y) => r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.
 function onTap(lx, ly) {
   if (state === 'menu') {
     if (inRect(soundBtn, lx, ly)) { Snd.toggleMute(); Snd.click(); return; }
+    if (inRect(installBtn, lx, ly)) { if (App.offer === 'button') { App.requestInstall(); Snd.click(); } return; }
+    App.requestFullscreen();
     startGame();
   } else if (state === 'play' && !cb.moving) {
     cb.moving = true; Snd.horn();
   } else if (state === 'over' && t - overAt > 1.0) {
-    if (inRect(menuBtn, lx, ly)) goMenu(); else startGame();
+    if (inRect(menuBtn, lx, ly)) goMenu(); else { App.requestFullscreen(); startGame(); }
   }
 }
 addEventListener('pointerdown', e => {
@@ -456,7 +488,7 @@ addEventListener('pointerdown', e => {
   onTap(e.clientX * dpr / px, e.clientY * dpr / px);
 }, { passive: false });
 addEventListener('pointermove', e => { if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, sideOf(e)); });
-addEventListener('pointerup', e => ptrs.delete(e.pointerId));
+addEventListener('pointerup', e => { ptrs.delete(e.pointerId); App.flush(); });
 addEventListener('pointercancel', e => ptrs.delete(e.pointerId));
 addEventListener('blur', () => { ptrs.clear(); keys.L = keys.R = false; });
 addEventListener('contextmenu', e => e.preventDefault());
@@ -465,14 +497,17 @@ addEventListener('keydown', e => {
   if (k === 'arrowleft' || k === 'a') keys.L = true;
   else if (k === 'arrowright' || k === 'd') keys.R = true;
   else if (k === 'm') { Snd.init(); Snd.toggleMute(); }
-  else if (k === ' ' || k === 'enter') { Snd.init(); onTap(-1, -1); }
+  else if (k === ' ' || k === 'enter') { Snd.init(); onTap(-1, -1); App.flush(); }
 });
 addEventListener('keyup', e => {
   const k = e.key.toLowerCase();
   if (k === 'arrowleft' || k === 'a') keys.L = false;
   else if (k === 'arrowright' || k === 'd') keys.R = false;
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) Snd.suspend(); else Snd.resume(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) Snd.suspend();
+  else { Snd.resume(); if (state === 'play') App.wakeOn(); }
+});
 
 // ---------- Update ----------
 function autopilot(dt) {
@@ -830,6 +865,16 @@ function drawMenu() {
   panel(bx, byy, bw, bh);
   drawText(label, LW / 2, byy + 4, 1, Snd.muted ? '#aaa' : '#fff', PAL.out, 'center');
   soundBtn = { x: bx - 6, y: byy - 6, w: bw + 12, h: bh + 12 };
+  installBtn = null;
+  const offer = App.offer;
+  if (offer === 'button') {
+    const il = 'APP INSTALLIEREN', iw = textW(il) + 14, ix = Math.round((LW - iw) / 2), iy = byy - bh - 10;
+    panel(ix, iy, iw, bh);
+    drawText(il, LW / 2, iy + 4, 1, PAL.y1, PAL.out, 'center');
+    installBtn = { x: ix - 6, y: iy - 5, w: iw + 12, h: bh + 9 };
+  } else if (offer === 'ios') {
+    drawText('ALS APP: TEILEN > ZUM HOME-BILDSCHIRM', LW / 2, byy - 14, 1, '#fff', PAL.out, 'center');
+  }
 }
 
 function drawOver() {

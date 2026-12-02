@@ -1,10 +1,20 @@
 {
+  "id": "./",
   "name": "Fahrm – Der kleine Mähdrescher",
   "short_name": "Fahrm",
+  "description": "Retro-Mähdrescherspiel: Korn ernten von Sonnenaufgang bis zur Nacht.",
+  "lang": "de",
   "start_url": "./",
+  "scope": "./",
   "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
   "orientation": "portrait",
   "background_color": "#2f5a1e",
   "theme_color": "#2f5a1e",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }
