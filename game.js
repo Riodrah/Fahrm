@@ -1565,8 +1565,7 @@ function drawIntro() {
   y += 9 * sc + 8;   // Platz für den Schatten der großen Buchstaben
   drawText(d.name, LW / 2, y, 2, '#fff', PAL.out, 'center');
   y += 24;
-  d.hint.forEach((h, i) => drawText(h, LW / 2, y + i * 11, 1, i === d.hint.length - 1 && d.mode === 'harvest' ? PAL.redHi : PAL.y1, PAL.out, 'center'));
-  y += d.hint.length * 11 + 16;
+  y += 4;
   if (d.mode === 'sow') { drawSack(LW / 2 - 24, y); drawText(String(wk.seeds) + ' SAMEN', LW / 2 - 12, y + 1, 1, '#fff'); y += 18; }
   if (d.mode === 'drive') { drawEar(LW / 2 - 24, y); drawText(Math.floor(wk.harvest) + ' KORN', LW / 2 - 12, y + 2, 1, '#fff'); y += 18; }
   if (t - introAt > 0.6 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM STARTEN', LW / 2, y + 6, LW >= 230 ? 2 : 1, '#fff', PAL.out, 'center');
