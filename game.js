@@ -843,7 +843,6 @@ function drawMenu() {
   drawTitle('FAHRM', LW / 2, y + bob, sc);
   y += 7 * sc + 14;
   const lines = [
-    ['AUS DER SCHEUNE FAHREN', '#fff'],
     ['KORN ZUM TRECKER LINKS', PAL.y1],
     ['3 STEINE = KAPUTT!', PAL.redHi]
   ];
