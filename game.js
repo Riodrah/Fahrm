@@ -27,9 +27,8 @@ const DAYS = [
   { k: 'DI', name: 'SÄEN', mode: 'sow', hint: ['DER TRECKER FÄHRT VON ALLEIN', 'TIPPEN = SAMEN SÄEN', 'NUR AUF GEPFLÜGTEM ACKER'] },
   { k: 'MI', name: 'ERNTEN', mode: 'harvest', hint: ['KORN ERNTEN', 'ZUM HÄNGER LINKS BRINGEN', 'STEINEN AUSWEICHEN!'] },
   { k: 'DO', name: 'LIEFERN', mode: 'drive', hint: ['MIT DEN HÄNGERN ZUR SCHEUNE', 'DIE HÄNGER DÜRFEN', 'NICHTS BERÜHREN!'] },
-  { k: 'FR', name: 'ZAHLTAG', mode: 'pay', hint: ['4 KORN = 1 €'] },
-  { k: 'SA', name: 'HÄNDLER', mode: 'shop', hint: ['GELD AUSGEBEN'] },
-  { k: 'SO', name: 'RUHETAG', mode: 'sunday', hint: ['AUSRUHEN UND SPEICHERN'] }
+  { k: 'SA', name: 'ZAHLTAG', mode: 'pay', hint: ['4 KORN = 1 €'] },
+  { k: 'SO', name: 'HÄNDLER', mode: 'shop', hint: ['GELD AUSGEBEN'] }
 ];
 
 // ---------- Upgrades + Spielstand ----------
@@ -336,6 +335,23 @@ const Snd = (() => {
     crash() { noise(0.4, { vol: 0.7, freq: 900, type: 'lowpass' }); tone(180, 0.25, { vol: 0.2, slide: 50 }); },
     carHorn() { tone(330, 0.18, { vol: 0.08, hold: true }); tone(415, 0.18, { vol: 0.08, hold: true }); },
     boom() { noise(0.9, { vol: 0.9, freq: 500, type: 'lowpass' }); tone(160, 0.8, { vol: 0.3, slide: 30 }); },
+    clink(p) {   // Münze fällt ins Portemonnaie, wird mit der Zeit höher
+      if (!A) return;
+      const f = (1300 + p * 1100) * (0.97 + Math.random() * 0.06);
+      tone(f, 0.04, { type: 'square', vol: 0.07 });
+      tone(f * 1.5, 0.1, { type: 'square', vol: 0.06, when: 0.035 });
+      tone(f * 2.76, 0.18, { type: 'triangle', vol: 0.05, when: 0.01 });
+      noise(0.03, { vol: 0.1, freq: 7000, type: 'highpass' });
+    },
+    kaching() {   // Kasse klingelt
+      if (!A) return;
+      tone(110, 0.09, { type: 'square', vol: 0.22, slide: 60 });
+      noise(0.1, { vol: 0.35, freq: 3200, type: 'bandpass', q: 1.5, when: 0.05 });
+      tone(2637, 0.9, { type: 'triangle', vol: 0.16, when: 0.08 });
+      tone(3951, 0.7, { type: 'triangle', vol: 0.08, when: 0.1 });
+      arp(['C6', 'E6', 'G6', 'C7', 'E7', 'G7'], 0.055, { vol: 0.1, when: 0.18 });
+      arp(['C5', 'G5', 'C6'], 0.12, { vol: 0.12, when: 0.5, dur: 0.3, hold: true });
+    },
     coin() { tone(988, 0.05, { vol: 0.1 }); tone(1319, 0.12, { when: 0.05, vol: 0.1 }); },
     buy() { arp(['C6', 'E6', 'G6', 'C7'], 0.06, { vol: 0.12 }); },
     tick(last) { tone(last ? 1600 : 1100, 0.07, { vol: 0.13 }); },
@@ -631,20 +647,16 @@ function setupDay(i) {
   else if (m === 'pay') {
     wk.delivered = Math.round(wk.harvest * wk.trailersLeft / wk.trailersStart);
     wk.earned = Math.floor(wk.delivered / KORN_PER_EURO);
-    save.money += wk.earned;
+    startPay(save.money, wk.earned);
+    save.money += wk.earned; storeSave();
   }
-  else if (m === 'sunday') { save.week += 1; storeSave(); }
   if (m === 'plow') preloadSets('plow'); if (m === 'sow') preloadSets('seeder'); if (m === 'drive') preloadSets('tractor');
   state = 'intro'; introAt = t;
   Snd.fanfare();
 }
 function beginDay() {
   const m = mode();
-  if (m === 'pay' || m === 'shop' || m === 'sunday') {
-    state = m; overAt = t;
-    if (m === 'sunday') { Snd.stopMusic(); Snd.snoreOn(); }
-    return;
-  }
+  if (m === 'pay' || m === 'shop') { state = m; overAt = t; if (m === 'pay') pay.go = true; return; }
   state = 'play';
   Snd.ignition(); setTimeout(() => { if (state === 'play') Snd.engineStart(); }, 600); Snd.startMusic(); App.wakeOn();
   if (m === 'sow') { addFloat(cb.x + 40, cb.y - 30, 'TIPPEN = SÄEN', PAL.y1); Snd.rooster(); }
@@ -685,11 +697,10 @@ function onTap(lx, ly) {
   } else if (state === 'dayend') {
     if (t - overAt > 1) setupDay(dayIdx + 1);
   } else if (state === 'pay') {
-    if (t - overAt > 1.2) setupDay(5);
+    if (pay.done) { if (t - pay.doneAt > 0.6) setupDay(5); }
+    else pay.fast = true;                       // Tippen = schneller klimpern
   } else if (state === 'shop') {
     shopTap(lx, ly);
-  } else if (state === 'sunday') {
-    if (t - overAt > 1) { Snd.snoreOff(); startWeek(); }
   }
 }
 addEventListener('pointerdown', e => {
@@ -1102,7 +1113,7 @@ function update(dt) {
     const m = mode();
     if (m === 'drive') updateDrive(dt); else if (m === 'sow') updateSow(dt); else updateField(dt, true);
   } else if (state === 'dayend' && endReason === 'broken') smoke(1, dt);
-  else if (state === 'pay' && Math.random() < 0.3) parts.push({ x: rnd(0, LW), y: -4, vx: rnd(-5, 5), vy: rnd(40, 70), life: 6, coin: true, col: PAL.y1 });
+  else if (state === 'pay') updatePay(dt);
 }
 
 // ---------- Tageszeit ----------
@@ -1545,7 +1556,7 @@ function drawIntro() {
   R(0, 0, LW, LH, 'rgba(8,12,24,0.55)');
   const d = DAYS[dayIdx];
   let y = Math.max(safeT + 12, Math.round(LH * 0.16));
-  drawText('WOCHE ' + (d.mode === 'sunday' ? save.week - 1 : save.week), LW / 2, y, 1, '#bbb', PAL.out, 'center');
+  drawText('WOCHE ' + save.week, LW / 2, y, 1, '#bbb', PAL.out, 'center');
   y += 14;
   const sc = Math.min(14, Math.floor((LW - 30) / 11));
   const pop = Math.min(1, (t - introAt) / 0.25);
@@ -1577,22 +1588,89 @@ function drawDayEnd() {
   lines.forEach(([s, c], i) => drawText(s, LW / 2, y + 30 + i * 13, 1, c, PAL.out, 'center'));
   if (t - overAt > 1 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = WEITER', LW / 2, y + ph + 8, 1, '#fff', PAL.out, 'center');
 }
+let pay = { coins: [], n: 0, done: true };
+const walletPos = () => ({ x: Math.round(LW / 2), y: Math.round(Math.min(LH - safeB - 70, LH * 0.66)) });
+function startPay(from, earned) {
+  const n = earned > 0 ? clamp(Math.round(earned / 4), 6, 70) : 0;
+  pay = { from, target: from + earned, shown: from, earned, n, spawned: 0, landed: 0, acc: 0, coins: [], bump: 0, pop: 0,
+          fast: false, go: false, done: false, doneAt: 0, sparks: [] };
+}
+function updatePay(dt) {
+  const P = pay;
+  if (!P.go) return;
+  if (P.n === 0) { if (!P.done) { P.done = true; P.doneAt = t; Snd.buzz(); } return; }
+  const w = walletPos(), G = 520;
+  P.acc += dt * (P.fast ? 70 : Math.max(9, P.n / 2.4));
+  while (P.acc >= 1 && P.spawned < P.n) {
+    P.acc -= 1;
+    const i = P.spawned++, val = Math.floor(P.earned * (i + 1) / P.n) - Math.floor(P.earned * i / P.n);
+    const x0 = rnd(12, LW - 12), y0 = rnd(-30, -6), tx = w.x + rnd(-14, 14), ty = w.y - 14, T = rnd(0.5, 0.8);
+    P.coins.push({ x: x0, y: y0, vx: (tx - x0) / T, vy: (ty - y0 - 0.5 * G * T * T) / T, t: 0, T, spin: rnd(0, 8), val });
+  }
+  for (let i = P.coins.length - 1; i >= 0; i--) {
+    const c = P.coins[i];
+    c.t += dt; c.x += c.vx * dt; c.vy += G * dt; c.y += c.vy * dt; c.spin += dt * 14;
+    if (c.t < c.T) continue;
+    P.coins.splice(i, 1);
+    P.landed++; P.shown += c.val; P.bump = 1; P.pop = 1;
+    Snd.clink(P.landed / P.n);
+    for (let k = 0; k < 4; k++) P.sparks.push({ x: c.x, y: w.y - 14, vx: rnd(-50, 50), vy: rnd(-70, -20), life: rnd(0.25, 0.5), col: pick(['#fff6b0', PAL.y1, '#ffffff']) });
+  }
+  P.bump = Math.max(0, P.bump - dt * 7); P.pop = Math.max(0, P.pop - dt * 5);
+  for (let i = P.sparks.length - 1; i >= 0; i--) { const k = P.sparks[i]; k.x += k.vx * dt; k.y += k.vy * dt; k.vy += 160 * dt; if ((k.life -= dt) <= 0) P.sparks.splice(i, 1); }
+  if (!P.done && P.landed >= P.n) {
+    P.done = true; P.doneAt = t; P.shown = P.target; P.pop = 1.6;
+    Snd.kaching(); vibrate([30, 40, 60]);
+    for (let k = 0; k < 36; k++) { const a = rnd(0, Math.PI * 2), v = rnd(40, 120); P.sparks.push({ x: w.x, y: w.y - 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: rnd(0.5, 1.1), col: pick(['#fff6b0', PAL.y1, '#ffffff', '#9fe08a']) }); }
+  }
+}
+function drawCoin(x, y, spin) {
+  x = Math.round(x); y = Math.round(y);
+  const w = [7, 5, 3, 5][Math.floor(spin) % 4], h = 7, l = x - (w >> 1);
+  R(l - 1, y - 4, w + 2, h + 2, PAL.out);
+  R(l, y - 3, w, h, PAL.y2); R(l, y - 3, w, 1, '#fff6b0'); R(l, y - 3, 1, h, PAL.y1);
+  if (w >= 5) { R(l + 1, y - 2, w - 2, h - 2, PAL.y1); R(x, y - 1, 1, 3, PAL.y2); }
+}
+function drawWallet(cx, cy, bump, fill) {
+  const w = 56 + Math.round(bump * 4), h = 34 - Math.round(bump * 3);
+  const x = Math.round(cx - w / 2), y = Math.round(cy - 12 + bump * 3);
+  // Öffnung mit Münzen darin
+  R(x + 3, y - 7, w - 6, 9, PAL.out); R(x + 4, y - 6, w - 8, 7, '#2a140a');
+  const fh = Math.round(6 * fill);
+  if (fh > 0) { R(x + 5, y + 1 - fh, w - 10, fh, PAL.y2); for (let i = x + 6; i < x + w - 7; i += 5) R(i, y + 1 - fh, 3, 1, '#fff6b0'); }
+  // Leder
+  R(x, y, w, h, PAL.out); R(x + 1, y + 1, w - 2, h - 2, '#8a4a20');
+  R(x + 1, y + 1, w - 2, 2, '#b46c32'); R(x + 1, y + h - 3, w - 2, 2, '#5e3014'); R(x + 1, y + 1, 2, h - 2, '#a05a28');
+  for (let i = x + 5; i < x + w - 5; i += 4) { R(i, y + 4, 2, 1, '#d8a060'); R(i, y + h - 6, 2, 1, '#d8a060'); }
+  // Verschluss
+  const my = y + Math.round(h / 2) - 4;
+  R(cx - 7, my - 1, 14, 10, PAL.out); R(cx - 6, my, 12, 8, PAL.y2); R(cx - 6, my, 12, 2, PAL.y1); R(cx - 1, my + 3, 2, 2, '#fff6b0');
+}
 function drawPay() {
   R(0, 0, LW, LH, '#2a1c10');
   for (let y = 0; y < LH; y += 8) R(0, y, LW, 1, '#3a2818');
-  drawParts();
-  const pw = Math.min(LW - 16, 200), ph = 120, x = Math.round((LW - pw) / 2), y = Math.round(Math.max(safeT + 20, LH * 0.25));
-  panel(x, y, pw, ph);
-  drawText('ZAHLTAG', LW / 2, y + 8, 2, PAL.y1, PAL.out, 'center');
-  drawText('GELIEFERT: ' + wk.trailersLeft + ' / ' + wk.trailersStart + ' HÄNGER', LW / 2, y + 30, 1, '#fff', PAL.out, 'center');
-  const k = Math.min(1, (t - overAt) / 1.5);
-  const korn = Math.floor(wk.delivered * k), eur = Math.floor(wk.earned * k);
-  if (k < 1 && Math.floor(t * 20) % 3 === 0 && wk.earned > 0) Snd.coin();
-  drawText(korn + ' KORN', LW / 2, y + 44, 1, PAL.y1, PAL.out, 'center');
-  drawText('=', LW / 2, y + 55, 1, '#bbb', PAL.out, 'center');
-  drawText(eur + ' €', LW / 2, y + 66, 3, PAL.y1, PAL.y3, 'center');
-  drawText('KONTO: ' + (save.money - wk.earned + eur) + ' €', LW / 2, y + 98, 1, '#fff', PAL.out, 'center');
-  if (t - overAt > 1.2 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = ZUM HÄNDLER', LW / 2, y + ph + 10, 1, '#fff', PAL.out, 'center');
+  const P = pay, w = walletPos();
+  let y = safeT + 12;
+  drawText('ZAHLTAG', LW / 2, y, 2, PAL.y1, PAL.out, 'center');
+  y += 22;
+  const pw = Math.min(LW - 16, 200), ph = 30, px0 = Math.round((LW - pw) / 2);
+  panel(px0, y, pw, ph);
+  drawText('GELIEFERT: ' + wk.trailersLeft + ' / ' + wk.trailersStart + ' HÄNGER', LW / 2, y + 6, 1, '#fff', PAL.out, 'center');
+  drawText(wk.delivered + ' KORN = ' + wk.earned + ' €', LW / 2, y + 18, 1, PAL.y1, PAL.out, 'center');
+  // Kontostand
+  const ky = Math.round((y + ph + w.y - 26) / 2) - 12;
+  drawText('KONTO', LW / 2, ky, 1, '#bbb', PAL.out, 'center');
+  const big = P.pop > 0.5 ? 4 : 3, col = P.pop > 0.2 ? '#fff6b0' : PAL.y1;
+  drawText(Math.floor(P.shown) + ' €', LW / 2, ky + 12 - (big - 3) * 3, big, col, PAL.y3, 'center');
+  // Münzen hinter der Vorderseite, dann Portemonnaie
+  for (const c of P.coins) drawCoin(c.x, c.y, c.spin);
+  drawWallet(w.x, w.y, P.bump, P.n ? P.landed / P.n : 0);
+  for (const k of P.sparks) R(Math.round(k.x), Math.round(k.y), k.life > 0.3 ? 2 : 1, k.life > 0.3 ? 2 : 1, k.col);
+  if (P.done) {
+    const msg = P.earned > 0 ? '+' + P.earned + ' €' : 'KEIN KORN GELIEFERT';
+    drawText(msg, LW / 2, w.y + 30, P.earned > 0 ? 2 : 1, P.earned > 0 ? '#9fe08a' : PAL.redHi, PAL.out, 'center');
+    if (t - P.doneAt > 0.6 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = ZUM HÄNDLER', LW / 2, w.y + 50, 1, '#fff', PAL.out, 'center');
+  } else if (t - overAt > 1.5) drawText('TIPPEN = SCHNELLER', LW / 2, w.y + 34, 1, '#887050', PAL.out, 'center');
 }
 function drawMerchantScene(x0, y0, w, h) {
   // Holzwand mit Regalen
@@ -1642,10 +1720,10 @@ function drawShop() {
     drawText(max ? 'MAX' : cost + ' €', x0 + w - 6, ry + (rh >= 26 ? 15 : 4), 1, max ? '#9fe08a' : afford ? PAL.y1 : '#c06050', null, 'right');
     ui.rows.push({ x: x0, y: ry, w, h: rh - 3, i });
   });
-  ui.done = button('FERTIG >', LW / 2, Math.min(LH - safeB - 20, y + UPG.length * rh + 6), '#9fe08a');
+  ui.done = button('NEUE WOCHE >', LW / 2, Math.min(LH - safeB - 20, y + UPG.length * rh + 6), '#9fe08a');
 }
 function shopTap(lx, ly) {
-  if (inRect(ui.done, lx, ly)) { Snd.click(); setupDay(6); return; }
+  if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; storeSave(); startWeek(); return; }
   for (const r of ui.rows || []) if (inRect(r, lx, ly)) {
     const u = UPG[r.i], lv = save.up[u.id];
     if (lv < umax(u) && save.money >= COST[lv]) {
@@ -1653,84 +1731,16 @@ function shopTap(lx, ly) {
     } else { Snd.buzz(); ui.flash = { i: r.i, t, ok: false }; }
   }
 }
-let VEH_UP = null;
-function drawSunday() {
-  const w = Math.min(LW - 10, 240), x0 = Math.round((LW - w) / 2);
-  // Wand + Boden
-  R(0, 0, LW, LH, '#d8b878');
-  for (let x = 0; x < LW; x += 6) R(x, 0, 2, LH, '#c9a868');
-  const floorY = Math.round(Math.min(LH * 0.62, safeT + w * 0.95));
-  R(0, floorY, LW, LH - floorY, '#8a5a30');
-  for (let y = floorY; y < LH; y += 6) R(0, y, LW, 1, '#6a4424');
-  for (let y = floorY; y < LH; y += 12) for (let x = (y / 6 % 2) * 20; x < LW; x += 40) R(x, y, 1, 6, '#6a4424');
-  R(0, floorY - 3, LW, 3, PAL.woodDk);
-  // Fenster
-  const ww = w - 30, wh = Math.round(w * 0.42), wx = Math.round(LW / 2 - ww / 2), wy = safeT + 14;
-  g.save(); g.beginPath(); g.rect(wx, wy, ww, wh); g.clip();
-  for (let y = 0; y < wh; y++) R(wx, wy + y, ww, 1, y < wh * 0.55 ? (y < wh * 0.25 ? '#7fc8f0' : '#a8dcf8') : (y < wh * 0.6 ? '#6aa845' : '#e6bb4e'));
-  for (let y = Math.round(wh * 0.62); y < wh; y += 3) R(wx, wy + y, ww, 1, '#d9a93e');
-  for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) if (Math.hypot(dx, dy) <= 6) R(wx + ww - 22 + dx, wy + 12 + dy, 1, 1, Math.hypot(dx, dy) > 5 ? '#ffe46a' : '#fff6b0');
-  if (!VEH_UP) VEH_UP = { c: buildCombine(0, 0, 21), tr: buildTractor('none', 0) };
-  g.drawImage(VEH_UP.c, wx + Math.round(ww * 0.3) - 32, wy + Math.round(wh * 0.72) - 32);
-  g.drawImage(VEH_UP.tr, wx + Math.round(ww * 0.72) - 32, wy + Math.round(wh * 0.78) - 32);
-  g.restore();
-  R(wx - 4, wy - 4, ww + 8, 4, PAL.white); R(wx - 4, wy + wh, ww + 8, 4, PAL.white); R(wx - 4, wy, 4, wh, PAL.white); R(wx + ww, wy, 4, wh, PAL.white);
-  R(wx + Math.round(ww / 2) - 1, wy, 3, wh, PAL.white);
-  R(wx - 6, wy + wh + 4, ww + 12, 3, PAL.woodHi);
-  // Lichtstrahl
-  g.save(); g.fillStyle = 'rgba(255,240,170,0.16)'; g.beginPath();
-  g.moveTo(wx, wy + wh); g.lineTo(wx + ww, wy + wh); g.lineTo(wx + ww - 30, floorY + 30); g.lineTo(wx - 40, floorY + 30); g.closePath(); g.fill(); g.restore();
-  // Sessel + Bauer
-  const cx = Math.round(LW / 2), cy = floorY - 4;
-  R(cx - 27, cy - 47, 54, 34, PAL.out); R(cx - 26, cy - 46, 52, 32, '#8e3020'); R(cx - 26, cy - 46, 52, 3, '#b8452e');
-  for (let k = cx - 20; k < cx + 20; k += 8) R(k, cy - 40, 1, 22, '#7a2818');
-  R(cx - 22, cy - 18, 44, 12, PAL.out); R(cx - 21, cy - 17, 42, 10, '#a83a24');
-  R(cx - 25, cy - 6, 4, 8, PAL.woodDk); R(cx + 21, cy - 6, 4, 8, PAL.woodDk);
-  // Bauer
-  R(cx - 9, cy - 30, 19, 17, PAL.out); R(cx - 8, cy - 29, 17, 16, '#3a5aa0');
-  R(cx - 13, cy - 28, 5, 12, PAL.out); R(cx + 9, cy - 28, 5, 12, PAL.out); R(cx - 12, cy - 27, 3, 10, '#c84030'); R(cx + 10, cy - 27, 3, 10, '#c84030');
-  R(cx - 12, cy - 17, 3, 3, PAL.skin); R(cx + 10, cy - 17, 3, 3, PAL.skin);
-  R(cx - 6, cy - 29, 2, 8, '#2a4080'); R(cx + 5, cy - 29, 2, 8, '#2a4080');
-  R(cx - 8, cy - 14, 7, 12, PAL.out); R(cx + 2, cy - 14, 7, 12, PAL.out); R(cx - 7, cy - 13, 5, 10, '#3a5aa0'); R(cx + 3, cy - 13, 5, 10, '#3a5aa0');
-  R(cx - 9, cy - 4, 8, 5, PAL.out); R(cx + 2, cy - 4, 8, 5, PAL.out); R(cx - 8, cy - 3, 6, 3, PAL.woodDk); R(cx + 3, cy - 3, 6, 3, PAL.woodDk);
-  const tilt = Math.round(Math.sin(t * 1.2) * 1);
-  R(cx - 6 + tilt, cy - 43, 13, 13, PAL.out); R(cx - 5 + tilt, cy - 42, 11, 11, PAL.skin);
-  R(cx - 4 + tilt, cy - 37, 3, 1, PAL.out); R(cx + 2 + tilt, cy - 37, 3, 1, PAL.out);
-  R(cx - 4 + tilt, cy - 34, 9, 3, '#8a5a30'); R(cx - 1 + tilt, cy - 33, 2, 1, PAL.skinDk);
-  R(cx - 10 + tilt, cy - 45, 21, 3, PAL.out); R(cx - 9 + tilt, cy - 44, 19, 1, '#e8c860');
-  R(cx - 6 + tilt, cy - 50, 13, 6, PAL.out); R(cx - 5 + tilt, cy - 49, 11, 4, '#e8c860'); R(cx - 5 + tilt, cy - 46, 11, 1, '#a04020');
-  R(cx - 26, cy - 22, 6, 18, PAL.out); R(cx + 20, cy - 22, 6, 18, PAL.out); R(cx - 25, cy - 21, 4, 16, '#b8452e'); R(cx + 21, cy - 21, 4, 16, '#b8452e');
-  // Zzz
-  for (let k = 0; k < 3; k++) {
-    const ph = ((t * 0.5 + k / 3) % 1);
-    g.globalAlpha = 1 - ph;
-    drawText('Z', cx + 10 + ph * 18 + k * 2, cy - 52 - ph * 26, ph > 0.5 ? 2 : 1, '#fff', PAL.out);
-    g.globalAlpha = 1;
-  }
-  // Pflanze
-  const pxp = Math.min(LW - 20, cx + 60);
-  R(pxp - 5, cy - 10, 10, 10, PAL.out); R(pxp - 4, cy - 9, 8, 8, '#b8603a');
-  for (const [dx, dy] of [[-4, -16], [0, -20], [4, -15], [-2, -13], [2, -12]]) { R(pxp + dx - 1, cy + dy - 1, 4, 6, PAL.out); R(pxp + dx, cy + dy, 2, 5, '#3a8a34'); }
-  // Text
-  const py = Math.min(LH - safeB - 70, floorY + 14), pw = Math.min(LW - 16, 190);
-  panel(Math.round((LW - pw) / 2), py, pw, 48);
-  drawText('WOCHE ' + (save.week - 1) + ' GESCHAFFT', LW / 2, py + 7, 1, '#fff', PAL.out, 'center');
-  drawText('GESPEICHERT', LW / 2, py + 18, 1, '#9fe08a', PAL.out, 'center');
-  drawText('KONTO: ' + save.money + ' €', LW / 2, py + 31, 1, PAL.y1, PAL.out, 'center');
-  if (t - overAt > 1 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = NEUE WOCHE', LW / 2, py + 58, 1, '#fff', PAL.out, 'center');
-}
-
 function render() {
   const m = mode();
   if (state === 'menu') { drawFieldWorld(); drawMenu(); }
-  else if (state === 'intro' && (m === 'pay' || m === 'shop' || m === 'sunday')) {
+  else if (state === 'intro' && (m === 'pay' || m === 'shop')) {
     R(0, 0, LW, LH, '#1c1408');
     for (let y = 0; y < LH; y += 8) R(0, y, LW, 1, '#2a1e10');
     drawIntro();
   }
   else if (state === 'pay') drawPay();
   else if (state === 'shop') drawShop();
-  else if (state === 'sunday') drawSunday();
   else {
     if (m === 'drive') drawDriveWorld(); else drawFieldWorld();
     if (state === 'play') drawHUD();
