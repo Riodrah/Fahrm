@@ -472,16 +472,18 @@ function rotateSprite(src, theta) {
   oc.putImageData(img, 0, 0); shc.putImageData(simg, 0, 0);
   return { spr: out, sh };
 }
+const WHEEL_FRAMES = 3;
+const tread = (y, wf) => ((y + wf) % 3 + 3) % 3 === 0 ? PAL.tireHi : PAL.tire;
 const rotSet = base => Array.from({ length: ROT_STEPS }, (_, i) => rotateSprite(base, i * Math.PI * 2 / ROT_STEPS));
 function sprCanvas(draw) { const c = mkCanvas(SPR, SPR), s = c.getContext('2d'); draw((x, y, w, h, col) => { s.fillStyle = col; s.fillRect(x + 32, y + 32, w, h); }); return c; }
 
-function buildCombine(reelFrame, augerOut, hh) {
+function buildCombine(reelFrame, augerOut, hh, wf = 0) {
   return sprCanvas(R => {
     if (augerOut) { R(-31, -4, 22, 4, PAL.out); R(-30, -3, 20, 2, PAL.metal); R(-30, -3, 20, 1, PAL.white); R(-31, -5, 3, 6, PAL.out); R(-30, -4, 1, 4, PAL.metalDk); }
     else { R(-13, -3, 3, 18, PAL.out); R(-12, -2, 1, 16, PAL.metal); }
-    R(-13, 7, 4, 8, PAL.out); R(9, 7, 4, 8, PAL.out); R(-12, 8, 2, 6, PAL.tire); R(10, 8, 2, 6, PAL.tire);
+    R(-13, 7, 4, 8, PAL.out); R(9, 7, 4, 8, PAL.out); for (let y = 8; y < 14; y++) { const c = tread(y, wf); R(-12, y, 2, 1, c); R(10, y, 2, 1, c); }
     R(-15, -17, 6, 12, PAL.out); R(9, -17, 6, 12, PAL.out);
-    for (let y = -16; y < -6; y++) { const c = (y & 1) ? PAL.tireHi : PAL.tire; R(-14, y, 4, 1, c); R(10, y, 4, 1, c); }
+    for (let y = -16; y < -6; y++) { const c = tread(y, wf); R(-14, y, 4, 1, c); R(10, y, 4, 1, c); }
     R(-10, -17, 20, 33, PAL.out); R(-9, -16, 18, 31, PAL.g1);
     R(-9, -16, 1, 31, PAL.g2); R(-9, -16, 18, 1, PAL.g2); R(8, -16, 1, 31, PAL.g3); R(-9, 14, 18, 1, PAL.g3);
     R(-7, -6, 14, 13, PAL.out); R(-6, -5, 12, 11, PAL.g3); R(-5, -4, 10, 9, PAL.grain);
@@ -498,7 +500,7 @@ function buildCombine(reelFrame, augerOut, hh) {
     R(-hh, -27, 1, 6, PAL.g1); R(hh - 1, -27, 1, 6, PAL.g1);
   });
 }
-function buildTractor(impl, w) {
+function buildTractor(impl, w, wf = 0) {
   return sprCanvas(R => {
     if (impl === 'plow') {
       R(-1, 7, 2, 6, PAL.out);
@@ -512,9 +514,9 @@ function buildTractor(impl, w) {
     }
     // Hinterräder
     R(-14, -3, 7, 14, PAL.out); R(7, -3, 7, 14, PAL.out);
-    for (let y = -2; y < 10; y++) { const c = (y & 1) ? PAL.tireHi : PAL.tire; R(-13, y, 5, 1, c); R(8, y, 5, 1, c); }
+    for (let y = -2; y < 10; y++) { const c = tread(y, wf); R(-13, y, 5, 1, c); R(8, y, 5, 1, c); }
     // Vorderräder
-    R(-10, -21, 5, 9, PAL.out); R(5, -21, 5, 9, PAL.out); R(-9, -20, 3, 7, PAL.tire); R(6, -20, 3, 7, PAL.tire);
+    R(-10, -21, 5, 9, PAL.out); R(5, -21, 5, 9, PAL.out); for (let y = -20; y < -13; y++) { const c = tread(y, wf); R(-9, y, 3, 1, c); R(6, y, 3, 1, c); }
     // Motorhaube
     R(-6, -24, 12, 19, PAL.out); R(-5, -23, 10, 17, PAL.red); R(-5, -23, 1, 17, PAL.redHi); R(-5, -23, 10, 1, PAL.redHi);
     R(4, -23, 1, 17, PAL.redDk); R(-3, -22, 6, 1, PAL.redDk); R(-3, -20, 6, 1, PAL.redDk);
@@ -527,10 +529,17 @@ function buildTractor(impl, w) {
 }
 const SPRITES = {};
 function getSet(key, build) { if (!SPRITES[key]) SPRITES[key] = rotSet(build()); return SPRITES[key]; }
-const combineSet = (reel, auger) => { const hh = headerHalf(); return getSet('c' + reel + auger + hh, () => buildCombine(reel, auger, hh)); };
-const plowSet = () => { const w = plowHalf(); return getSet('p' + w, () => buildTractor('plow', w)); };
-const seederSet = () => getSet('s', () => buildTractor('seeder', 26));
-const tractorSet = () => getSet('t', () => buildTractor('none', 0));
+const combineSet = (reel, auger, wf = 0) => { const hh = headerHalf(); return getSet('c' + reel + auger + hh + '_' + wf, () => buildCombine(reel, auger, hh, wf)); };
+const plowSet = (wf = 0) => { const w = plowHalf(); return getSet('p' + w + '_' + wf, () => buildTractor('plow', w, wf)); };
+const seederSet = (wf = 0) => getSet('s_' + wf, () => buildTractor('seeder', 26, wf));
+const tractorSet = (wf = 0) => getSet('t_' + wf, () => buildTractor('none', 0, wf));
+const wheelFrame = dist => Math.floor(dist / 2) % WHEEL_FRAMES;
+function preloadSets(kind) {
+  for (let wf = 0; wf < WHEEL_FRAMES; wf++) {
+    if (kind === 'combine') { combineSet(0, 0, wf); combineSet(0, 1, wf); combineSet(1, 0, wf); combineSet(1, 1, wf); }
+    else if (kind === 'plow') plowSet(wf); else if (kind === 'seeder') seederSet(wf); else tractorSet(wf);
+  }
+}
 const rotIndex = a => { let i = Math.round((a + Math.PI / 2) / (Math.PI * 2) * ROT_STEPS) % ROT_STEPS; return i < 0 ? i + ROT_STEPS : i; };
 
 // ---------- Spielzustand ----------
@@ -599,7 +608,7 @@ function setupDay(i) {
     for (let k = 0; k < trailerCount(); k++) trailers.push({ x: MARGIN / 2, y: MARGIN + 46 + k * 50, fill: 0, head: k === 0 });
     // ein paar zusätzliche Steine, die über Nacht aufs Feld gekommen sind
     for (const st of makeStones(3 + Math.min(5, save.week - 1))) if (!wk.stones.some(o => Math.hypot(o.x - st.x, o.y - st.y) < 24)) wk.stones.push(st);
-    combineSet(0, 0); combineSet(0, 1); combineSet(1, 0); combineSet(1, 1);
+    preloadSets('combine');
   }
   else if (m === 'drive') resetDrive();
   else if (m === 'pay') {
@@ -608,7 +617,7 @@ function setupDay(i) {
     save.money += wk.earned;
   }
   else if (m === 'sunday') { save.week += 1; storeSave(); }
-  if (m === 'plow') plowSet(); if (m === 'sow') seederSet();
+  if (m === 'plow') preloadSets('plow'); if (m === 'sow') preloadSets('seeder'); if (m === 'drive') preloadSets('tractor');
   state = 'intro'; introAt = t;
   Snd.fanfare();
 }
@@ -1057,10 +1066,14 @@ function drawBarnAt(x, y, w, h, doorOpen) {
   }
 }
 function drawVehicle() {
+  const moved = Math.hypot(cb.x - (cb.lx ?? cb.x), cb.y - (cb.ly ?? cb.y));
+  if (moved < 20) cb.odo = (cb.odo || 0) + moved;
+  cb.lx = cb.x; cb.ly = cb.y;
+  const wf = wheelFrame(cb.odo || 0);
   let set;
-  if (cb.kind === 'plow') set = plowSet();
-  else if (cb.kind === 'seeder') set = seederSet();
-  else set = combineSet(cb.reel, cb.unloading ? 1 : 0);
+  if (cb.kind === 'plow') set = plowSet(wf);
+  else if (cb.kind === 'seeder') set = seederSet(wf);
+  else set = combineSet(cb.reel, cb.unloading ? 1 : 0, wf);
   const s = set[rotIndex(cb.a)];
   const x = Math.round(cb.x) - RSPR / 2, y = Math.round(cb.y) - RSPR / 2;
   g.drawImage(s.sh, x + 2, y + 3); g.drawImage(s.spr, x, y);
@@ -1186,7 +1199,8 @@ function drawPed(x, sy, col, anim, still) {
 }
 function drawWagon(x, sy, fill, broken) {
   x = Math.round(x); sy = Math.round(sy);
-  R(x - 10, sy - 3, 2, 6, PAL.out); R(x + 8, sy - 3, 2, 6, PAL.out);
+  R(x - 11, sy - 4, 4, 8, PAL.out); R(x + 7, sy - 4, 4, 8, PAL.out);
+  if (!broken) for (let y = -3; y < 3; y++) { const c = tread(y, Math.floor(drv.dist / 2)); R(x - 10, sy + y, 2, 1, c); R(x + 8, sy + y, 2, 1, c); }
   R(x - 8, sy - 10, 16, 20, PAL.out); R(x - 7, sy - 9, 14, 18, broken ? '#6a5a4a' : PAL.wood); R(x - 7, sy - 9, 14, 1, PAL.woodHi);
   R(x - 5, sy - 7, 10, 14, broken ? '#3a3028' : PAL.woodDk);
   if (fill) { R(x - 5, sy - 7, 10, 14, PAL.grain); R(x - 3, sy - 5, 3, 2, PAL.grainHi); R(x + 1, sy, 2, 1, PAL.grainHi); R(x - 2, sy + 3, 2, 1, PAL.grainHi); }
@@ -1261,7 +1275,7 @@ function drawDriveWorld() {
   const blink = drv.inv > 0 && Math.floor(t * 12) % 2;
   if (!blink) {
     for (let k = drv.trailers - 1; k >= 0; k--) drawWagon(trailerX(k), scrY(trailerWy(k)), true, false);
-    const set = tractorSet(), s = set[rotIndex(-Math.PI / 2 + clamp(drv.vx / 300, -0.25, 0.25))];
+    const set = tractorSet(wheelFrame(drv.dist)), s = set[rotIndex(-Math.PI / 2 + clamp(drv.vx / 300, -0.25, 0.25))];
     g.drawImage(s.sh, Math.round(drv.px) - RSPR / 2 + 2, PY() - RSPR / 2 + 3);
     g.drawImage(s.spr, Math.round(drv.px) - RSPR / 2, PY() - RSPR / 2);
   }
