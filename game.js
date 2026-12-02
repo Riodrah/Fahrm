@@ -533,11 +533,22 @@ const combineSet = (reel, auger, wf = 0) => { const hh = headerHalf(); return ge
 const plowSet = (wf = 0) => { const w = plowHalf(); return getSet('p' + w + '_' + wf, () => buildTractor('plow', w, wf)); };
 const seederSet = (wf = 0) => getSet('s_' + wf, () => buildTractor('seeder', 26, wf));
 const tractorSet = (wf = 0) => getSet('t_' + wf, () => buildTractor('none', 0, wf));
+function buildWagon(wf) {
+  return sprCanvas(R => {
+    R(-1, -16, 2, 7, PAL.out); R(-2, -17, 4, 2, PAL.out);
+    R(-11, -4, 4, 8, PAL.out); R(7, -4, 4, 8, PAL.out);
+    for (let y = -3; y < 3; y++) { const c = tread(y, wf); R(-10, y, 2, 1, c); R(8, y, 2, 1, c); }
+    R(-8, -10, 16, 20, PAL.out); R(-7, -9, 14, 18, PAL.wood); R(-7, -9, 14, 1, PAL.woodHi); R(-7, -9, 1, 18, PAL.woodHi);
+    R(-5, -7, 10, 14, PAL.grain); R(-3, -5, 3, 2, PAL.grainHi); R(1, 0, 2, 1, PAL.grainHi); R(-2, 3, 2, 1, PAL.grainHi);
+    R(-1, 10, 2, 2, PAL.out);
+  });
+}
+const wagonSet = (wf = 0) => getSet('w_' + wf, () => buildWagon(wf));
 const wheelFrame = dist => Math.floor(dist / 2) % WHEEL_FRAMES;
 function preloadSets(kind) {
   for (let wf = 0; wf < WHEEL_FRAMES; wf++) {
     if (kind === 'combine') { combineSet(0, 0, wf); combineSet(0, 1, wf); combineSet(1, 0, wf); combineSet(1, 1, wf); }
-    else if (kind === 'plow') plowSet(wf); else if (kind === 'seeder') seederSet(wf); else tractorSet(wf);
+    else if (kind === 'plow') plowSet(wf); else if (kind === 'seeder') seederSet(wf); else { tractorSet(wf); wagonSet(wf); }
   }
 }
 const rotIndex = a => { let i = Math.round((a + Math.PI / 2) / (Math.PI * 2) * ROT_STEPS) % ROT_STEPS; return i < 0 ? i + ROT_STEPS : i; };
@@ -866,26 +877,47 @@ const scrY = wy => PY() - (wy - drv.dist);
 function roadGeom() { const RW = Math.min(132, LW - 64); return { x0: Math.round(LW / 2), RW, L: Math.round(LW / 2 - RW / 2), R: Math.round(LW / 2 + RW / 2) }; }
 function resetDrive() {
   const { x0, RW } = roadGeom();
+  Object.assign(drv, { th: 0, st: 0, lat: 0, tr: Array.from({ length: wk.trailersStart }, () => ({ phi: 0, w: 0 })), tp: [] });
   Object.assign(drv, { dist: 0, px: x0 + RW / 4, vx: 0, hist: [], trailers: wk.trailersStart, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
-                       nCar: 120, nDeer: 400, nPed: 0, nZebra: 0, nWalk: 0, cityTold: false });
+                       nCar: 120, nDeer: 400, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, cityTold: false });
+  trainPos();
 }
-const trailerWy = i => drv.dist - 30 * (i + 1) - 4;
-function trailerX(i) {
-  const d = trailerWy(i) + 6, H_ = drv.hist;
-  for (let k = H_.length - 1; k >= 0; k--) if (H_[k].d <= d) return H_[k].x;
-  return drv.px;
+// Hänger hängen an der Kupplung des Vordermanns: Deichsellänge 16, Hänger bis zur nächsten Kupplung 12
+const HITCH_T = 13, BAR = 16, TAIL = 12;
+function trainPos() {
+  let hx = drv.px - Math.sin(drv.th) * HITCH_T, hy = drv.dist - Math.cos(drv.th) * HITCH_T;
+  drv.tp = drv.tr.slice(0, drv.trailers).map(tr => {
+    const sx = Math.sin(tr.phi), cy = Math.cos(tr.phi);
+    const x = hx - sx * BAR, wy = hy - cy * BAR;
+    hx = x - sx * TAIL; hy = wy - cy * TAIL;
+    return { x, wy, a: tr.phi };
+  });
 }
+const trailerWy = i => drv.tp[i] ? drv.tp[i].wy : drv.dist - 30 * (i + 1);
+const trailerX = i => drv.tp[i] ? drv.tp[i].x : drv.px;
 function spawnAhead() { return drv.dist + PY() + 40; }
 function updateDrive(dt) {
   const { x0, RW, L, R: Rr } = roadGeom();
   const diff = 1 + Math.min(0.6, (save.week - 1) * 0.08);
   drv.dist += drv.v * dt;
   drv.inv = Math.max(0, drv.inv - dt);
-  const target = steerInput() * 85 * (1 + 0.1 * save.up.tempo);
-  drv.vx += (target - drv.vx) * Math.min(1, dt * 8);
-  drv.px = clamp(drv.px + drv.vx * dt, L + 9, Rr - 9);
-  drv.hist.push({ d: drv.dist, x: drv.px });
-  while (drv.hist.length && drv.hist[0].d < drv.dist - 200) drv.hist.shift();
+  // Schwerer Zug: Lenkung und Richtung reagieren träge, der Trecker rutscht etwas nach
+  const heavy = 1 + 0.18 * drv.trailers;
+  const maxSt = 0.55 * (1 + 0.06 * save.up.tempo);
+  drv.st += (steerInput() * maxSt - drv.st) * Math.min(1, dt * 3.2 / heavy);
+  drv.th += (drv.st - drv.th) * Math.min(1, dt * 2.6 / heavy);
+  drv.lat += (drv.v * Math.sin(drv.th) - drv.lat) * Math.min(1, dt * 3.5);
+  drv.px += drv.lat * dt;
+  if (drv.px < L + 9 || drv.px > Rr - 9) { drv.px = clamp(drv.px, L + 9, Rr - 9); drv.lat *= -0.2; drv.th *= 0.4; drv.st *= 0.5; }
+  drv.vx = drv.lat;
+  // Hänger folgen der Kupplung mit etwas Trägheit -> leichtes Pendeln/Driften
+  drv.tr.slice(0, drv.trailers).forEach((tr, i, arr) => {
+    const lead = i === 0 ? drv.th : arr[i - 1].phi;
+    const want = drv.v / BAR * Math.sin(lead - tr.phi);
+    tr.w += (want - tr.w) * Math.min(1, dt * 5);
+    tr.phi += tr.w * dt;
+  });
+  trainPos();
   const city = drv.dist >= cityAt();
   if (city && !drv.cityTold) { drv.cityTold = true; addFloat(drv.px, drv.dist + 40, 'STADT!', '#fff', true); }
   const step = drv.v * dt;
@@ -895,12 +927,24 @@ function updateDrive(dt) {
     if ((drv.nCar -= step) <= 0) {
       drv.nCar = (city ? rnd(80, 150) : rnd(130, 240)) / diff;
       const oncoming = Math.random() < 0.6;
-      drv.obs.push({ type: 'car', x: (oncoming ? x0 - RW / 4 : x0 + RW / 4) + rnd(-3, 3), wy: ahead, s: oncoming ? -rnd(50, 80) : drv.v * rnd(0.35, 0.55), vx: 0, dir: oncoming ? -1 : 1, col: pick(CAR_COLS) });
+      const c = { type: 'car', x: (oncoming ? x0 - RW / 4 : x0 + RW / 4) + rnd(-3, 3), wy: ahead, s: oncoming ? -rnd(50, 80) : drv.v * rnd(0.35, 0.55), vx: 0, dir: oncoming ? -1 : 1, col: pick(CAR_COLS) };
+      // manche Gegenverkehr-Autos überholen und kommen kurz auf deine Spur, manche Langsame wechseln die Spur
+      if (Math.random() < (city ? 0.2 : 0.3) * diff) c.plan = { at: oncoming ? rnd(215, 250) : rnd(120, 190), to: oncoming ? x0 + RW / 4 : x0 - RW / 4, back: oncoming ? rnd(1.1, 1.6) : 0 };
+      drv.obs.push(c);
+    }
+    // Auto von hinten überholt dich und schert vor dir wieder ein
+    if ((drv.nPass -= step) <= 0) {
+      drv.nPass = rnd(500, 900) / diff;
+      const side = drv.px < x0 ? 1 : -1;
+      drv.obs.push({ type: 'car', x: x0 + side * RW / 4, wy: drv.dist - (LH - PY()) - 20, s: drv.v * rnd(1.6, 1.9), vx: 0, dir: 1, col: pick(CAR_COLS),
+                     plan: { ahead: rnd(40, 70), to: x0 - side * RW / 4, back: 0 } });
     }
     if (!city && (drv.nDeer -= step) <= 0) {
       drv.nDeer = rnd(450, 850) / diff;
-      const fromL = Math.random() < 0.5;
-      drv.obs.push({ type: 'deer', x: fromL ? L - 30 : Rr + 30, wy: ahead + rnd(40, 120), s: 0, vx: (fromL ? 1 : -1) * rnd(40, 58), dir: fromL ? 1 : -1, wait: rnd(0, 0.4) });
+      const fromL = Math.random() < 0.5, dir = fromL ? 1 : -1, wy = ahead + rnd(30, 90), trig = rnd(185, 235);
+      const herd = Math.random() < 0.35 ? 2 : 1;
+      for (let k = 0; k < herd; k++) drv.obs.push({ type: 'deer', x: (fromL ? L - 12 : Rr + 12) - dir * k * 13, wy: wy + k * rnd(-6, 6), s: 0, vx: 0, dir,
+        phase: 'wait', trig: trig - k * 8, stopX: x0 + rnd(-RW * 0.3, RW * 0.3), pause: rnd(0.5, 1.1), spd: rnd(42, 56) });
     }
     if (city && (drv.nPed -= step) <= 0) {
       drv.nPed = rnd(60, 120) / diff;
@@ -922,6 +966,8 @@ function updateDrive(dt) {
   // Hindernisse bewegen + Zusammenstöße
   for (let i = drv.obs.length - 1; i >= 0; i--) {
     const o = drv.obs[i];
+    if (o.type === 'deer' && !o.hit) deerAI(o, dt);
+    if (o.type === 'car' && o.plan && !o.hit) carAI(o, dt);
     if (o.wait > 0) { if (scrY(o.wy) > -20) o.wait -= dt; }
     else { o.x += o.vx * dt; o.wy += o.s * dt; }
     o.anim = (o.anim || 0) + dt;
@@ -936,6 +982,27 @@ function updateDrive(dt) {
   }
   if (drv.dist >= drv.D) { drv.dist = drv.D; endDay('arrived'); }
 }
+function deerAI(o, dt) {
+  if (o.phase === 'wait') { if (o.wy - drv.dist < o.trig) { o.phase = 'run'; o.vx = o.dir * o.spd; if (!o.told) { o.told = true; addFloat(o.x, o.wy + 12, 'REH!', PAL.y1); } } }
+  else if (o.phase === 'run' && !o.stood && (o.x - o.stopX) * o.dir >= 0) { o.phase = 'stand'; o.stood = true; o.vx = 0; }
+  else if (o.phase === 'stand' && (o.pause -= dt) <= 0) { o.phase = 'run'; o.vx = o.dir * o.spd * 1.3; }
+}
+function carAI(o, dt) {
+  const P = o.plan;
+  if (P.done) return;
+  if (!P.go) {
+    const rel = o.wy - drv.dist;
+    if (P.at != null ? rel < P.at : rel > P.ahead) { P.go = true; P.blink = 0.7; }
+    return;
+  }
+  if (P.blink > 0) { P.blink -= dt; return; }
+  const d = P.to - o.x, st = 30 * dt;
+  o.x += clamp(d, -st, st);
+  if (Math.abs(d) < 0.5) {
+    if (P.back > 0) { P.back -= dt; if (P.back <= 0) { const x0 = roadGeom().x0; P.to = x0 - (o.x - x0); P.blink = 0.4; } }
+    else P.done = true;
+  }
+}
 function driveHit(o) {
   o.hit = true;
   const away = o.x < drv.px ? -1 : 1;
@@ -945,6 +1012,8 @@ function driveHit(o) {
   if (drv.inv > 0) return;
   drv.inv = 1.0; shake = 0.4; Snd.crash(); vibrate(120);
   if (o.type === 'car') Snd.carHorn();
+  drv.th += away * -0.12;
+  for (const tr of drv.tr) tr.w += -away * rnd(0.6, 1.4);
   if (drv.trailers === 0) return;
   drv.dmg += hitDamage();
   addFloat(drv.px, drv.dist + 22, 'AUTSCH!', PAL.redHi);
@@ -952,7 +1021,7 @@ function driveHit(o) {
     drv.dmg -= 100;
     const k = drv.trailers - 1;
     drv.lost.push({ x: trailerX(k), wy: trailerWy(k), tilt: Math.random() < 0.5 ? -1 : 1 });
-    drv.trailers--;
+    drv.trailers--; drv.tp.length = drv.trailers;
     const sy = scrY(trailerWy(k));
     for (let j = 0; j < 30; j++) parts.push({ x: trailerX(k) + rnd(-6, 6), y: sy + rnd(-6, 6), vx: rnd(-40, 40), vy: rnd(-40, 40), life: rnd(0.5, 1.2), col: pick([PAL.grain, PAL.grainHi, PAL.y2]), screen: true });
     addFloat(drv.px, drv.dist + 34, 'HÄNGER VERLOREN!', PAL.redHi, true);
@@ -1168,7 +1237,7 @@ function drawHouse(x0, x1, y, h, col, colDk, mirror) {
   const cx = mirror ? x0 + Math.round(w * 0.25) : x0 + Math.round(w * 0.7);
   R(cx, y + 6, 4, 5, PAL.out); R(cx + 1, y + 7, 2, 3, '#7a4a3a');
 }
-function drawCar(x, sy, col, dir, spin) {
+function drawCar(x, sy, col, dir, spin, o) {
   x = Math.round(x); sy = Math.round(sy);
   if (spin) { const s = Math.round(Math.sin(spin) * 3); x += s; }
   R(x - 8, sy - 9, 1, 5, PAL.out); R(x + 7, sy - 9, 1, 5, PAL.out); R(x - 8, sy + 5, 1, 5, PAL.out); R(x + 7, sy + 5, 1, 5, PAL.out);
@@ -1179,6 +1248,11 @@ function drawCar(x, sy, col, dir, spin) {
   R(x - 5, sy - 3, 10, 7, 'rgba(0,0,0,0.18)');
   const fy = dir > 0 ? sy - 12 : sy + 11, ry = dir > 0 ? sy + 11 : sy - 12;
   R(x - 6, fy, 2, 1, '#fff6b0'); R(x + 4, fy, 2, 1, '#fff6b0'); R(x - 6, ry, 2, 1, '#e03030'); R(x + 4, ry, 2, 1, '#e03030');
+  const P = o && o.plan;
+  if (P && P.go && !P.done && Math.floor(t * 5) % 2 === 0) {
+    const bx = P.to > x ? x + 6 : x - 8;
+    R(bx, sy - 12, 2, 2, '#ffa020'); R(bx, sy + 10, 2, 2, '#ffa020');
+  }
 }
 function drawDeer(x, sy, dir, anim) {
   x = Math.round(x); sy = Math.round(sy);
@@ -1267,15 +1341,20 @@ function drawDriveWorld() {
   // Hindernisse (hinter dem Zug)
   for (const o of drv.obs) {
     const sy = scrY(o.wy);
-    if (o.type === 'car') drawCar(o.x, sy, o.col, o.dir, o.spin);
-    else if (o.type === 'deer') drawDeer(o.x, sy, o.vx >= 0 ? 1 : -1, o.anim);
+    if (o.type === 'car') drawCar(o.x, sy, o.col, o.dir, o.spin, o);
+    else if (o.type === 'deer') drawDeer(o.x, sy, o.vx ? (o.vx > 0 ? 1 : -1) : (o.dir || 1), o.anim);
     else drawPed(o.x, sy, o.col, o.anim, o.type === 'walker' && o.s === 0);
   }
   // Zug: Hänger + Trecker
   const blink = drv.inv > 0 && Math.floor(t * 12) % 2;
   if (!blink) {
-    for (let k = drv.trailers - 1; k >= 0; k--) drawWagon(trailerX(k), scrY(trailerWy(k)), true, false);
-    const set = tractorSet(wheelFrame(drv.dist)), s = set[rotIndex(-Math.PI / 2 + clamp(drv.vx / 300, -0.25, 0.25))];
+    const wf = wheelFrame(drv.dist), ws = wagonSet(wf);
+    for (let k = drv.trailers - 1; k >= 0; k--) {
+      const tp = drv.tp[k]; if (!tp) continue;
+      const w = ws[rotIndex(-Math.PI / 2 + tp.a)], x = Math.round(tp.x) - RSPR / 2, y = Math.round(scrY(tp.wy)) - RSPR / 2;
+      g.drawImage(w.sh, x + 2, y + 3); g.drawImage(w.spr, x, y);
+    }
+    const set = tractorSet(wf), s = set[rotIndex(-Math.PI / 2 + drv.th)];
     g.drawImage(s.sh, Math.round(drv.px) - RSPR / 2 + 2, PY() - RSPR / 2 + 3);
     g.drawImage(s.spr, Math.round(drv.px) - RSPR / 2, PY() - RSPR / 2);
   }
@@ -1284,7 +1363,7 @@ function drawDriveWorld() {
   if (dark > 0.2) {
     const k = Math.min(1, (dark - 0.2) * 2.2);
     g.save(); g.globalCompositeOperation = 'lighter';
-    for (let d = 24; d < 80; d += 2) { g.fillStyle = 'rgba(255,230,150,' + (k * 0.3 * (1 - (d - 24) / 56)).toFixed(3) + ')'; const hw = 6 + (d - 24) * 0.45; g.fillRect(Math.round(drv.px - hw), PY() - d, Math.round(hw * 2), 2); }
+    for (let d = 24; d < 80; d += 2) { g.fillStyle = 'rgba(255,230,150,' + (k * 0.3 * (1 - (d - 24) / 56)).toFixed(3) + ')'; const hw = 6 + (d - 24) * 0.45; g.fillRect(Math.round(drv.px + Math.sin(drv.th) * d - hw), PY() - d, Math.round(hw * 2), 2); }
     g.restore();
   }
   for (const f of floats) drawText(f.txt, f.x, scrY(f.y), f.big ? 2 : 1, f.col, PAL.out, 'center');
