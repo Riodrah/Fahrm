@@ -15,8 +15,9 @@ const SPEED = 60;            // Pixel pro Sekunde
 const TURN = 2.4;            // Lenkgeschwindigkeit (rad/s)
 const UNLOAD_RATE = 420;     // Korn pro Sekunde beim Abladen
 const UNLOAD_DIST = 58;      // Abstand zum Anhänger fürs Abladen
-const STONE_PENALTY = HOUR;  // ein Stein kostet eine Stunde Tageslicht
-const STONE_COUNT = 7;
+const STONE_COUNT = 14;
+const LIVES = 3;             // nach 3 Steinen ist der Mähdrescher kaputt
+const BARN = { x: MARGIN + FW / 2, top: MARGIN + FH + 16, w: 56, h: 70 };
 const ROT_STEPS = 32, SPR = 64, RSPR = 90;
 
 // ---------- 16-Bit-Palette ----------
@@ -235,6 +236,8 @@ const Snd = (() => {
         tone(a, d, { when: w, vol: 0.12, slide: b, hold: true }); return w + d + 0.02;
       }, 0.35);
     },
+    horn() { [0, 0.3].forEach(w => { tone(392, 0.22, { when: w, vol: 0.1, hold: true }); tone(494, 0.22, { when: w, vol: 0.1, hold: true }); }); },
+    boom() { noise(0.9, { vol: 0.9, freq: 500, type: 'lowpass' }); tone(160, 0.8, { vol: 0.3, slide: 30 }); },
     night() { ['E5','C5','G4','C4'].forEach((n, i) => tone(mf(nm(n)), 0.5, { when: 0.9 + i * 0.12, type: 'triangle', vol: 0.15, hold: true })); },
     click() { tone(660, 0.05, { vol: 0.12 }); },
     harvest() { noise(0.035, { vol: 0.07, freq: rnd(2200, 3800), q: 1.5 }); },
@@ -377,46 +380,45 @@ let score = 0, time = GAME_TIME, best = +(localStorage.getItem('fahrm_best') || 
 let stones = [], trailers = [], parts = [], floats = [];
 let shake = 0, overAt = 0, newBest = false, finalScore = 0, stonesHit = 0, lastSec = 99;
 let remaining = COLS * ROWS, fieldDone = false, bonus = 0;
-const cb = { x: 0, y: 0, a: 0, tank: 0, harv: 0, reelT: 0, reel: 0, unloading: null, batch: 0, fullWarned: false };
+const cb = { x: 0, y: 0, a: 0, tank: 0, harv: 0, reelT: 0, reel: 0, unloading: null, batch: 0, fullWarned: false, moving: true, started: true };
+let lives = LIVES, broken = false, door = 1;
 const cam = { x: 0, y: 0 };
 const ap = { tx: 0, ty: 0, t: 0 };
 const sndT = { harv: 0, unload: 0 };
 let soundBtn = null, menuBtn = null;
 
-function newWorld() {
+function newWorld(inBarn) {
   buildField();
-  Object.assign(cb, { x: MARGIN + FW / 2, y: MARGIN + FH - 12, a: -Math.PI / 2, tank: 0, harv: 0, batch: 0, unloading: null, fullWarned: false });
+  Object.assign(cb, { x: BARN.x, y: inBarn ? BARN.top + 36 : MARGIN + FH - 12, a: -Math.PI / 2, tank: 0, harv: 0, batch: 0,
+                      unloading: null, fullWarned: false, moving: !inBarn, started: !inBarn });
+  door = inBarn ? 0 : 1;
   stones = [];
   let tries = 0;
   while (stones.length < STONE_COUNT && tries++ < 800) {
     const s = { x: rnd(MARGIN + 30, MARGIN + FW - 30), y: rnd(MARGIN + 30, MARGIN + FH - 30), big: Math.random() < 0.4 };
-    if (Math.abs(s.x - cb.x) < 30 && s.y > cb.y - 200) continue;   // freie Startbahn
-    if (stones.some(o => Math.hypot(o.x - s.x, o.y - s.y) < 70)) continue;
+    if (Math.abs(s.x - BARN.x) < 34 && s.y > MARGIN + FH - 170) continue;   // freie Ausfahrt aus der Scheune
+    if (stones.some(o => Math.hypot(o.x - s.x, o.y - s.y) < 55)) continue;
     stones.push(s);
   }
-  trailers = [
-    { x: MARGIN / 2, y: MARGIN + FH * 0.3, fill: 0 },
-    { x: W - MARGIN / 2, y: MARGIN + FH * 0.72, fill: 0 },
-    { x: MARGIN + FW * 0.5, y: MARGIN / 2 + 10, fill: 0 }
-  ];
+  trailers = [{ x: MARGIN / 2, y: MARGIN + FH * 0.45, fill: 0 }];   // ein Trecker links am Feld
   parts = []; floats = [];
   cam.x = cb.x; cam.y = cb.y; ap.t = 0;
 }
 
 function startGame() {
-  newWorld();
+  newWorld(true);
   state = 'play'; score = 0; time = GAME_TIME; stonesHit = 0; lastSec = 99; fieldDone = false; bonus = 0;
-  Snd.start(); Snd.rooster(); Snd.engineStart(); Snd.startMusic();
-  addFloat(cb.x, cb.y - 36, 'LOS!', '#fff');
+  lives = LIVES; broken = false;
+  Snd.start(); Snd.engineStart(); Snd.startMusic();
 }
-function goMenu() { newWorld(); state = 'menu'; Snd.click(); Snd.startMusic(); }
+function goMenu() { newWorld(false); state = 'menu'; Snd.click(); Snd.startMusic(); }
 function gameOver() {
   state = 'over'; overAt = t;
   if (fieldDone) { bonus = Math.round(time * 10); score += bonus; }
   finalScore = Math.floor(score);
   newBest = finalScore > best;
   if (newBest) { best = finalScore; localStorage.setItem('fahrm_best', String(best)); }
-  Snd.engineStop(); Snd.stopMusic(); Snd.over(); if (!fieldDone) Snd.night(); if (newBest) Snd.record();
+  Snd.engineStop(); Snd.stopMusic(); Snd.over(); if (broken) Snd.boom(); else if (!fieldDone) Snd.night(); if (newBest) Snd.record();
 }
 
 function addFloat(x, y, txt, col) { floats.push({ x, y, txt, col, life: 1.3 }); }
@@ -441,6 +443,8 @@ function onTap(lx, ly) {
   if (state === 'menu') {
     if (inRect(soundBtn, lx, ly)) { Snd.toggleMute(); Snd.click(); return; }
     startGame();
+  } else if (state === 'play' && !cb.moving) {
+    cb.moving = true; Snd.horn();
   } else if (state === 'over' && t - overAt > 1.0) {
     if (inRect(menuBtn, lx, ly)) goMenu(); else startGame();
   }
@@ -490,15 +494,24 @@ function update(dt) {
   t += dt;
   shake = Math.max(0, shake - dt);
   updateParts(dt);
-  if (state === 'over') return;
+  if (state === 'over') { if (broken) smoke(1, dt); return; }
   const playing = state === 'play';
 
-  const steer = playing ? steerInput() : autopilot(dt);
-  cb.a += steer * TURN * dt;
+  // Start in der Scheune: Tor öffnet sich, dann geht's raus aufs Feld
+  if (cb.moving && door < 1) door = Math.min(1, door + dt * 2.5);
+  const canDrive = cb.moving && door >= 1;
+  const steer = !playing ? autopilot(dt) : cb.started ? steerInput() : 0;
+  if (canDrive) {
+    cb.a += steer * TURN * dt;
+    cb.x = clamp(cb.x + Math.cos(cb.a) * SPEED * dt, 18, W - 18);
+    cb.y = clamp(cb.y + Math.sin(cb.a) * SPEED * dt, 18, H - 18);
+    cb.reelT += dt; if (cb.reelT > 0.12) { cb.reelT = 0; cb.reel ^= 1; }
+  }
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
-  cb.x = clamp(cb.x + fx * SPEED * dt, 18, W - 18);
-  cb.y = clamp(cb.y + fy * SPEED * dt, 18, H - 18);
-  cb.reelT += dt; if (cb.reelT > 0.12) { cb.reelT = 0; cb.reel ^= 1; }
+  if (playing && !cb.started && cb.y < BARN.top - 20) {
+    cb.started = true; Snd.rooster();
+    addFloat(cb.x, cb.y - 36, 'GUTEN MORGEN!', PAL.y1);
+  }
 
   // Ernten mit dem Schneidwerk
   const full = playing && cb.tank >= TANK_MAX;
@@ -524,11 +537,18 @@ function update(dt) {
     stones.splice(i, 1);
     burst(s.x, s.y, 16, [PAL.stone, PAL.stoneHi, PAL.stoneDk, '#fff']);
     if (playing) {
-      time -= STONE_PENALTY; stonesHit++; shake = 0.4; Snd.stone();
-      if (navigator.vibrate) navigator.vibrate(120);
-      addFloat(s.x, s.y - 12, '-1 STUNDE', PAL.redHi);
+      lives--; stonesHit++; shake = 0.45; Snd.stone();
+      if (navigator.vibrate) navigator.vibrate(lives > 0 ? 120 : [200, 80, 300]);
+      if (lives <= 0) {
+        broken = true; shake = 0.8;
+        for (let k = 0; k < 30; k++) smoke(1, 1);
+        addFloat(cb.x, cb.y - 36, 'KAPUTT!', PAL.redHi);
+        gameOver(); return;
+      }
+      addFloat(s.x, s.y - 12, lives === 1 ? 'LETZTES LEBEN!' : 'NOCH ' + lives + ' LEBEN', PAL.redHi);
     }
   }
+  if (playing && lives === 1) smoke(0.55, dt);   // beim letzten Leben qualmt er
 
   if (!playing) return;
 
@@ -549,12 +569,25 @@ function update(dt) {
     if (cb.tank <= 0) { cb.tank = 0; finishBatch(); if (remaining === 0) { fieldDone = true; gameOver(); return; } }
   } else if (cb.batch > 0) finishBatch();
 
-  // Zeit
+  // Zeit läuft erst, wenn man aus der Scheune raus ist
+  if (!cb.started) return;
   time -= dt;
   const sec = Math.ceil(time);
   if (sec <= 5 && sec > 0 && sec !== lastSec) Snd.tick(sec === 1);
   lastSec = sec;
   if (time <= 0) { time = 0; gameOver(); }
+}
+// Qualm aus dem Auspuff
+function smoke(rate, dt) {
+  if (Math.random() > rate * dt * 30) return;
+  const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
+  const life = rnd(0.8, 1.7);
+  parts.push({
+    x: cb.x + rx * 5 - fx * 8, y: cb.y + ry * 5 - fy * 8,
+    vx: rnd(-6, 6) - fx * 8 + 4, vy: rnd(-6, 6) - fy * 8 - 8,
+    life, max: life, smoke: true,
+    col: pick(['rgba(70,70,70,0.85)', 'rgba(150,150,150,0.8)', 'rgba(205,205,205,0.75)', 'rgba(110,110,110,0.8)'])
+  });
 }
 function updateParts(dt) {
   for (let i = parts.length - 1; i >= 0; i--) {
@@ -610,6 +643,28 @@ function drawStone(s) {
   } else {
     R(x - 4, y + 1, 9, 2, 'rgba(0,0,0,0.3)');
     R(x - 4, y - 3, 8, 6, PAL.out); R(x - 3, y - 2, 6, 4, PAL.stone); R(x - 3, y - 2, 3, 1, PAL.stoneHi); R(x, y + 1, 3, 1, PAL.stoneDk);
+  }
+}
+function drawBarn() {
+  const x = BARN.x, y = BARN.top, w = BARN.w, h = BARN.h, l = x - w / 2;
+  R(l + 4, y + 4, w, h, 'rgba(0,0,0,0.3)');
+  R(l - 1, y - 1, w + 2, h + 2, PAL.out);
+  R(l, y, w / 2, h, '#b8452e'); R(x, y, w / 2, h, '#8e3020');
+  for (let k = y + 4; k < y + h; k += 4) { R(l, k, w / 2, 1, '#9c3824'); R(x, k, w / 2, 1, '#6e2418'); }
+  R(x - 1, y, 2, h, '#e0d6c0');
+  R(l, y, w, 2, PAL.white); R(l, y + h - 2, w, 2, '#d8cfb8');
+  drawText('FAHRM', x, y + h / 2 + 6, 1, PAL.white, PAL.out, 'center');
+  // Scheunentor: zwei Flügel, die nach außen aufschwingen
+  const ang = door * Math.PI / 2, len = (w - 12) / 2;
+  for (const [hx, dir] of [[l + 6, 1], [l + w - 6, -1]]) {
+    for (let k = 0; k <= len; k++) {
+      const qx = Math.round(hx + dir * Math.cos(ang) * k), qy = Math.round(y - Math.sin(ang) * k);
+      R(qx - 1, qy - 1, 3, 3, PAL.out);
+    }
+    for (let k = 0; k <= len; k++) {
+      const qx = Math.round(hx + dir * Math.cos(ang) * k), qy = Math.round(y - Math.sin(ang) * k);
+      R(qx, qy, 1, 1, k % 4 === 0 ? PAL.woodDk : PAL.woodHi);
+    }
   }
 }
 function drawCombine() {
@@ -678,7 +733,11 @@ function drawWorld() {
   for (const tr of trailers) { if (playing && cb.tank > 0) drawZone(tr); drawTrailer(tr); }
   for (const s of stones) drawStone(s);
   drawCombine();
-  for (const p of parts) R(Math.round(p.x), Math.round(p.y), 1, 1, p.col);
+  drawBarn();
+  for (const p of parts) {
+    const sz = p.smoke ? 2 + Math.floor((1 - p.life / p.max) * 4) : 1;
+    R(Math.round(p.x - sz / 2), Math.round(p.y - sz / 2), sz, sz, p.col);
+  }
   if (playing && cb.tank >= TANK_MAX && !cb.unloading) {
     let nt = trailers[0], nd = Infinity;
     for (const tr of trailers) { const d = Math.hypot(tr.x - cb.x, tr.y - cb.y); if (d < nd) { nd = d; nt = tr; } }
@@ -696,6 +755,11 @@ function drawWorld() {
   g.setTransform(1, 0, 0, 1, 0, 0);
 }
 
+const HEART = [0b0110110, 0b1111111, 0b1111111, 0b0111110, 0b0011100, 0b0001000];
+function drawHeart(x, y, col) {
+  for (let r = 0; r < 6; r++) for (let b = 0; b < 7; b++) if ((HEART[r] >> (6 - b)) & 1) R(x + b + 1, y + r + 1, 1, 1, PAL.out);
+  for (let r = 0; r < 6; r++) for (let b = 0; b < 7; b++) if ((HEART[r] >> (6 - b)) & 1) R(x + b, y + r, 1, 1, r === 1 && b === 1 ? '#ffd0c0' : col);
+}
 function drawHUD() {
   const top = safeT + 4;
   // Punkte
@@ -711,6 +775,12 @@ function drawHUD() {
   panel(LW - 4 - tw, top, tw, 28);
   drawText(time <= HOUR * 2 ? 'BALD NACHT' : 'UHR', LW - 4 - tw + 4, top + 4, 1, PAL.y1);
   drawText(tt, LW - 4 - tw + 5, top + 13, 2, low && Math.floor(t * 4) % 2 ? PAL.redHi : '#fff');
+  // Leben
+  for (let i = 0; i < LIVES; i++) {
+    const on = !(lives === 1 && Math.floor(t * 3) % 2);
+    drawHeart(LW - 4 - (LIVES - i) * 10, top + 32, i < lives ? (on ? PAL.redHi : '#ff9a7a') : '#4a4a4a');
+  }
+  if (!cb.moving && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM LOSFAHREN', LW / 2, LH * 0.38, LW >= 260 ? 2 : 1, '#fff', PAL.out, 'center');
   // Tankanzeige
   const by = top + 33, bw = 64;
   drawText('TANK', 4, by + 1, 1, '#fff');
@@ -742,10 +812,10 @@ function drawMenu() {
   const lines = [
     ['LINKS / RECHTS HALTEN', '#fff'],
     ['= MÄHDRESCHER LENKEN', '#9fe08a'],
-    ['KORN ERNTEN BIS TANK VOLL', '#fff'],
-    ['AM ANHÄNGER ABLADEN', PAL.y1],
+    ['AUS DER SCHEUNE FAHREN', '#fff'],
+    ['KORN ZUM TRECKER LINKS', PAL.y1],
     ['VON 5 UHR BIS ZUR NACHT', '#9fd0ff'],
-    ['STEINE KOSTEN 1 STUNDE', PAL.redHi]
+    ['3 STEINE = KAPUTT!', PAL.redHi]
   ];
   const pw = Math.min(LW - 12, 176), ph = lines.length * 11 + 9;
   panel((LW - pw) / 2, y, pw, ph);
@@ -767,12 +837,12 @@ function drawOver() {
   const pw = Math.min(LW - 16, 190), ph = 140;
   const x = Math.round((LW - pw) / 2), y = Math.round(Math.max(safeT + 8, (LH - ph) / 2 - 20));
   panel(x, y, pw, ph);
-  drawText(fieldDone ? 'FELD FERTIG!' : 'FEIERABEND!', LW / 2, y + 8, 2, '#ffb347', PAL.out, 'center');
+  drawText(fieldDone ? 'FELD FERTIG!' : broken ? 'KAPUTT!' : 'FEIERABEND!', LW / 2, y + 8, 2, '#ffb347', PAL.out, 'center');
   drawText('ABGELADENES KORN', LW / 2, y + 30, 1, '#fff', PAL.out, 'center');
   const shown = Math.floor(finalScore * Math.min(1, (t - overAt) / 1.2));
   drawText(String(shown), LW / 2, y + 42, 4, PAL.y1, PAL.y3, 'center');
   if (newBest && Math.floor(t * 4) % 2 === 0) drawText('NEUER REKORD!', LW / 2, y + 74, 1, PAL.redHi, PAL.out, 'center');
-  drawText(fieldDone ? 'BONUS ' + clockText() + ' UHR: +' + bonus : 'NOCH IM TANK: ' + Math.floor(cb.tank), LW / 2, y + 88, 1, fieldDone ? PAL.y1 : '#bbb', PAL.out, 'center');
+  if (fieldDone) drawText('BONUS ' + clockText() + ' UHR: +' + bonus, LW / 2, y + 88, 1, PAL.y1, PAL.out, 'center');
   drawText('FELD GEERNTET: ' + Math.floor(100 * (1 - remaining / (COLS * ROWS))) + '%', LW / 2, y + 100, 1, '#bbb', PAL.out, 'center');
   drawText('STEINE: ' + stonesHit + '   REKORD: ' + best, LW / 2, y + 112, 1, '#bbb', PAL.out, 'center');
   if (t - overAt > 1.0 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = NOCHMAL', LW / 2, y + 126, 1, '#fff', PAL.out, 'center');
@@ -799,7 +869,7 @@ function frame(now) {
   render();
   requestAnimationFrame(frame);
 }
-newWorld();
+newWorld(false);
 requestAnimationFrame(frame);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
