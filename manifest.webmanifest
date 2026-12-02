@@ -1,0 +1,10 @@
+{
+  "name": "Fahrm – Der kleine Mähdrescher",
+  "short_name": "Fahrm",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#2f5a1e",
+  "theme_color": "#2f5a1e",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
