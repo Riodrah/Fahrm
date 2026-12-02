@@ -26,7 +26,7 @@ const DAYS = [
   { k: 'MO', name: 'PFLÜGEN', mode: 'plow', hint: ['FELD PFLÜGEN', 'STEINE MIT DEM PFLUG', 'EINSAMMELN = SAMEN'] },
   { k: 'DI', name: 'SÄEN', mode: 'sow', hint: ['DER TRECKER FÄHRT VON ALLEIN', 'TIPPEN = SAMEN SÄEN', 'NUR AUF GEPFLÜGTEM ACKER'] },
   { k: 'MI', name: 'ERNTEN', mode: 'harvest', hint: ['KORN ERNTEN', 'ZUM HÄNGER LINKS BRINGEN', 'STEINEN AUSWEICHEN!'] },
-  { k: 'DO', name: 'LIEFERN', mode: 'drive', hint: ['MIT DEN HÄNGERN ZUR SCHEUNE', 'AUTOS, REHEN UND', 'MENSCHEN AUSWEICHEN!'] },
+  { k: 'DO', name: 'LIEFERN', mode: 'drive', hint: ['MIT DEN HÄNGERN ZUR SCHEUNE', 'DIE HÄNGER DÜRFEN', 'NICHTS BERÜHREN!'] },
   { k: 'FR', name: 'ZAHLTAG', mode: 'pay', hint: ['4 KORN = 1 €'] },
   { k: 'SA', name: 'HÄNDLER', mode: 'shop', hint: ['GELD AUSGEBEN'] },
   { k: 'SO', name: 'RUHETAG', mode: 'sunday', hint: ['AUSRUHEN UND SPEICHERN'] }
@@ -76,7 +76,7 @@ const PAL = {
   red: '#c8452b', redHi: '#ee6a45', redDk: '#7e2416',
   wood: '#9a6431', woodHi: '#c58a4a', woodDk: '#5a3618',
   stone: '#8d8f8a', stoneHi: '#c3c5bf', stoneDk: '#55574f',
-  blue1: '#28407e', blue2: '#22366c', blue3: '#1c2c5a', blue4: '#16234a',
+  blue1: '#2f7034', blue2: '#28622c', blue3: '#215425', blue4: '#1a461e',   // Kachel-Hintergrund (grüne Töne)
   skin: '#f0c090', skinDk: '#c89060'
 };
 
@@ -327,6 +327,12 @@ const Snd = (() => {
     unloadDone() { tone(988, 0.07, { vol: 0.16 }); tone(1319, 0.28, { when: 0.07, vol: 0.16 }); },
     full() { [880, 660, 880].forEach((f, i) => tone(f, 0.12, { when: i * 0.15, vol: 0.15 })); },
     stone() { noise(0.35, { vol: 0.6, freq: 700, type: 'lowpass' }); tone(220, 0.3, { vol: 0.25, slide: 40 }); },
+    splat() {
+      noise(0.07, { vol: 0.5, freq: 1800, type: 'bandpass', q: 2 });
+      noise(0.28, { vol: 0.7, freq: 420, type: 'lowpass', when: 0.03 });
+      tone(160, 0.22, { type: 'triangle', vol: 0.35, slide: 45, when: 0.02 });
+      noise(0.12, { vol: 0.25, freq: 2600, type: 'bandpass', q: 3, when: 0.16 });
+    },
     crash() { noise(0.4, { vol: 0.7, freq: 900, type: 'lowpass' }); tone(180, 0.25, { vol: 0.2, slide: 50 }); },
     carHorn() { tone(330, 0.18, { vol: 0.08, hold: true }); tone(415, 0.18, { vol: 0.08, hold: true }); },
     boom() { noise(0.9, { vol: 0.9, freq: 500, type: 'lowpass' }); tone(160, 0.8, { vol: 0.3, slide: 30 }); },
@@ -874,11 +880,11 @@ const SHIRTS = ['#d23c3c', '#3c6ed2', '#e8c03a', '#3ca050', '#a050c0', '#f0f0f0'
 const cityAt = () => drv.D * (12 - DAY_START) / 13;
 const PY = () => Math.round(LH * 0.62);
 const scrY = wy => PY() - (wy - drv.dist);
-function roadGeom() { const RW = Math.min(132, LW - 64); return { x0: Math.round(LW / 2), RW, L: Math.round(LW / 2 - RW / 2), R: Math.round(LW / 2 + RW / 2) }; }
+function roadGeom() { const RW = Math.min(156, LW - 36); return { x0: Math.round(LW / 2), RW, L: Math.round(LW / 2 - RW / 2), R: Math.round(LW / 2 + RW / 2) }; }
 function resetDrive() {
   const { x0, RW } = roadGeom();
   Object.assign(drv, { th: 0, st: 0, lat: 0, tr: Array.from({ length: wk.trailersStart }, () => ({ phi: 0, w: 0 })), tp: [] });
-  Object.assign(drv, { dist: 0, px: x0 + RW / 4, vx: 0, hist: [], trailers: wk.trailersStart, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
+  Object.assign(drv, { dist: 0, px: x0 + RW * 0.125, vx: 0, splats: [], hist: [], trailers: wk.trailersStart, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
                        nCar: 120, nDeer: 400, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, cityTold: false });
   trainPos();
 }
@@ -925,19 +931,15 @@ function updateDrive(dt) {
   if (ahead < drv.D - 40) {
     // Autos
     if ((drv.nCar -= step) <= 0) {
-      drv.nCar = (city ? rnd(80, 150) : rnd(130, 240)) / diff;
-      const oncoming = Math.random() < 0.6;
-      const c = { type: 'car', x: (oncoming ? x0 - RW / 4 : x0 + RW / 4) + rnd(-3, 3), wy: ahead, s: oncoming ? -rnd(50, 80) : drv.v * rnd(0.35, 0.55), vx: 0, dir: oncoming ? -1 : 1, col: pick(CAR_COLS) };
-      // manche Gegenverkehr-Autos überholen und kommen kurz auf deine Spur, manche Langsame wechseln die Spur
-      if (Math.random() < (city ? 0.2 : 0.3) * diff) c.plan = { at: oncoming ? rnd(215, 250) : rnd(120, 190), to: oncoming ? x0 + RW / 4 : x0 - RW / 4, back: oncoming ? rnd(1.1, 1.6) : 0 };
-      drv.obs.push(c);
+      drv.nCar = (city ? rnd(70, 130) : rnd(110, 200)) / diff;
+      if (Math.random() < 0.6) spawnCar(Math.random() < 0.5 ? 0 : 1, ahead, -rnd(50, 80));
+      else { const ln = Math.random() < 0.6 ? 3 : 2; spawnCar(ln, ahead, drv.v * (ln === 3 ? rnd(0.35, 0.55) : rnd(0.55, 0.75))); }
     }
-    // Auto von hinten überholt dich und schert vor dir wieder ein
+    // Auto von hinten überholt dich und schert vor dir ein
     if ((drv.nPass -= step) <= 0) {
-      drv.nPass = rnd(500, 900) / diff;
-      const side = drv.px < x0 ? 1 : -1;
-      drv.obs.push({ type: 'car', x: x0 + side * RW / 4, wy: drv.dist - (LH - PY()) - 20, s: drv.v * rnd(1.6, 1.9), vx: 0, dir: 1, col: pick(CAR_COLS),
-                     plan: { ahead: rnd(40, 70), to: x0 - side * RW / 4, back: 0 } });
+      drv.nPass = rnd(450, 800) / diff;
+      const free = [2, 3].filter(k => !trainInLane(k));
+      if (free.length) { const c = spawnCar(pick(free), drv.dist - (LH - PY()) - 20, drv.v * rnd(1.5, 1.8)); if (c) c.cutIn = rnd(40, 70); }
     }
     if (!city && (drv.nDeer -= step) <= 0) {
       drv.nDeer = rnd(450, 850) / diff;
@@ -967,7 +969,7 @@ function updateDrive(dt) {
   for (let i = drv.obs.length - 1; i >= 0; i--) {
     const o = drv.obs[i];
     if (o.type === 'deer' && !o.hit) deerAI(o, dt);
-    if (o.type === 'car' && o.plan && !o.hit) carAI(o, dt);
+    if (isCar(o) && o.lane != null) carAI(o, dt);
     if (o.wait > 0) { if (scrY(o.wy) > -20) o.wait -= dt; }
     else { o.x += o.vx * dt; o.wy += o.s * dt; }
     o.anim = (o.anim || 0) + dt;
@@ -976,32 +978,87 @@ function updateDrive(dt) {
     if (sy > LH + 60 || sy < -400 || o.x < -60 || o.x > LW + 60) { drv.obs.splice(i, 1); continue; }
     if (o.type === 'walker' || o.hit) continue;
     const hw = o.type === 'car' ? 7 : o.type === 'deer' ? 6 : 2, hh = o.type === 'car' ? 12 : o.type === 'deer' ? 4 : 3;
-    let hit = Math.abs(o.x - drv.px) < hw + 7 && Math.abs(o.wy - drv.dist) < hh + 12;
-    for (let k = 0; k < drv.trailers && !hit; k++) hit = Math.abs(o.x - trailerX(k)) < hw + 8 && Math.abs(o.wy - trailerWy(k)) < hh + 10;
-    if (hit) driveHit(o);
+    let trHit = false;
+    for (let k = 0; k < drv.trailers && !trHit; k++) trHit = Math.abs(o.x - trailerX(k)) < hw + 8 && Math.abs(o.wy - trailerWy(k)) < hh + 10;
+    if (trHit) driveHit(o);
+    else if (Math.abs(o.x - drv.px) < hw + 7 && Math.abs(o.wy - drv.dist) < hh + 12) runOver(o);
+    if (o.dead) drv.obs.splice(i, 1);
   }
   if (drv.dist >= drv.D) { drv.dist = drv.D; endDay('arrived'); }
+}
+const laneX = k => { const { L, RW } = roadGeom(); return L + RW * (k + 0.5) / 4; };
+const laneOf = x => { const { L, RW } = roadGeom(); return clamp(Math.floor((x - L) / (RW / 4)), 0, 3); };
+const sameSide = (a, b) => (a < 2) === (b < 2);
+const isCar = o => o.type === 'car' && !o.hit;
+const inLane = (o, k) => o.lane === k || o.to === k;
+function laneFree(k, wy, gap, self) { return !drv.obs.some(o => o !== self && isCar(o) && inLane(o, k) && Math.abs(o.wy - wy) < gap); }
+function trainInLane(k) { const x = laneX(k), w = roadGeom().RW / 8 + 10; return Math.abs(drv.px - x) < w || drv.tp.some(p => Math.abs(p.x - x) < w); }
+function spawnCar(lane, wy, sp) {
+  if (!laneFree(lane, wy, 44)) return null;
+  const c = { type: 'car', lane, to: lane, x: laneX(lane), wy, s: sp, base: sp, vx: 0, dir: lane < 2 ? -1 : 1, col: pick(CAR_COLS), blink: 0, cool: rnd(1, 3) };
+  drv.obs.push(c); return c;
+}
+function carAI(c, dt) {
+  // Vordermann in der eigenen Spur suchen
+  let lead = null, gap = 1e9;
+  for (const o of drv.obs) {
+    if (o === c || !isCar(o) || !(inLane(o, c.lane) || inLane(o, c.to))) continue;
+    const d = (o.wy - c.wy) * c.dir;
+    if (d > 0 && d < gap) { gap = d; lead = o; }
+  }
+  // auch hinter deinem Zug bremsen, statt aufzufahren
+  if (c.dir > 0 && trainInLane(c.lane)) {
+    const rear = drv.tp.length ? drv.tp[drv.tp.length - 1].wy - 14 : drv.dist - 14, d = rear - c.wy;
+    if (d > 0 && d < gap) { gap = d; lead = { s: drv.v * 0.98, wy: rear + 12 }; }
+  }
+  let want = c.base;
+  if (lead && gap < 46) want = c.dir > 0 ? Math.min(c.base, lead.s) : Math.max(c.base, lead.s);
+  c.s += (want - c.s) * Math.min(1, dt * 4);
+  if (lead && gap < 26) c.wy = lead.wy - c.dir * 26;
+  // Spurwechsel (nur auf die andere Spur derselben Fahrtrichtung)
+  c.cool -= dt;
+  if (c.to === c.lane && c.cool <= 0) {
+    const other = c.lane ^ 1, rel = c.wy - drv.dist;
+    let go = false;
+    if (lead && gap < 70 && Math.abs(lead.s) < Math.abs(c.s) - 4) go = true;                 // Langsamen überholen
+    else if (c.cutIn != null && rel > c.cutIn) { go = trainInLane(other); c.cutIn = null; }   // vor dir einscheren
+    else if (Math.random() < dt * 0.12) go = true;                                           // einfach so
+    if (go && laneFree(other, c.wy, 40, c) && !(c.dir > 0 && rel < 20 && trainInLane(other))) { c.to = other; c.blink = 0.6; }
+    c.cool = rnd(1.5, 3);
+  }
+  if (c.to !== c.lane) {
+    if (c.blink > 0) { c.blink -= dt; return; }
+    const d = laneX(c.to) - c.x, st = 30 * dt;
+    c.x += clamp(d, -st, st);
+    if (Math.abs(d) < 0.5) { c.lane = c.to; c.cool = rnd(2, 4); }
+  }
+}
+function drawSplat(x, sy, sd) {
+  x = Math.round(x); sy = Math.round(sy);
+  const c1 = '#6a0c0c', c2 = '#b41c1c', c3 = '#e04848';
+  R(x - 7, sy - 3, 14, 6, c1); R(x - 4, sy - 5, 8, 10, c1);
+  R(x - 6, sy - 2, 12, 4, c2); R(x - 3, sy - 4, 6, 8, c2);
+  for (let k = 0; k < 6; k++) { const a = hash(sd, k) * 6.283, d = 6 + hash(k, sd) * 5; R(Math.round(x + Math.cos(a) * d), Math.round(sy + Math.sin(a) * d * 0.7), 2, 2, k & 1 ? c1 : c2); }
+  R(x - 2, sy - 2, 3, 1, c3); R(x + 2, sy + 1, 1, 1, c3);
+}
+function runOver(o) {
+  const away = o.x < drv.px ? -1 : 1;
+  if (o.type === 'car') {   // Auto prallt vom Trecker ab – kein Schaden
+    o.hit = true; o.vx = away * 60; o.spin = 0.01; o.s *= 0.3;
+    shake = 0.25; Snd.crash(); Snd.carHorn(); vibrate(60);
+    drv.th += away * -0.08;
+    return;
+  }
+  o.dead = true;
+  drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 });
+  for (let j = 0; j < 14; j++) parts.push({ x: o.x + rnd(-3, 3), y: scrY(o.wy) + rnd(-3, 3), vx: rnd(-45, 45), vy: rnd(-45, 45), life: rnd(0.3, 0.7), col: pick(['#b41c1c', '#e04848', '#6a0c0c']), screen: true });
+  Snd.splat(); vibrate(50); shake = 0.15;
+  addFloat(o.x, o.wy + 12, 'PLATSCH!', '#e04848');
 }
 function deerAI(o, dt) {
   if (o.phase === 'wait') { if (o.wy - drv.dist < o.trig) { o.phase = 'run'; o.vx = o.dir * o.spd; if (!o.told) { o.told = true; addFloat(o.x, o.wy + 12, 'REH!', PAL.y1); } } }
   else if (o.phase === 'run' && !o.stood && (o.x - o.stopX) * o.dir >= 0) { o.phase = 'stand'; o.stood = true; o.vx = 0; }
   else if (o.phase === 'stand' && (o.pause -= dt) <= 0) { o.phase = 'run'; o.vx = o.dir * o.spd * 1.3; }
-}
-function carAI(o, dt) {
-  const P = o.plan;
-  if (P.done) return;
-  if (!P.go) {
-    const rel = o.wy - drv.dist;
-    if (P.at != null ? rel < P.at : rel > P.ahead) { P.go = true; P.blink = 0.7; }
-    return;
-  }
-  if (P.blink > 0) { P.blink -= dt; return; }
-  const d = P.to - o.x, st = 30 * dt;
-  o.x += clamp(d, -st, st);
-  if (Math.abs(d) < 0.5) {
-    if (P.back > 0) { P.back -= dt; if (P.back <= 0) { const x0 = roadGeom().x0; P.to = x0 - (o.x - x0); P.blink = 0.4; } }
-    else P.done = true;
-  }
 }
 function driveHit(o) {
   o.hit = true;
@@ -1248,9 +1305,8 @@ function drawCar(x, sy, col, dir, spin, o) {
   R(x - 5, sy - 3, 10, 7, 'rgba(0,0,0,0.18)');
   const fy = dir > 0 ? sy - 12 : sy + 11, ry = dir > 0 ? sy + 11 : sy - 12;
   R(x - 6, fy, 2, 1, '#fff6b0'); R(x + 4, fy, 2, 1, '#fff6b0'); R(x - 6, ry, 2, 1, '#e03030'); R(x + 4, ry, 2, 1, '#e03030');
-  const P = o && o.plan;
-  if (P && P.go && !P.done && Math.floor(t * 5) % 2 === 0) {
-    const bx = P.to > x ? x + 6 : x - 8;
+  if (o && !o.hit && o.to !== o.lane && Math.floor(t * 5) % 2 === 0) {
+    const bx = laneX(o.to) > x ? x + 6 : x - 8;
     R(bx, sy - 12, 2, 2, '#ffa020'); R(bx, sy + 10, 2, 2, '#ffa020');
   }
 }
@@ -1298,8 +1354,11 @@ function drawDriveWorld() {
   const wTop = drv.dist + PY() + 40, wBot = drv.dist - (LH - PY()) - 40;
   for (let k = Math.floor(wBot / 24); k <= Math.ceil(wTop / 24); k++) {
     const sy = Math.round(scrY(k * 24));
-    if (k * 24 < drv.D) R(x0 - 1, sy, 2, 12, '#f0f0e0');
+    if (k * 24 < drv.D) { R(L + Math.round(RW / 4) - 1, sy, 2, 12, '#f0f0e0'); R(L + Math.round(RW * 3 / 4) - 1, sy, 2, 12, '#f0f0e0'); }
   }
+  { const ey = clamp(Math.round(scrY(drv.D)), 0, LH); R(x0 - 3, ey, 2, LH - ey, '#f0e070'); R(x0 + 1, ey, 2, LH - ey, '#f0e070'); }
+  // rote Pfützen von Überfahrenem
+  for (const sp of drv.splats) { const sy = scrY(sp.wy); if (sy > -20 && sy < LH + 20) drawSplat(sp.x, sy, sp.seed); }
   // Zebrastreifen
   for (const z of drv.zebras) { const sy = Math.round(scrY(z)); if (sy < -20 || sy > LH + 20) continue; for (let x = L + 3; x < Rr - 3; x += 7) R(x, sy - 7, 4, 14, '#f0f0e0'); }
   // Deko am Rand
@@ -1479,7 +1538,7 @@ function drawMenu() {
     panel(x, y2, pw, ph);
     drawText('ALS APP INSTALLIEREN', LW / 2, y2 + 8, 1, PAL.y1, PAL.out, 'center');
     lines.forEach((l, i) => drawText(l, LW / 2, y2 + 26 + i * 11, 1, '#fff', PAL.out, 'center'));
-    drawText('TIPPEN = ZURÜCK', LW / 2, y2 + ph - 12, 1, '#9fb0d0', PAL.out, 'center');
+    drawText('TIPPEN = ZURÜCK', LW / 2, y2 + ph - 12, 1, '#a8d8a0', PAL.out, 'center');
   }
 }
 function drawIntro() {
@@ -1578,8 +1637,8 @@ function drawShop() {
     panel(x0, ry, w, rh - 3);
     if (flash) R(x0 + 2, ry + 2, w - 4, rh - 7, ui.flash.ok ? 'rgba(120,255,120,0.35)' : 'rgba(255,80,60,0.4)');
     drawText(u.name, x0 + 6, ry + 4, 1, '#fff');
-    if (rh >= 26) drawText(u.desc, x0 + 6, ry + 14, 1, '#9fb0d0');
-    for (let k = 0; k < umax(u); k++) { R(x0 + w - 74 + k * 7, ry + 5, 5, 5, PAL.out); R(x0 + w - 73 + k * 7, ry + 6, 3, 3, k < lv ? PAL.y1 : '#3a4a6a'); }
+    if (rh >= 26) drawText(u.desc, x0 + 6, ry + 14, 1, '#a8d8a0');
+    for (let k = 0; k < umax(u); k++) { R(x0 + w - 74 + k * 7, ry + 5, 5, 5, PAL.out); R(x0 + w - 73 + k * 7, ry + 6, 3, 3, k < lv ? PAL.y1 : '#3a5e3a'); }
     drawText(max ? 'MAX' : cost + ' €', x0 + w - 6, ry + (rh >= 26 ? 15 : 4), 1, max ? '#9fe08a' : afford ? PAL.y1 : '#c06050', null, 'right');
     ui.rows.push({ x: x0, y: ry, w, h: rh - 3, i });
   });
