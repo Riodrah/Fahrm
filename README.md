@@ -5,13 +5,18 @@ Vogelperspektive über ein Weizenfeld, erntest Korn und bringst es zum Anhänger
 
 ## Spielen
 
+Online: https://riodrah.github.io/Fahrm/
+
 - **Linke / rechte Bildschirmhälfte halten** → nach links / rechts lenken
   (am PC: Pfeiltasten oder A / D, Leertaste startet, M schaltet den Ton)
 - Der Mähdrescher fährt von allein vorwärts und erntet alles, was unter das Schneidwerk kommt.
 - Wenn der **Tank voll** ist, zeigt ein Pfeil zum nächsten **Anhänger**. Fahr in den gelben Kreis zum Abladen.
 - **Nur abgeladenes Korn zählt.**
-- **Steine** kosten 5 Sekunden.
-- Eine Runde dauert 90 Sekunden. Der Rekord wird auf dem Gerät gespeichert.
+- Der Arbeitstag beginnt um **5 Uhr im Morgengrauen**. Die Uhr läuft bis **21 Uhr**. Dann bricht die Nacht herein
+  und die Runde ist vorbei (90 Sekunden). In der Dämmerung gehen die Scheinwerfer an.
+- **Steine** kosten eine Stunde Tageslicht.
+- Wer das ganze Feld vor der Nacht aberntet und abliefert, bekommt einen Zeitbonus.
+- Der Rekord wird auf dem Gerät gespeichert.
 
 ## Starten
 

@@ -5,15 +5,18 @@
    ========================================================= */
 
 // ---------- Spielwerte ----------
-const CELL = 8, COLS = 150, ROWS = 200, MARGIN = 96;
+const CELL = 8, COLS = 60, ROWS = 80, MARGIN = 96;
 const FW = COLS * CELL, FH = ROWS * CELL, W = FW + MARGIN * 2, H = FH + MARGIN * 2;
-const GAME_TIME = 90;        // Sekunden pro Runde
+const GAME_TIME = 90;        // Sekunden pro Runde = ein Arbeitstag
+const DAY_START = 5, DAY_END = 21;                   // 05:00 Morgengrauen bis 21:00 Nacht
+const HOUR = GAME_TIME / (DAY_END - DAY_START);      // Spielsekunden pro Stunde
 const TANK_MAX = 500;        // Korntank-Kapazität
 const SPEED = 60;            // Pixel pro Sekunde
 const TURN = 2.4;            // Lenkgeschwindigkeit (rad/s)
 const UNLOAD_RATE = 420;     // Korn pro Sekunde beim Abladen
 const UNLOAD_DIST = 58;      // Abstand zum Anhänger fürs Abladen
-const STONE_PENALTY = 5;     // Sekunden Abzug pro Stein
+const STONE_PENALTY = HOUR;  // ein Stein kostet eine Stunde Tageslicht
+const STONE_COUNT = 7;
 const ROT_STEPS = 32, SPR = 64, RSPR = 90;
 
 // ---------- 16-Bit-Palette ----------
@@ -84,7 +87,7 @@ const FONT = {
   ':':[0,12,12,0,12,12,0], '!':[4,4,4,4,4,0,4], '-':[0,0,0,31,0,0,0], '+':[0,4,4,31,4,4,0],
   '.':[0,0,0,0,0,12,12], ',':[0,0,0,0,12,4,8], '?':[14,17,1,2,4,0,4], '/':[1,1,2,4,8,16,16],
   '(':[2,4,8,8,8,4,2], ')':[8,4,2,2,2,4,8], '<':[2,4,8,16,8,4,2], '>':[8,4,2,1,2,4,8],
-  '=':[0,0,31,0,31,0,0], ' ':[0,0,0,0,0,0,0]
+  '=':[0,0,31,0,31,0,0], '%':[24,25,2,4,8,19,3], ' ':[0,0,0,0,0,0,0]
 };
 const textW = (s, sc = 1) => String(s).length * 6 * sc - sc;
 
@@ -227,6 +230,12 @@ const Snd = (() => {
     resume() { if (A && A.state === 'suspended') A.resume(); },
     // Effekte
     start() { ['C5','E5','G5','C6'].forEach((n, i) => tone(mf(nm(n)), 0.12, { when: i * 0.07, vol: 0.18 })); },
+    rooster() { // 8-Bit-Kikeriki zum Sonnenaufgang
+      [[520, 760, 0.12], [700, 880, 0.14], [880, 1180, 0.18], [1180, 640, 0.42]].reduce((w, [a, b, d]) => {
+        tone(a, d, { when: w, vol: 0.12, slide: b, hold: true }); return w + d + 0.02;
+      }, 0.35);
+    },
+    night() { ['E5','C5','G4','C4'].forEach((n, i) => tone(mf(nm(n)), 0.5, { when: 0.9 + i * 0.12, type: 'triangle', vol: 0.15, hold: true })); },
     click() { tone(660, 0.05, { vol: 0.12 }); },
     harvest() { noise(0.035, { vol: 0.07, freq: rnd(2200, 3800), q: 1.5 }); },
     unloadBlip(p) { tone(300 + p * 900, 0.05, { vol: 0.08 }); },
@@ -287,14 +296,14 @@ function buildField() {
     d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
   }
   fg.putImageData(img, 0, 0);
-  cells.fill(1);
+  cells.fill(1); remaining = COLS * ROWS;
 }
 function harvestAt(wx, wy) {
   const c = Math.floor((wx - MARGIN) / CELL), r = Math.floor((wy - MARGIN) / CELL);
   if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return 0;
   const i = r * COLS + c;
   if (!cells[i]) return 0;
-  cells[i] = 0;
+  cells[i] = 0; remaining--;
   fg.drawImage(stubTiles[(c * 7 + r * 3) & 3], MARGIN + c * CELL, MARGIN + r * CELL);
   return 1;
 }
@@ -367,6 +376,7 @@ let state = 'menu', t = 0, dtLast = 0.016;
 let score = 0, time = GAME_TIME, best = +(localStorage.getItem('fahrm_best') || 0);
 let stones = [], trailers = [], parts = [], floats = [];
 let shake = 0, overAt = 0, newBest = false, finalScore = 0, stonesHit = 0, lastSec = 99;
+let remaining = COLS * ROWS, fieldDone = false, bonus = 0;
 const cb = { x: 0, y: 0, a: 0, tank: 0, harv: 0, reelT: 0, reel: 0, unloading: null, batch: 0, fullWarned: false };
 const cam = { x: 0, y: 0 };
 const ap = { tx: 0, ty: 0, t: 0 };
@@ -378,9 +388,9 @@ function newWorld() {
   Object.assign(cb, { x: MARGIN + FW / 2, y: MARGIN + FH - 12, a: -Math.PI / 2, tank: 0, harv: 0, batch: 0, unloading: null, fullWarned: false });
   stones = [];
   let tries = 0;
-  while (stones.length < 18 && tries++ < 800) {
+  while (stones.length < STONE_COUNT && tries++ < 800) {
     const s = { x: rnd(MARGIN + 30, MARGIN + FW - 30), y: rnd(MARGIN + 30, MARGIN + FH - 30), big: Math.random() < 0.4 };
-    if (Math.hypot(s.x - cb.x, s.y - cb.y) < 180) continue;
+    if (Math.abs(s.x - cb.x) < 30 && s.y > cb.y - 200) continue;   // freie Startbahn
     if (stones.some(o => Math.hypot(o.x - s.x, o.y - s.y) < 70)) continue;
     stones.push(s);
   }
@@ -395,17 +405,18 @@ function newWorld() {
 
 function startGame() {
   newWorld();
-  state = 'play'; score = 0; time = GAME_TIME; stonesHit = 0; lastSec = 99;
-  Snd.start(); Snd.engineStart(); Snd.startMusic();
+  state = 'play'; score = 0; time = GAME_TIME; stonesHit = 0; lastSec = 99; fieldDone = false; bonus = 0;
+  Snd.start(); Snd.rooster(); Snd.engineStart(); Snd.startMusic();
   addFloat(cb.x, cb.y - 36, 'LOS!', '#fff');
 }
 function goMenu() { newWorld(); state = 'menu'; Snd.click(); Snd.startMusic(); }
 function gameOver() {
   state = 'over'; overAt = t;
+  if (fieldDone) { bonus = Math.round(time * 10); score += bonus; }
   finalScore = Math.floor(score);
   newBest = finalScore > best;
   if (newBest) { best = finalScore; localStorage.setItem('fahrm_best', String(best)); }
-  Snd.engineStop(); Snd.stopMusic(); Snd.over(); if (newBest) Snd.record();
+  Snd.engineStop(); Snd.stopMusic(); Snd.over(); if (!fieldDone) Snd.night(); if (newBest) Snd.record();
 }
 
 function addFloat(x, y, txt, col) { floats.push({ x, y, txt, col, life: 1.3 }); }
@@ -515,7 +526,7 @@ function update(dt) {
     if (playing) {
       time -= STONE_PENALTY; stonesHit++; shake = 0.4; Snd.stone();
       if (navigator.vibrate) navigator.vibrate(120);
-      addFloat(s.x, s.y - 12, '-' + STONE_PENALTY + ' SEK', PAL.redHi);
+      addFloat(s.x, s.y - 12, '-1 STUNDE', PAL.redHi);
     }
   }
 
@@ -535,7 +546,7 @@ function update(dt) {
     const dx = tr.x - tx, dy = tr.y - ty, dl = Math.hypot(dx, dy) || 1;
     for (let i = 0; i < 3; i++) parts.push({ x: tx + rnd(-1, 1), y: ty + rnd(-1, 1), vx: dx / dl * 90 + rnd(-6, 6), vy: dy / dl * 90 + rnd(-6, 6), life: Math.min(0.6, dl / 90), col: pick([PAL.grain, PAL.grainHi, PAL.y2]) });
     if ((sndT.unload -= dt) <= 0) { Snd.unloadBlip(1 - cb.tank / TANK_MAX); sndT.unload = 0.07; }
-    if (cb.tank <= 0) { cb.tank = 0; finishBatch(); }
+    if (cb.tank <= 0) { cb.tank = 0; finishBatch(); if (remaining === 0) { fieldDone = true; gameOver(); return; } }
   } else if (cb.batch > 0) finishBatch();
 
   // Zeit
@@ -620,6 +631,36 @@ function drawArrowTo(tr) {
   }
 }
 
+// ---------- Tageszeit ----------
+const SKY = [[0, 70, 72, 150], [0.07, 225, 140, 130], [0.16, 255, 222, 185], [0.28, 255, 255, 255],
+             [0.72, 255, 255, 255], [0.84, 255, 205, 150], [0.93, 215, 125, 120], [1, 55, 58, 118]];
+function dayProgress() { return state === 'menu' ? 0.2 : clamp(1 - time / GAME_TIME, 0, 1); }
+function skyColor(p) {
+  for (let i = 0; i < SKY.length - 1; i++) {
+    const a = SKY[i], b = SKY[i + 1];
+    if (p <= b[0]) { const k = (p - a[0]) / (b[0] - a[0]); return [1, 2, 3].map(j => Math.round(a[j] + (b[j] - a[j]) * k)); }
+  }
+  return SKY[SKY.length - 1].slice(1);
+}
+function clockText() {
+  const m = Math.floor((DAY_START + dayProgress() * (DAY_END - DAY_START)) * 60);
+  return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.floor(m / 10) * 10 % 60).padStart(2, '0');
+}
+// Scheinwerfer bei Dämmerung (gepixelter Lichtkegel)
+function drawLights(k) {
+  const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (let d = 30; d < 96; d += 2) {
+    const half = 10 + (d - 30) * 0.55, a = k * 0.3 * (1 - (d - 30) / 70);
+    g.fillStyle = 'rgba(255,230,150,' + a.toFixed(3) + ')';
+    for (let l = -half; l <= half; l += 2) {
+      g.fillRect(Math.round(cb.x + fx * d + rx * l), Math.round(cb.y + fy * d + ry * l), 2, 2);
+    }
+  }
+  for (const tr of trailers) { g.fillStyle = 'rgba(255,200,80,' + (k * 0.8).toFixed(2) + ')'; g.fillRect(Math.round(tr.x) - 4, Math.round(tr.y) - 47, 2, 2); g.fillRect(Math.round(tr.x) + 3, Math.round(tr.y) - 47, 2, 2); }
+  g.restore();
+}
+
 function drawWorld() {
   R(0, 0, LW, LH, '#2f5a1e');
   const tx = cb.x + Math.cos(cb.a) * 24, ty = cb.y + Math.sin(cb.a) * 24;
@@ -643,6 +684,14 @@ function drawWorld() {
     for (const tr of trailers) { const d = Math.hypot(tr.x - cb.x, tr.y - cb.y); if (d < nd) { nd = d; nt = tr; } }
     drawArrowTo(nt);
   }
+  // Tageslicht: Morgengrauen -> Mittag -> Abendrot -> Nacht
+  const sky = skyColor(dayProgress());
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'multiply';
+  g.fillStyle = 'rgb(' + sky.join(',') + ')'; g.fillRect(0, 0, LW, LH);
+  g.restore();
+  const dark = 1 - (sky[0] * 0.3 + sky[1] * 0.5 + sky[2] * 0.2) / 255;
+  if (dark > 0.2) drawLights(Math.min(1, (dark - 0.2) * 2.2));
   for (const f of floats) drawText(f.txt, f.x, f.y, 1, f.col, PAL.out, 'center');
   g.setTransform(1, 0, 0, 1, 0, 0);
 }
@@ -656,11 +705,11 @@ function drawHUD() {
   drawText('KORN', 8, top + 4, 1, PAL.y1);
   drawText(sTxt, 8, top + 13, 2, '#fff');
   // Zeit
-  const sec = Math.ceil(time), tt = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  const tt = clockText();
   const low = time <= 10;
   const tw = textW(tt, 2) + 10;
   panel(LW - 4 - tw, top, tw, 28);
-  drawText('ZEIT', LW - 4 - tw + 4, top + 4, 1, PAL.y1);
+  drawText(time <= HOUR * 2 ? 'BALD NACHT' : 'UHR', LW - 4 - tw + 4, top + 4, 1, PAL.y1);
   drawText(tt, LW - 4 - tw + 5, top + 13, 2, low && Math.floor(t * 4) % 2 ? PAL.redHi : '#fff');
   // Tankanzeige
   const by = top + 33, bw = 64;
@@ -695,7 +744,8 @@ function drawMenu() {
     ['= MÄHDRESCHER LENKEN', '#9fe08a'],
     ['KORN ERNTEN BIS TANK VOLL', '#fff'],
     ['AM ANHÄNGER ABLADEN', PAL.y1],
-    ['STEINE KOSTEN 5 SEKUNDEN', PAL.redHi]
+    ['VON 5 UHR BIS ZUR NACHT', '#9fd0ff'],
+    ['STEINE KOSTEN 1 STUNDE', PAL.redHi]
   ];
   const pw = Math.min(LW - 12, 176), ph = lines.length * 11 + 9;
   panel((LW - pw) / 2, y, pw, ph);
@@ -714,17 +764,18 @@ function drawMenu() {
 
 function drawOver() {
   R(0, 0, LW, LH, 'rgba(8,16,4,0.55)');
-  const pw = Math.min(LW - 16, 190), ph = 128;
+  const pw = Math.min(LW - 16, 190), ph = 140;
   const x = Math.round((LW - pw) / 2), y = Math.round(Math.max(safeT + 8, (LH - ph) / 2 - 20));
   panel(x, y, pw, ph);
-  drawText('FEIERABEND!', LW / 2, y + 8, 2, '#ffb347', PAL.out, 'center');
+  drawText(fieldDone ? 'FELD FERTIG!' : 'FEIERABEND!', LW / 2, y + 8, 2, '#ffb347', PAL.out, 'center');
   drawText('ABGELADENES KORN', LW / 2, y + 30, 1, '#fff', PAL.out, 'center');
   const shown = Math.floor(finalScore * Math.min(1, (t - overAt) / 1.2));
   drawText(String(shown), LW / 2, y + 42, 4, PAL.y1, PAL.y3, 'center');
   if (newBest && Math.floor(t * 4) % 2 === 0) drawText('NEUER REKORD!', LW / 2, y + 74, 1, PAL.redHi, PAL.out, 'center');
-  drawText('NOCH IM TANK: ' + Math.floor(cb.tank), LW / 2, y + 88, 1, '#bbb', PAL.out, 'center');
-  drawText('STEINE: ' + stonesHit + '   REKORD: ' + best, LW / 2, y + 100, 1, '#bbb', PAL.out, 'center');
-  if (t - overAt > 1.0 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = NOCHMAL', LW / 2, y + 114, 1, '#fff', PAL.out, 'center');
+  drawText(fieldDone ? 'BONUS ' + clockText() + ' UHR: +' + bonus : 'NOCH IM TANK: ' + Math.floor(cb.tank), LW / 2, y + 88, 1, fieldDone ? PAL.y1 : '#bbb', PAL.out, 'center');
+  drawText('FELD GEERNTET: ' + Math.floor(100 * (1 - remaining / (COLS * ROWS))) + '%', LW / 2, y + 100, 1, '#bbb', PAL.out, 'center');
+  drawText('STEINE: ' + stonesHit + '   REKORD: ' + best, LW / 2, y + 112, 1, '#bbb', PAL.out, 'center');
+  if (t - overAt > 1.0 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = NOCHMAL', LW / 2, y + 126, 1, '#fff', PAL.out, 'center');
   const label = 'MENÜ', bw = textW(label) + 16, bh = 15, bx = Math.round((LW - bw) / 2), byy = y + ph + 10;
   panel(bx, byy, bw, bh);
   drawText(label, LW / 2, byy + 4, 1, '#fff', PAL.out, 'center');
