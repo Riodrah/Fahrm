@@ -18,7 +18,7 @@ const LIVES = 3;
 const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 75;
 const KORN_PER_EURO = 4;
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
-const TRAILER_CAP = 500;                             // Korn pro Hänger
+const TRAILER_CAP = 1000;                            // Korn pro Hänger
 const ROT_STEPS = 32, SPR = 64, RSPR = 90;
 const EARTH = 0, PLOWED = 1, SPROUT = 2, WHEAT = 3, STUBBLE = 4;
 
@@ -37,7 +37,7 @@ const UPG = [
   { id: 'feld', name: 'FELDGRÖSSE', desc: 'GRÖSSERES FELD' },
   { id: 'tempo', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
   { id: 'maehwerk', name: 'MÄHWERK', desc: 'BREITER ERNTEN' },
-  { id: 'haenger', name: 'HÄNGER', desc: '+1 HÄNGER (500 KORN)', max: 4 },
+  { id: 'haenger', name: 'HÄNGER', desc: '+1 HÄNGER (1000 KORN)', max: 4 },
   { id: 'tank', name: 'KORNTANK', desc: 'MEHR PLATZ IM TANK' },
   { id: 'grubber', name: 'GRUBBER', desc: 'BREITER PFLÜGEN' },
   { id: 'samen', name: 'SAMEN', desc: 'MEHR SAMEN PRO STEIN' },
@@ -1337,7 +1337,7 @@ function drawHUD() {
     const txt = m === 'plow' ? 'ACKER ' + Math.floor(100 * plowed / tot) + '%' : 'GESÄT ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, plowed)) + '%';
     drawText(txt, 6, top + 25, 1, '#fff');
   } else if (m === 'harvest') {
-    hudBox(4, top, 'ear', Math.floor(wk.harvest) + '/' + harvestCap());
+    hudBox(4, top, 'ear', String(Math.floor(wk.harvest)));
     const full = cb.tank >= tankMax(), gr = 19;
     drawTankGauge(4 + gr + 1, top + 25 + gr, gr, cb.tank / tankMax(), full);
     if (full && Math.floor(t * 3) % 2 === 0) drawText('TANK VOLL! AB ZUM TRECKER', LW / 2, top + 72, 1, PAL.y1, PAL.out, 'center');
