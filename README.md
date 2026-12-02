@@ -1,52 +1,50 @@
-# 🌾 Fahrm – Der kleine Mähdrescher
+# 🌾 Fahrm – Eine Woche auf dem Hof
 
-Ein kleines Handyspiel im Retro-16-Bit-Stil: Du steuerst einen winzigen Mähdrescher aus der
-Vogelperspektive über ein Weizenfeld, erntest Korn und bringst es zum Anhänger.
+Ein kleines Handyspiel im Retro-16-Bit-Stil. Du bist Bauer, und jede Spielwoche hat 7 Tage.
+Du pflügst, säst, erntest, lieferst das Korn aus und rüstest mit dem Geld deine Maschinen auf.
 
 ## Spielen
 
 Online: https://riodrah.github.io/Fahrm/
 
-- **Linke / rechte Bildschirmhälfte halten** → nach links / rechts lenken
-  (am PC: Pfeiltasten oder A / D, Leertaste startet, M schaltet den Ton)
-- Morgens um 5 steht der Mähdrescher in der **Scheune**. Tippen öffnet das Tor. Der Tag beginnt, wenn du rausfährst.
-- Danach fährt der Mähdrescher von allein vorwärts und erntet alles, was unter das Schneidwerk kommt.
-- Wenn der **Tank voll** ist, zeigt ein Pfeil zum **Trecker mit Anhänger** links am Feld. Fahr in den gelben Kreis zum Abladen.
-- **Nur abgeladenes Korn zählt.**
-- Der Arbeitstag beginnt um **5 Uhr im Morgengrauen**. Die Uhr läuft bis **21 Uhr**. Dann bricht die Nacht herein
-  und die Runde ist vorbei (90 Sekunden). In der Dämmerung gehen die Scheinwerfer an.
-- **Steine** kosten ein Leben. Nach **3 Steinen** ist der Mähdrescher kaputt und die Runde vorbei. Beim letzten Leben qualmt er schon.
-- Wer das ganze Feld vor der Nacht aberntet und abliefert, bekommt einen Zeitbonus.
-- Der Rekord wird auf dem Gerät gespeichert.
+- **Linke / rechte Bildschirmhälfte halten**: nach links / rechts lenken. Am PC gehen auch die Pfeiltasten oder A / D. Die Leertaste startet, M schaltet den Ton.
+- Jeder Feldtag läuft von **5 Uhr morgens bis 21 Uhr**. Morgens startest du in der Scheune.
 
-## Als App aufs Handy installieren
+| Tag | Was passiert |
+|-----|--------------|
+| **MO – Pflügen** | Das Feld ist nur Erde voller Steine. Steine mit dem Pflug hinter dem Trecker einsammeln. Jeder Stein gibt **Samen**. |
+| **DI – Säen** | Der Trecker mit Sämaschine fährt allein über das Feld. **Tippen** sät einen Setzling, und ein runder Bereich wird grün. |
+| **MI – Ernten** | Mit dem Mähdrescher ernten und das Korn zum Hänger links am Feld bringen. 3 Steine bedeuten: kaputt. Jeder Hänger fasst **500 Korn**. |
+| **DO – Liefern** | Mit dem Trecker und deinen Hängern zur Scheune fahren. Vormittags geht es über die Landstraße mit Autos und Rehen. Ab Nachmittag kommt die Stadt mit vielen Autos und Menschen. Zu viel Schaden kostet Hänger und deren Korn. |
+| **FR – Zahltag** | Das angekommene Korn wird zu Geld: **4 Korn = 1 €**. |
+| **SA – Händler** | Upgrades kaufen: Feldgröße, Tempo, Mähwerk, Hänger (bis 5), Korntank, Grubber, Samen, Panzerung. |
+| **SO – Ruhetag** | Der Spielstand wird gespeichert, und der Bauer schläft im Sessel. Tippen startet die nächste Woche. |
 
-Fahrm ist eine installierbare Web-App (PWA). Sie läuft im Vollbild, im Hochformat und nach dem ersten Start auch offline.
+Am Anfang hast du ein ganz kleines Feld, einen langsamen Mähdrescher, 1 Samen pro Stein und nur 1 Hänger.
 
-- **Android (Chrome):** https://riodrah.github.io/Fahrm/ öffnen und im Startbildschirm des Spiels auf
-  **APP INSTALLIEREN** tippen. Alternativ im Chrome-Menü ⋮ auf „App installieren“ tippen.
-- **iPhone/iPad (Safari):** Seite öffnen, unten auf **Teilen** tippen, dann **„Zum Home-Bildschirm“** wählen.
+## Installieren (Handy und PC)
 
-Danach liegt das Mähdrescher-Icon auf dem Home-Bildschirm.
+Fahrm ist eine installierbare App (PWA). Nach der Installation hat sie ein eigenes Mähdrescher-Icon und läuft im eigenen Fenster bzw. im Vollbild. Nach dem ersten Start läuft sie auch **offline**.
 
+Diese Seite öffnen: **https://riodrah.github.io/Fahrm/**
+
+- **Android (Chrome):** Im Startbildschirm des Spiels auf **APP INSTALLIEREN** tippen. Alternativ im Chrome-Menü ⋮ auf „App installieren“ tippen.
+- **iPhone/iPad (Safari):** Unten auf **Teilen** tippen, dann **„Zum Home-Bildschirm“** wählen.
+- **PC (Chrome oder Edge):** Im Startbildschirm des Spiels auf **APP INSTALLIEREN** klicken. Alternativ auf das Installieren-Symbol rechts in der Adressleiste klicken. Danach findest du Fahrm im Startmenü und auf dem Desktop.
+
+### Als Datei herunterladen
+
+Unter [Releases](https://github.com/Riodrah/Fahrm/releases/latest) liegt `Fahrm.zip`. Entpacken und `index.html` doppelklicken. Das Spiel läuft dann ohne Internet im Browser.
+
+## Selbst starten (Entwickler)
+
+Es braucht keinen Build und keine Abhängigkeiten. Einfach `index.html` öffnen oder einen kleinen Webserver im Ordner starten, z. B. `npx serve`.
 Die Icons in `icons/` werden mit `node tools/make-icons.js` erzeugt.
-
-## Starten
-
-Es braucht keinen Build und keine Abhängigkeiten. Einfach `index.html` im Browser öffnen
-oder einen kleinen Webserver im Ordner starten:
-
-```
-python -m http.server 8000
-```
-
-Danach `http://localhost:8000` aufrufen. Am Handy lässt sich das Spiel über GitHub Pages
-spielen und mit „Zum Startbildschirm hinzufügen“ wie eine App installieren.
 
 ## Technik
 
 - Reines HTML5-Canvas + JavaScript, ohne Bibliotheken
-- Pixelgrafik: Das Spiel wird in niedriger Auflösung gezeichnet und pixelgenau hochskaliert,
-  der Mähdrescher-Sprite ist in 32 Richtungen vorgerendert
+- Pixelgrafik: Das Spiel wird in niedriger Auflösung gezeichnet und pixelgenau hochskaliert. Die Fahrzeug-Sprites sind in 32 Richtungen vorgerendert.
 - Eigene 5×7-Pixelschrift
 - Chiptune-Musik und Soundeffekte werden live mit der Web Audio API erzeugt
+- Spielstand im `localStorage`

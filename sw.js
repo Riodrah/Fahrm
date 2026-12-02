@@ -1,5 +1,5 @@
 // Offline-Cache, damit das installierte Spiel auch ohne Netz startet
-const CACHE = 'fahrm-v4';
+const CACHE = 'fahrm-v6';
 const FILES = ['./', 'index.html', 'game.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
