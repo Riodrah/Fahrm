@@ -841,15 +841,10 @@ function drawMenu() {
   let y = compact ? safeT + 8 : Math.max(safeT + 10, Math.round(LH * 0.1));
   const bob = Math.round(Math.sin(t * 2.5) * 2);
   drawTitle('FAHRM', LW / 2, y + bob, sc);
-  y += 7 * sc + 8;
-  drawText('DER KLEINE MÄHDRESCHER', LW / 2, y, 1, PAL.y1, PAL.out, 'center');
-  y += 16;
+  y += 7 * sc + 14;
   const lines = [
-    ['LINKS / RECHTS HALTEN', '#fff'],
-    ['= MÄHDRESCHER LENKEN', '#9fe08a'],
     ['AUS DER SCHEUNE FAHREN', '#fff'],
     ['KORN ZUM TRECKER LINKS', PAL.y1],
-    ['VON 5 UHR BIS ZUR NACHT', '#9fd0ff'],
     ['3 STEINE = KAPUTT!', PAL.redHi]
   ];
   const pw = Math.min(LW - 12, 176), ph = lines.length * 11 + 9;
