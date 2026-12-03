@@ -1963,7 +1963,7 @@ function summaryLines() {
   if (m === 'plow') return [endReason === 'done' ? 'ALLES GEPFLÜGT!' : 'FEIERABEND!', [['GEPFLÜGT: ' + Math.floor(100 * cellCount(PLOWED) / tot) + '%', '#fff'], ['STEINE: ' + wk.stonesCollected, '#fff'], ['SAMEN: ' + wk.seeds, '#9fe08a']]];
   if (m === 'sow') { const pl = cellCount(PLOWED) + cellCount(SPROUT); return [endReason === 'noseed' ? 'KEINE SAAT MEHR!' : 'GESÄT!', [['BEPFLANZT: ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, pl)) + '%', '#9fe08a'], ['SAMEN ÜBRIG: ' + wk.seeds, '#fff']]]; }
   if (m === 'bale') return [endReason === 'done' ? 'ALLES GEPRESST!' : 'FEIERABEND!', [['BALLEN: ' + wk.balesDelivered, PAL.y1], ['BONUS: ' + wk.balesDelivered * baleEur() + ' €', '#9fe08a']]];
-  if (m === 'harvest') return [endReason === 'broken' ? 'KAPUTT!' : endReason === 'done' ? 'FELD FERTIG!' : endReason === 'full' ? 'HÄNGER VOLL!' : 'FEIERABEND!', [['KORN: ' + Math.floor(wk.harvest), PAL.y1], ['IM TANK VERLOREN: ' + Math.floor(cb.tank), '#bbb']]];
+  if (m === 'harvest') return [endReason === 'broken' ? 'KAPUTT!' : endReason === 'done' ? 'FELD FERTIG!' : endReason === 'full' ? 'HÄNGER VOLL!' : 'FEIERABEND!', [['KORN: ' + Math.floor(wk.harvest), PAL.y1]]];
   return [endReason === 'turned' ? 'ALLE HÄNGER WEG!' : 'ANGEKOMMEN!', [['HÄNGER: ' + drv.trailers + ' / ' + wk.trailersStart, drv.trailers ? '#fff' : PAL.redHi], ['KORN: ' + Math.round(loadsSum(drv.trailers)), PAL.y1]]];
 }
 function drawDayEnd() {
