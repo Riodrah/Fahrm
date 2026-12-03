@@ -2047,13 +2047,13 @@ function drawFieldWorld() {
   const m = state === 'menu' ? 'harvest' : mode();
   const playing = state === 'play';
   if (m === 'harvest' && state !== 'menu') { if (playing && cb.tank > 0 && wk.harvest < harvestCap()) drawZone(curTrailer()); for (const tr of trailers) drawTrailer(tr); }
+  for (const s of wk.stones) drawStone(s);   // Steine liegen am Boden: alle Fahrzeuge fahren darüber
   if (m === 'bale' && state !== 'menu') {
     if (playing && cb.carry) drawZone(freeBaleTrailer());
     for (const tr of trailers) drawBaleTrailer(tr);
     for (const b of wk.bales) drawBale(b.x, b.y);
     drawBalerVehicle();
   }
-  for (const s of wk.stones) drawStone(s);
   drawVehicle();
   drawBarnAt(BARN.x, BARN.top, BARN.w, BARN.h, door);
   g.setTransform(1, 0, 0, 1, 0, 0);
