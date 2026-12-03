@@ -1226,7 +1226,7 @@ function plowWork(dt, fx, fy, rx, ry, playing) {
     if (Math.abs(lx) > w + 4 || bk < 9 || bk > 27) continue;
     wk.stones.splice(i, 1);
     if (!playing) continue;
-    const got = stoneSz(s) - 1;                            // klein 0, mittel 1, groß 2 Saat
+    const got = stoneSz(s);                                // klein 1, mittel 2, groß 3 Saat
     wk.seeds += got; wk.stonesCollected++;
     if (got) { addFloat(s.x, s.y - 10, '+' + got, '#9fe08a', false, 'sprout'); burst(s.x, s.y, 12, [PAL.stone, PAL.stoneHi, '#9fe08a', '#5cc24e']); Snd.pling(); }
     else { burst(s.x, s.y, 10, [PAL.stone, PAL.stoneHi, PAL.stoneDk]); Snd.click(); }
