@@ -17,7 +17,7 @@ const UNLOAD_RATE = 420, UNLOAD_DIST = 58;
 const LIVES = 3;
 const PLOW_SKEW = 0.2;                               // Schräglage des Pflugs
 const BALE_CELLS = 28, BALE_TIME = 70, BALE_BONUS = 10;   // Freitag: Stroh pressen
-const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 55;
+const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 38;
 const KORN_PER_EURO = 4;
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
 const TRAILER_CAP = 1000;                            // Korn pro Hänger
