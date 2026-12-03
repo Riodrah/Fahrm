@@ -1080,8 +1080,8 @@ function barnWalls(px0, py0) {
 }
 // Hänger-Umriss (Wagen + Räder, beim ersten auch der Trecker davor)
 // Zug wie beim Liefern: Trecker vorne, Hänger im Abstand 28 dahinter
-const TRAIN_X = MARGIN / 2 - 14, trainY = k => MARGIN + 54 + k * 28;
-const trailerRects = tr => [[tr.x - 11, tr.y - 11, 22, 22]].concat(tr.head ? [[tr.x - 14, tr.y - 53, 28, 36]] : []);
+const TRAIN_X = MARGIN / 2 - 14, trainY = k => MARGIN + 64 + k * 50;
+const trailerRects = tr => [[tr.x - 15, tr.y - 20, 31, 44]].concat(tr.head ? [[tr.x - 14, tr.y - 65, 28, 37]] : []);
 // Spitze des Abladerohrs: 30 Pixel links vom Drescher
 const pipeTip = () => { const fx = Math.cos(cb.a), fy = Math.sin(cb.a); return { x: cb.x + fy * 30 + fx * 2, y: cb.y - fx * 30 + fy * 2 }; };
 const pipeOver = tr => { const p = pipeTip(); return trailerRects(tr).some(([x, y, w, h]) => p.x > x - 8 && p.x < x + w + 8 && p.y > y - 8 && p.y < y + h + 8); };
@@ -1306,7 +1306,7 @@ function loaderWork(fx, fy, playing) {
     }
   } else {
     // nur abladen, wenn die Gabel mit dem Ballen über der Ladefläche ist
-    const near = trailers.filter(tr => Fx > tr.x - 14 && Fx < tr.x + 14 && Fy > tr.y - 14 && Fy < tr.y + 14);
+    const near = trailers.filter(tr => Fx > tr.x - 16 && Fx < tr.x + 17 && Fy > tr.y - 24 && Fy < tr.y + 27);
     const tr = near[0] && near[0].bales < BALES_PER_TRAILER ? near[0] : null;
     if (near[0] && !tr && t - (cb.fullBuzz || 0) > 1) { cb.fullBuzz = t; Snd.buzz(); }
     if (tr) {
@@ -1334,23 +1334,19 @@ function drawBale(x, y, rot) {
 // Ballenhänger: gleicher Wagen wie beim Liefern, mit Bretterboden und bis zu 4 Ballen (2 x 2, hinten zuerst)
 function buildBaleWagon(n) {
   return sprCanvas(R => {
-    R(-1, -16, 2, 7, PAL.out); R(-2, -17, 4, 2, PAL.out);
-    R(-11, -4, 4, 8, PAL.out); R(7, -4, 4, 8, PAL.out);
-    for (let y = -3; y < 3; y++) { const c = tread(y, 0); R(-10, y, 2, 1, c); R(8, y, 2, 1, c); }
-    R(-8, -10, 16, 20, PAL.out); R(-7, -9, 14, 18, PAL.wood); R(-7, -9, 14, 1, PAL.woodHi); R(-7, -9, 1, 18, PAL.woodHi);
-    for (let k = -6; k < 9; k += 4) R(-6, k, 12, 1, PAL.woodDk);
-    for (let i = 0; i < n; i++) {
-      const bx = -7 + (i % 2) * 7, by = ((i / 2) | 0) ? -9 : 0;
-      R(bx, by, 7, 9, PAL.out); R(bx + 1, by + 1, 5, 7, '#e8c860'); R(bx + 1, by + 1, 5, 1, '#fff0a0');
-      R(bx + 1, by + 4, 5, 1, '#c9a040'); R(bx + 1, by + 7, 5, 1, '#c9a040');
+    bigWagonFrame(R);
+    for (let k = -15; k < 22; k += 5) R(-11, k, 23, 1, PAL.woodDk);   // Bretterboden
+    for (let i = 0; i < n; i++) {   // 2 x 2 Ballen längs, hinten zuerst (gleich groß wie am Frontlader)
+      const x = -5 + (i % 2) * 11, y = 13 - ((i / 2) | 0) * 16;
+      R(x - 5, y - 7, 11, 15, PAL.out); R(x - 4, y - 6, 9, 13, '#e8c860');
+      R(x - 4, y - 6, 9, 1, '#fff0a0'); R(x - 1, y - 6, 1, 13, '#c9a040'); R(x + 2, y - 6, 1, 13, '#c9a040'); R(x - 4, y + 6, 9, 1, '#c9a040');
     }
-    R(-1, 10, 2, 2, PAL.out);
   });
 }
 function drawBaleTrailer(tr) {
   drawTrainHead(tr);
   const n = Math.min(tr.bales, BALES_PER_TRAILER);
-  blitRot(rotFine('wb_' + n, () => buildBaleWagon(n), -Math.PI / 2), tr.x, tr.y);
+  blitRot(rotFine('WB_' + n, () => buildBaleWagon(n), -Math.PI / 2), tr.x, tr.y);
 }
 function drawBalerVehicle() {
   const wf = wheelFrame(baler.odo), w = laneGap() / 2, st = steerVis(baler, baler.a);
@@ -1813,15 +1809,30 @@ function applyLight() {
 
 // ---------- Zeichnen: Feld ----------
 const blitRot = (sp, x, y) => { const X = Math.round(x) - RSPR / 2, Y = Math.round(y) - RSPR / 2; g.drawImage(sp.sh, X + 2, Y + 3); g.drawImage(sp.spr, X, Y); };
-function drawTrainHead(tr) { if (tr.head) blitRot(rotFine('t_0_0', () => buildTractor('none', 0, 0, 0), -Math.PI / 2), tr.x, tr.y - 29); }
+function drawTrainHead(tr) { if (tr.head) blitRot(rotFine('t_0_0', () => buildTractor('none', 0, 0, 0), -Math.PI / 2), tr.x, tr.y - 41); }
+// großer Feld-Hänger (so groß wie früher), gleicher Stil wie die Liefer-Hänger
+function bigWagonFrame(R) {
+  R(-1, -28, 2, 9, PAL.out); R(-2, -29, 4, 2, PAL.out);                              // Deichsel
+  R(-15, 0, 4, 10, PAL.out); R(12, 0, 4, 10, PAL.out);
+  for (let y = 1; y < 9; y++) { const c = tread(y, 0); R(-14, y, 2, 1, c); R(13, y, 2, 1, c); }
+  R(-12, -20, 25, 43, PAL.out); R(-11, -19, 23, 41, PAL.wood); R(-11, -19, 23, 1, PAL.woodHi); R(-11, -19, 1, 41, PAL.woodHi);
+  R(-1, 23, 2, 2, PAL.out);
+}
+function buildBigWagon(fh) {
+  return sprCanvas(R => {
+    bigWagonFrame(R);
+    R(-9, -17, 19, 37, PAL.woodDk);
+    if (fh > 0) { R(-9, 20 - fh, 19, fh, PAL.grain); for (let k = 0; k < fh; k += 3) R(-8 + ((k * 7) % 15), 20 - fh + k, 2, 1, PAL.grainHi); R(-9, 20 - fh, 19, 1, PAL.grainHi); }
+  });
+}
 function drawTrailer(tr) {
   drawTrainHead(tr);
-  const fh = Math.round(14 * clamp(tr.fill, 0, 1)), lv = fh * 4 / 14;   // Kornhöhe fein abgestuft
-  blitRot(rotFine('w_0_' + lv, () => buildWagon(0, lv), -Math.PI / 2), tr.x, tr.y);
+  const fh = Math.round(37 * clamp(tr.fill, 0, 1));
+  blitRot(rotFine('W_' + fh, () => buildBigWagon(fh), -Math.PI / 2), tr.x, tr.y);
 }
 function drawZone(tr) {
   if (!tr) return;
-  const x = Math.round(tr.x) - 15, y = Math.round(tr.y) - 15, w = 31, h = 31, ph = Math.floor(t * 8);
+  const x = Math.round(tr.x) - 18, y = Math.round(tr.y) - 23, w = 37, h = 50, ph = Math.floor(t * 8);
   for (let k = 0; k < w; k += 2) { if ((k / 2 + ph) % 4 < 2) { R(x + k, y, 2, 2, PAL.y1); R(x + w - k - 2, y + h - 2, 2, 2, PAL.y1); } }
   for (let k = 0; k < h; k += 2) { if ((k / 2 + ph) % 4 < 2) { R(x + w - 2, y + k, 2, 2, PAL.y1); R(x, y + h - k - 2, 2, 2, PAL.y1); } }
 }
