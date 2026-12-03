@@ -16,12 +16,12 @@ const BASE_SPEED = 60, TURN = 2.4;
 const UNLOAD_RATE = 420, UNLOAD_DIST = 58;
 const LIVES = 3;
 const PLOW_SKEW = 0.34;                              // Schräglage des Pflugs
-const BALE_CELLS = 28, BALE_TIME = 26, BALE_BONUS = 20;   // Freitag: Stroh pressen
+const BALE_TIME = 26, BALE_BONUS = 20, BALES_PER_TRAILER = 4;   // Freitag: Stroh pressen
 const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 24;
 const KORN_PER_EURO = 2;
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
 const TRAILER_CAP = 300;                             // Korn pro Hänger
-const ROT_STEPS = 32, SPR = 80, RSPR = 114;
+const ROT_STEPS = 32, SPR = 96, RSPR = 136;
 const EARTH = 0, PLOWED = 1, SPROUT = 2, WHEAT = 3, STUBBLE = 4, BALED = 5;
 
 const DAYS = [
@@ -46,7 +46,7 @@ const UPG = [
   { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
   { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' },
   { id: 'wecker', short: 'WECKER', name: 'WECKER', desc: 'FRÜHER AUFSTEHEN' },
-  { id: 'leer', short: '', name: '', desc: '', empty: true },   // freier Platz für ein späteres Upgrade
+  { id: 'ballen', short: 'BALLEN', name: 'BALLENHÄNGER', desc: '+1 BALLENHÄNGER (4 BALLEN)' },
   { id: 'leer2', short: '', name: '', desc: '', empty: true }    // freier Platz
 ];
 const MAXLV = 4, COST = [80, 160, 320, 640];
@@ -67,13 +67,17 @@ const tankMax = () => 100 + 100 * save.up.tank;
 const headerHalf = () => 13 + 3 * save.up.maehwerk;
 const plowHalf = () => 15 + 3 * save.up.grubber;
 const stoneSz = o => o.sz || (o.big ? 2 : 1);
-const seedR = () => SEED_R + 4 * save.up.samen;        // Saat-Upgrade: größerer Säradius
-const laneGap = () => seedR() * 2;
+const sowUnits = () => 6 + save.up.samen;              // Säreihen der Maschine: jede Saat-Stufe +1 Reihe
+const laneGap = () => sowUnits() * CELL;               // Arbeitsbreite = Spurabstand
+const seedR = () => laneGap() / 2;
 const plowPull = () => 1 - 0.15 * save.up.spur;
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * TRAILER_CAP;
 // nächster Hänger, in den noch Korn passt
 const curTrailer = () => { let best = null, bd = 1e9; for (const tr of trailers) { if (tr.korn >= TRAILER_CAP - 0.01) continue; const p = pipeTip(), d = Math.hypot(tr.x - p.x, tr.y - p.y); if (d < bd) { bd = d; best = tr; } } return best; };
+const maxBales = () => 4 * (save.up.feld + 1);
+const baleCells = () => COLS * ROWS / maxBales();          // so viele Stoppelfelder ergeben einen Ballen
+const freeBaleTrailer = () => { let best = null, bd = 1e9; for (const tr of trailers) { if (tr.bales >= BALES_PER_TRAILER) continue; const d = Math.hypot(tr.x - cb.x, tr.y - cb.y); if (d < bd) { bd = d; best = tr; } } return best; };
 const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
 const hitDamage = () => 25.01;                       // 4 Treffer = 1 Hänger weg
 const rageMax = () => 10 + 10 * save.up.panzer;
@@ -449,7 +453,8 @@ TILES[STUBBLE] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#d6bd78' : '
 let field = null, fg = null;
 const BARN_GAP = 40;   // Abstand Scheune – Feld
 function setFieldSize(lv) {
-  const c = 16 + 6 * lv, r = 22 + 8 * lv;
+  // Feld wächst deutlich; Höhe = ganze Zahl von Säbahnen, damit die Sämaschine genau passt
+  const u = sowUnits(), c = 16 + 10 * lv, r = Math.max(2, Math.round((24 + 14 * lv) / u)) * u;
   if (field && c === COLS && r === ROWS) return;
   COLS = c; ROWS = r; FW = COLS * CELL; FH = ROWS * CELL; W = FW + MARGIN * 2; H = FH + MARGIN * 2 + BARN_GAP;
   BARN.x = MARGIN + FW / 2; BARN.top = MARGIN + FH + 16 + BARN_GAP;
@@ -566,24 +571,26 @@ function buildTractor(impl, w, wf = 0) {
       for (let x = -w; x <= w - 5; x += 8) { const y = 16 + sk(x + 2) + (((x + w) / 8) | 0) % 2 * 2; R(x - 1, y - 1, 7, 7, PAL.out); R(x, y, 5, 5, PAL.metalDk); R(x, y, 5, 1, PAL.metal); R(x + 1, y + 4, 4, 1, '#5a4226'); }
     } else if (impl === 'baler') {
       R(-1, 7, 2, 6, PAL.out);
+      const bw = Math.max(10, w);
       R(-10, 11, 20, 18, PAL.out); R(-9, 12, 18, 16, '#3c8a3a'); R(-9, 12, 18, 2, '#5cc24e'); R(8, 12, 1, 16, '#1e5a27');
       R(-6, 16, 12, 9, '#1e5a27'); R(-5, 17, 10, 7, '#e8c860'); R(-5, 19, 10, 1, '#c9a040'); R(-5, 22, 10, 1, '#c9a040');
-      for (let x = -9; x < 10; x += 3) R(x, 28, 1, 2, PAL.metalDk);
+      R(-bw - 1, 26, 2 * bw + 2, 6, PAL.out); R(-bw, 27, 2 * bw, 4, '#2f7a2c'); R(-bw, 27, 2 * bw, 1, '#5cc24e');   // Pick-up so breit wie die Sämaschine
+      for (let x = -bw + 1; x < bw; x += 3) R(x, 31, 1, 2, PAL.metalDk);
     } else if (impl === 'loader' || impl === 'loaderBale') {
       R(-9, -28, 2, 12, PAL.out); R(7, -28, 2, 12, PAL.out); R(-8, -27, 1, 10, PAL.metal); R(8, -27, 1, 10, PAL.metal);
       R(-9, -31, 18, 4, PAL.out); R(-8, -30, 16, 2, PAL.metal); R(-8, -30, 16, 1, '#e0e4e8');
       // lange Ballenspieße
       for (const x of [-6, 5]) { R(x - 1, -45, 3, 15, PAL.out); R(x, -44, 1, 14, PAL.metal); R(x, -45, 1, 1, '#fff'); }
       if (impl === 'loaderBale') {   // aufgespießter Ballen, fest vorne am Frontlader
-        R(-6, -44, 12, 10, PAL.out); R(-5, -43, 10, 8, '#e8c860');
-        R(-5, -43, 10, 1, '#fff0a0'); R(-5, -40, 10, 1, '#c9a040'); R(-5, -37, 10, 1, '#c9a040'); R(4, -43, 1, 8, '#c9a040');
-        R(-6, -34, 1, 3, PAL.metal); R(5, -34, 1, 3, PAL.metal);
+        R(-7, -45, 14, 12, PAL.out); R(-6, -44, 12, 10, '#e8c860');
+        R(-6, -44, 12, 1, '#fff0a0'); R(-6, -41, 12, 1, '#c9a040'); R(-6, -37, 12, 1, '#c9a040'); R(5, -44, 1, 10, '#c9a040');
+        R(-6, -33, 1, 2, PAL.metal); R(5, -33, 1, 2, PAL.metal);
       }
     } else if (impl === 'seeder') {
       R(-1, 7, 2, 6, PAL.out);
       R(-w - 1, 11, 2 * w + 2, 12, PAL.out); R(-w, 12, 2 * w, 10, '#2f5fa0'); R(-w, 12, 2 * w, 1, '#5a8ad0');
       for (let x = -w + 2; x < w - 3; x += 8) { R(x, 14, 4, 3, '#7fb0e8'); R(x, 14, 4, 1, '#c8e0ff'); }
-      for (let x = -w + 2; x < w; x += 5) R(x, 22, 1, 3, PAL.out);
+      for (let x = -w + 4; x < w; x += 8) { R(x - 1, 22, 2, 3, PAL.out); R(x, 22, 1, 2, PAL.metal); }
     }
     // Hinterräder
     R(-14, -3, 7, 14, PAL.out); R(7, -3, 7, 14, PAL.out);
@@ -604,26 +611,29 @@ const SPRITES = {};
 function getSet(key, build) { if (!SPRITES[key]) SPRITES[key] = rotSet(build()); return SPRITES[key]; }
 const combineSet = (reel, auger, wf = 0) => { const hh = headerHalf(); return getSet('c' + reel + auger + hh + '_' + wf, () => buildCombine(reel, auger, hh, wf)); };
 const plowSet = (wf = 0) => { const w = plowHalf(); return getSet('p' + w + '_' + wf, () => buildTractor('plow', w, wf)); };
-const seederSet = (wf = 0) => { const w = Math.min(38, Math.round(seedR() * 0.85)); return getSet('s_' + w + '_' + wf, () => buildTractor('seeder', w, wf)); };
+const seederSet = (wf = 0) => { const w = laneGap() / 2; return getSet('s_' + w + '_' + wf, () => buildTractor('seeder', w, wf)); };
 const tractorSet = (wf = 0) => getSet('t_' + wf, () => buildTractor('none', 0, wf));
-function buildWagon(wf) {
+function buildWagon(wf, lvl = 4) {
   return sprCanvas(R => {
     R(-1, -16, 2, 7, PAL.out); R(-2, -17, 4, 2, PAL.out);
     R(-11, -4, 4, 8, PAL.out); R(7, -4, 4, 8, PAL.out);
     for (let y = -3; y < 3; y++) { const c = tread(y, wf); R(-10, y, 2, 1, c); R(8, y, 2, 1, c); }
     R(-8, -10, 16, 20, PAL.out); R(-7, -9, 14, 18, PAL.wood); R(-7, -9, 14, 1, PAL.woodHi); R(-7, -9, 1, 18, PAL.woodHi);
-    R(-5, -7, 10, 14, PAL.grain); R(-3, -5, 3, 2, PAL.grainHi); R(1, 0, 2, 1, PAL.grainHi); R(-2, 3, 2, 1, PAL.grainHi);
+    R(-5, -7, 10, 14, PAL.woodDk);
+    const fh = Math.round(14 * lvl / 4);   // Korn von hinten nach vorne aufgeschüttet
+    if (fh > 0) { R(-5, 7 - fh, 10, fh, PAL.grain); if (fh > 4) R(-3, 9 - fh, 3, 2, PAL.grainHi); if (fh > 8) R(1, 7 - fh + 6, 2, 1, PAL.grainHi); R(-2, 3, 2, 1, PAL.grainHi); }
     R(-1, 10, 2, 2, PAL.out);
   });
 }
-const wagonSet = (wf = 0) => getSet('w_' + wf, () => buildWagon(wf));
+const wagonSet = (wf = 0, lvl = 4) => getSet('w_' + wf + '_' + lvl, () => buildWagon(wf, lvl));
+const wagonLvl = k => { const l = (wk.loads || [])[k]; return l == null ? 4 : clamp(Math.round(4 * l / TRAILER_CAP), 0, 4); };
 const loaderSet = (wf = 0, carry = false) => getSet('l_' + wf + (carry ? 'b' : ''), () => buildTractor(carry ? 'loaderBale' : 'loader', 0, wf));
-const balerSet = (wf = 0) => getSet('b_' + wf, () => buildTractor('baler', 0, wf));
+const balerSet = (wf = 0) => { const w = laneGap() / 2; return getSet('b_' + w + '_' + wf, () => buildTractor('baler', w, wf)); };
 const wheelFrame = dist => Math.floor(dist / 2) % WHEEL_FRAMES;
 function preloadSets(kind) {
   for (let wf = 0; wf < WHEEL_FRAMES; wf++) {
     if (kind === 'combine') { combineSet(0, 0, wf); combineSet(0, 1, wf); combineSet(1, 0, wf); combineSet(1, 1, wf); }
-    else if (kind === 'plow') plowSet(wf); else if (kind === 'seeder') seederSet(wf); else if (kind === 'loader') { loaderSet(wf); loaderSet(wf, true); balerSet(wf); } else { tractorSet(wf); wagonSet(wf); }
+    else if (kind === 'plow') plowSet(wf); else if (kind === 'seeder') seederSet(wf); else if (kind === 'loader') { loaderSet(wf); loaderSet(wf, true); balerSet(wf); } else { tractorSet(wf); for (let k = 0; k < (wk ? wk.trailersStart || 1 : 1); k++) wagonSet(wf, wagonLvl(k)); }
   }
 }
 const rotIndex = a => { let i = Math.round((a + Math.PI / 2) / (Math.PI * 2) * ROT_STEPS) % ROT_STEPS; return i < 0 ? i + ROT_STEPS : i; };
@@ -658,8 +668,8 @@ function placeVehicle(kind, inBarn) {
 }
 function buildSowPath(gap = LANE_GAP) {
   const pts = [], x0 = MARGIN + 16, x1 = MARGIN + FW - 16, r = gap / 2;
-  let y = MARGIN + FH - 32;
-  const lanes = Math.floor((FH - 32) / gap) + 1;
+  let y = MARGIN + FH - gap / 2;
+  const lanes = Math.max(1, Math.round(FH / gap));
   pts.push([MARGIN - 50, y]);
   for (let i = 0; i < lanes; i++) {
     const right = i % 2 === 0, ex = right ? x1 : x0;
@@ -701,10 +711,10 @@ function setupDay(i) {
   else if (m === 'drive') resetDrive();
   else if (m === 'bale') {
     drawField(); placeVehicle('loader', true); cb.carry = false;
-    buildSowPath(); const p0 = sowPos(0);
+    buildSowPath(laneGap()); const p0 = sowPos(0);
     Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / BALE_TIME, odo: 0 });
     wk.bales = []; wk.balesDelivered = 0;
-    trailers = [{ x: MARGIN / 2, y: MARGIN + 46, fill: 0, head: true, bales: 0 }];
+    trailers = Array.from({ length: 1 + (save.up.ballen || 0) }, (_, k) => ({ x: MARGIN / 2, y: MARGIN + 46 + k * 50, fill: 0, head: k === 0, bales: 0 }));
     preloadSets('loader');
   }
   else if (m === 'pay') {
@@ -757,7 +767,7 @@ function onTap(lx, ly) {
     if (t - introAt > 0.6) beginDay();
   } else if (state === 'play') {
     const m = mode();
-    if ((m === 'plow' || m === 'harvest' || m === 'bale') && !cb.moving) { cb.moving = true; Snd.horn(); }
+    if ((m === 'plow' || m === 'harvest' || m === 'bale') && !cb.moving && !cb.home) { cb.moving = true; Snd.horn(); }
     else if (m === 'sow') sowSeed();
   } else if (state === 'dayend') {
     if (t - overAt > 1) setupDay(dayIdx + 1);
@@ -911,7 +921,7 @@ function plowWork(dt, fx, fy, rx, ry, playing) {
     if (Math.abs(lx) > w + 4 || bk < 9 || bk > 27) continue;
     wk.stones.splice(i, 1);
     if (!playing) continue;
-    const got = stoneSz(s);                                // klein 1, groß 2, riesig 3 Samen
+    const got = stoneSz(s) - 1;                            // klein 0, mittel 1, groß 2 Saat
     wk.seeds += got; wk.stonesCollected++;
     if (got) { addFloat(s.x, s.y - 10, '+' + got, '#9fe08a', false, 'sprout'); burst(s.x, s.y, 12, [PAL.stone, PAL.stoneHi, '#9fe08a', '#5cc24e']); Snd.pling(); }
     else { burst(s.x, s.y, 10, [PAL.stone, PAL.stoneHi, PAL.stoneDk]); Snd.click(); }
@@ -997,14 +1007,15 @@ function updateBaler(dt) {
   baler.x = p0.x; baler.y = p0.y; baler.a = p0.a;
   const fx = Math.cos(baler.a), fy = Math.sin(baler.a), rx = -fy, ry = fx;
   let got = 0;
-  for (let lx = -10; lx <= 10; lx += 3) for (const d of [16, 20, 24]) got += workCell(baler.x + rx * lx - fx * d, baler.y + ry * lx - fy * d, STUBBLE, BALED);
+  const bw = laneGap() / 2;
+  for (let lx = -bw; lx <= bw; lx += 3) for (const d of [24, 28, 32]) got += workCell(baler.x + rx * lx - fx * d, baler.y + ry * lx - fy * d, STUBBLE, BALED);
   if (got) {
     baler.acc += got;
-    if (Math.random() < 0.6) parts.push({ x: baler.x - fx * 20 + rx * rnd(-9, 9), y: baler.y - fy * 20 + ry * rnd(-9, 9), vx: rnd(-10, 10), vy: rnd(-10, 10), life: rnd(0.3, 0.6), col: pick(['#e8c860', '#fff0a0', '#c9a040']) });
+    if (Math.random() < 0.6) parts.push({ x: baler.x - fx * 28 + rx * rnd(-bw, bw), y: baler.y - fy * 28 + ry * rnd(-bw, bw), vx: rnd(-10, 10), vy: rnd(-10, 10), life: rnd(0.3, 0.6), col: pick(['#e8c860', '#fff0a0', '#c9a040']) });
   }
-  const last = baler.d >= sow.len && baler.acc > BALE_CELLS * 0.4;
-  if (baler.acc >= BALE_CELLS || last) {
-    baler.acc = last ? 0 : baler.acc - BALE_CELLS;
+  const BC = baleCells(), last = baler.d >= sow.len && baler.acc > BC * 0.4;
+  if (baler.acc >= BC || last) {
+    baler.acc = last ? 0 : baler.acc - BC;
     const bx = baler.x - fx * 34, by = baler.y - fy * 34;
     wk.bales.push({ x: clamp(bx, MARGIN + 6, MARGIN + FW - 6), y: clamp(by, MARGIN + 6, MARGIN + FH - 6) });
     Snd.baleDrop(); burst(bx, by, 8, ['#e8c860', '#fff0a0', '#c9a040'], 30);
@@ -1016,11 +1027,13 @@ function loaderWork(fx, fy, playing) {
   if (!cb.carry) {
     for (let i = wk.bales.length - 1; i >= 0; i--) {
       const b = wk.bales[i];
-      if (Math.hypot(b.x - Fx, b.y - Fy) < 11) { wk.bales.splice(i, 1); cb.carry = true; Snd.pick(); break; }
+      if (Math.hypot(b.x - Fx, b.y - Fy) < 13) { wk.bales.splice(i, 1); cb.carry = true; Snd.pick(); break; }
     }
   } else {
-    const tr = trailers[0];
-    if (Math.hypot(tr.x - cb.x, tr.y - cb.y) < UNLOAD_DIST) {
+    const near = trailers.filter(tr => Math.hypot(tr.x - cb.x, tr.y - cb.y) < UNLOAD_DIST).sort((a, b) => Math.hypot(a.x - cb.x, a.y - cb.y) - Math.hypot(b.x - cb.x, b.y - cb.y));
+    const tr = near[0] && near[0].bales < BALES_PER_TRAILER ? near[0] : null;
+    if (near[0] && !tr && t - (cb.fullBuzz || 0) > 1) { cb.fullBuzz = t; Snd.buzz(); }
+    if (tr) {
       cb.carry = false; tr.bales++; wk.balesDelivered++;
       Snd.baleDrop(); Snd.coin(); vibrate(30);
       addFloat(tr.x, tr.y - 52, '+' + baleEur() + ' €', '#9fe08a', true);
@@ -1028,20 +1041,26 @@ function loaderWork(fx, fy, playing) {
     }
   }
   if (baler.d >= sow.len && !wk.bales.length && !cb.carry) { endDay('done'); return true; }
+  if (!freeBaleTrailer() && (cb.carry || wk.bales.length || baler.d < sow.len)) { endDay('full'); return true; }   // alle Ballenhänger voll
   return false;
 }
-function drawBale(x, y) {
+function drawBale(x, y, rot) {
   x = Math.round(x); y = Math.round(y);
-  R(x - 4, y + 4, 11, 2, 'rgba(0,0,0,0.25)');
-  R(x - 6, y - 5, 12, 10, PAL.out); R(x - 5, y - 4, 10, 8, '#e8c860');
-  R(x - 5, y - 4, 10, 1, '#fff0a0'); R(x - 5, y - 1, 10, 1, '#c9a040'); R(x - 5, y + 2, 10, 1, '#c9a040'); R(x + 4, y - 4, 1, 8, '#c9a040');
+  if (rot) {   // längs (11 x 15) für den Hänger
+    R(x - 5, y - 7, 11, 15, PAL.out); R(x - 4, y - 6, 9, 13, '#e8c860');
+    R(x - 4, y - 6, 9, 1, '#fff0a0'); R(x - 1, y - 6, 1, 13, '#c9a040'); R(x + 2, y - 6, 1, 13, '#c9a040'); R(x - 4, y + 6, 9, 1, '#c9a040');
+    return;
+  }
+  R(x - 5, y + 5, 14, 2, 'rgba(0,0,0,0.25)');
+  R(x - 7, y - 6, 14, 12, PAL.out); R(x - 6, y - 5, 12, 10, '#e8c860');
+  R(x - 6, y - 5, 12, 1, '#fff0a0'); R(x - 6, y - 2, 12, 1, '#c9a040'); R(x - 6, y + 2, 12, 1, '#c9a040'); R(x + 5, y - 5, 1, 10, '#c9a040');
 }
 function drawBaleTrailer(tr) {
-  drawTrailer({ x: tr.x, y: tr.y, fill: 0, head: true });
+  drawTrailer({ x: tr.x, y: tr.y, fill: 0, head: tr.head });
   const x = Math.round(tr.x), y = Math.round(tr.y);
   R(x - 11, y - 19, 23, 41, PAL.wood); for (let k = y - 15; k < y + 22; k += 5) R(x - 11, k, 23, 1, PAL.woodDk);
-  const n = Math.min(tr.bales, 8);
-  for (let i = 0; i < n; i++) drawBale(x - 5 + (i % 2) * 11, y + 16 - ((i / 2) | 0) * 10);
+  const n = Math.min(tr.bales, BALES_PER_TRAILER);
+  for (let i = 0; i < n; i++) drawBale(x - 5 + (i % 2) * 11, y + 13 - ((i / 2) | 0) * 16, true);   // 2 x 2 Ballen, längs
 }
 function drawBalerVehicle() {
   const s0 = balerSet(wheelFrame(baler.odo))[rotIndex(baler.a)];
@@ -1561,8 +1580,8 @@ function drawFieldWorld() {
   const playing = state === 'play';
   if (m === 'harvest' && state !== 'menu') { if (playing && cb.tank > 0 && wk.harvest < harvestCap()) drawZone(curTrailer()); for (const tr of trailers) drawTrailer(tr); }
   if (m === 'bale' && state !== 'menu') {
-    if (playing && cb.carry) drawZone(trailers[0]);
-    drawBaleTrailer(trailers[0]);
+    if (playing && cb.carry) drawZone(freeBaleTrailer());
+    for (const tr of trailers) drawBaleTrailer(tr);
     for (const b of wk.bales) drawBale(b.x, b.y);
     drawBalerVehicle();
   }
@@ -1572,7 +1591,7 @@ function drawFieldWorld() {
   g.setTransform(1, 0, 0, 1, 0, 0);
   drawParts(ox, oy);
   g.setTransform(1, 0, 0, 1, ox, oy);
-  if (playing && m === 'bale' && cb.carry) drawArrowTo(trailers[0]);
+  if (playing && m === 'bale' && cb.carry && freeBaleTrailer()) drawArrowTo(freeBaleTrailer());
   if (playing && m === 'harvest' && cb.tank >= tankMax() && !cb.unloading && trailers[0] && wk.harvest < harvestCap()) drawArrowTo(curTrailer());
   const dark = applyLight();
   if (dark > 0.2) drawLights(Math.min(1, (dark - 0.2) * 2.2));
@@ -1815,10 +1834,10 @@ function drawDriveWorld() {
   // Zug: Hänger + Trecker
   const blink = drv.inv > 0 && Math.floor(t * 12) % 2;
   if (!blink) {
-    const wf = wheelFrame(drv.dist), ws = wagonSet(wf);
+    const wf = wheelFrame(drv.dist);
     for (let k = drv.trailers - 1; k >= 0; k--) {
       const tp = drv.tp[k]; if (!tp) continue;
-      const w = ws[rotIndex(-Math.PI / 2 + tp.a)], x = Math.round(tp.x) - RSPR / 2, y = Math.round(scrY(tp.wy)) - RSPR / 2;
+      const w = wagonSet(wf, wagonLvl(k))[rotIndex(-Math.PI / 2 + tp.a)], x = Math.round(tp.x) - RSPR / 2, y = Math.round(scrY(tp.wy)) - RSPR / 2;
       g.drawImage(w.sh, x + 2, y + 3); g.drawImage(w.spr, x, y);
     }
     const set = tractorSet(wf), s = set[rotIndex(-Math.PI / 2 + drv.th)];
@@ -1922,7 +1941,6 @@ function drawHUD() {
       for (let k = 1; k < mx / 10; k++) R(X + Math.round(bw * k * 10 / mx), y, 1, 8, PAL.out);
     }
   }
-  if (!cb.moving && (m === 'plow' || m === 'harvest' || m === 'bale') && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM LOSFAHREN', LW / 2, clamp(BARN.top + (cam.oy || 0) - (LW >= 260 ? 22 : 16), safeT + 60, LH - safeB - 14), LW >= 260 ? 2 : 1, '#fff', PAL.out, 'center');
 }
 
 // ---------- Bildschirme ----------
@@ -1938,7 +1956,6 @@ function drawMenu() {
   drawText('WOCHE ' + save.week, LW / 2, y + 6, 1, '#fff', PAL.out, 'center');
   drawText('KONTO: ' + save.money + ' €', LW / 2, y + 18, 1, PAL.y1, PAL.out, 'center');
   y += ph + 16;
-  if (Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM STARTEN', LW / 2, y, LW >= 230 ? 2 : 1, '#fff', PAL.out, 'center');
   const byy = LH - safeB - 23;
   ui.sound = soundButton(LW / 2, byy, Snd.muted);
   ui.install = null;
@@ -1961,25 +1978,20 @@ function drawMenu() {
 function drawIntro() {
   R(0, 0, LW, LH, 'rgba(8,12,24,0.55)');
   const d = DAYS[dayIdx];
-  let y = Math.max(safeT + 12, Math.round(LH * 0.16));
-  drawText('WOCHE ' + save.week, LW / 2, Math.max(safeT + 6, y - 34), 2, '#ddd', PAL.out, 'center');
-  y += 14;
   const sc = Math.min(14, Math.floor((LW - 30) / 11));
+  let y = Math.round(LH / 2 - 9 * sc / 2) - 14;
+  drawText('WOCHE ' + save.week, LW / 2, Math.max(safeT + 6, y - 30), 2, '#ddd', PAL.out, 'center');
   const pop = Math.min(1, (t - introAt) / 0.25);
   const s2 = Math.max(2, Math.round(sc * (0.6 + 0.4 * pop)));
   drawTitle(d.k, LW / 2, y + Math.round((sc - s2) * 3.5), s2);
-  y += 9 * sc + 20;  // Platz für den Schatten der großen Buchstaben
+  y += 9 * sc + 48;  // Name deutlich unter den großen Buchstaben
   drawText(d.name, LW / 2, y, 2, '#fff', PAL.out, 'center');
-  y += 40;
-  if (d.mode === 'sow') { drawSprout(LW / 2 - 26, y); drawText(String(wk.seeds) + ' SAMEN', LW / 2 - 12, y + 1, 1, '#fff'); y += 18; }
-  if (d.mode === 'drive') { drawEar(LW / 2 - 24, y); drawText(Math.floor(wk.harvest) + ' KORN', LW / 2 - 12, y + 2, 1, '#fff'); y += 18; }
-  if (t - introAt > 0.6 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM STARTEN', LW / 2, y + 6, LW >= 230 ? 2 : 1, '#fff', PAL.out, 'center');
 }
 function summaryLines() {
   const m = mode(), tot = COLS * ROWS;
   if (m === 'plow') return [endReason === 'done' ? 'ALLES GEPFLÜGT!' : 'FEIERABEND!', [['GEPFLÜGT: ' + Math.floor(100 * cellCount(PLOWED) / tot) + '%', '#fff'], ['STEINE: ' + wk.stonesCollected, '#fff'], ['SAMEN: ' + wk.seeds, '#9fe08a']]];
   if (m === 'sow') { const pl = cellCount(PLOWED) + cellCount(SPROUT); return [endReason === 'noseed' ? 'KEINE SAAT MEHR!' : 'GESÄT!', [['BEPFLANZT: ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, pl)) + '%', '#9fe08a'], ['SAMEN ÜBRIG: ' + wk.seeds, '#fff']]]; }
-  if (m === 'bale') return [endReason === 'done' ? 'ALLES GEPRESST!' : 'FEIERABEND!', [['BALLEN: ' + wk.balesDelivered, PAL.y1], ['BONUS: ' + wk.balesDelivered * baleEur() + ' €', '#9fe08a']]];
+  if (m === 'bale') return [endReason === 'done' ? 'ALLES GEPRESST!' : endReason === 'full' ? 'HÄNGER VOLL!' : 'FEIERABEND!', [['BALLEN: ' + wk.balesDelivered, PAL.y1], ['BONUS: ' + wk.balesDelivered * baleEur() + ' €', '#9fe08a']]];
   if (m === 'harvest') return [endReason === 'broken' ? 'KAPUTT!' : endReason === 'done' ? 'FELD FERTIG!' : endReason === 'full' ? 'HÄNGER VOLL!' : 'FEIERABEND!', [['KORN: ' + Math.floor(wk.harvest), PAL.y1]]];
   return [endReason === 'turned' ? 'ALLE HÄNGER WEG!' : 'ANGEKOMMEN!', [['HÄNGER: ' + drv.trailers + ' / ' + wk.trailersStart, drv.trailers ? '#fff' : PAL.redHi], ['KORN: ' + Math.round(loadsSum(drv.trailers)), PAL.y1]]];
 }
@@ -2287,6 +2299,14 @@ function drawUpIcon(id, cx, cy, lv, bg) {
     }
     disc(cx, cy, 3, PAL.out); disc(cx, cy, 2, T.hi);
     for (let k = -3; k <= 3; k++) R(Math.round(cx + k * r / 5), Math.round(cy - Math.sqrt(Math.max(0, r * r - (k * r / 5) ** 2)) + 1), 1, 1, T.hi);
+  } else if (id === 'ballen') {
+    const n = 1 + lv, tw = 12, gap = 3, W = n * tw + (n - 1) * gap, x0 = cx - (W >> 1);
+    for (let k = 0; k < n; k++) {
+      const tx = x0 + k * (tw + gap), b = Math.sin(t * 6 - k) > 0.6 ? -1 : 0;
+      ob(tx, cy - 2 + b, tw, 8, T.c); R(tx, cy - 2 + b, tw, 1, T.hi);
+      for (let j = 0; j < 2; j++) { ob(tx + 1 + j * 5, cy - 8 + b, 6, 6, '#e8c860'); R(tx + 2 + j * 5, cy - 7 + b, 4, 1, '#fff0a0'); }
+      R(tx + 1, cy + 6, 3, 3, PAL.tire); R(tx + tw - 4, cy + 6, 3, 3, PAL.tire);
+    }
   } else if (id === 'wecker') {
     const r = 8 + lv * 2, ring = lv >= 1 && Math.floor(t * 10) % 2, sh = ring ? (Math.floor(t * 20) % 2 ? 1 : -1) : 0, x = cx + sh, y = cy + 2;
     for (const sd of [-1, 1]) { const bx = Math.round(x + sd * r * 0.62), by = Math.round(y - r * 0.82); disc(bx, by, Math.round(r * 0.38) + 1, PAL.out); disc(bx, by, Math.round(r * 0.38), T.hi); }
