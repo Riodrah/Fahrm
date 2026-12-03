@@ -53,7 +53,7 @@ const defUp = () => Object.fromEntries(UPG.map(u => [u.id, 0]));
 function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (s && s.up) { for (const k in s.up) s.up[k] = Math.min(MAXLV, s.up[k] | 0); } if (s && s.up) return { week: s.week || 1, money: s.money || 0, up: Object.assign(defUp(), s.up), stones: Array.isArray(s.stones) ? s.stones : [] };
+    if (s && s.up) { for (const k in s.up) s.up[k] = Math.min(MAXLV, s.up[k] | 0); } if (s && s.up) return { week: s.week || 1, money: s.money || 0, up: Object.assign(defUp(), s.up), stones: Array.isArray(s.stones) ? s.stones : [], finaleDone: !!s.finaleDone };
   } catch (e) {}
   return { week: 1, money: 0, up: defUp() };
 }
@@ -738,7 +738,7 @@ function onTap(lx, ly) {
     if (inRect(ui.sound, lx, ly)) { Snd.toggleMute(); Snd.click(); return; }
     if (ui.help) { ui.help = false; Snd.click(); return; }
     if (inRect(ui.install, lx, ly)) { if (App.offer === 'button') App.requestInstall(); else ui.help = true; Snd.click(); return; }
-    if (inRect(ui.reset, lx, ly)) { if (ui.resetArmed) { save = { week: 1, money: 0, up: defUp(), stones: [] }; storeSave(); ui.resetArmed = false; Snd.buzz(); } else { ui.resetArmed = true; Snd.click(); } return; }
+    if (inRect(ui.reset, lx, ly)) { if (ui.resetArmed) { save = { week: 1, money: 0, up: defUp(), stones: [], finaleDone: false }; storeSave(); ui.resetArmed = false; Snd.buzz(); } else { ui.resetArmed = true; Snd.click(); } return; }
     App.requestFullscreen(); startWeek();
   } else if (state === 'intro') {
     if (t - introAt > 0.6) beginDay();
@@ -753,6 +753,8 @@ function onTap(lx, ly) {
     else pay.fast = true;                       // Tippen = schneller klimpern
   } else if (state === 'shop') {
     shopTap(lx, ly);
+  } else if (state === 'finale') {
+    finaleTap(lx, ly);
   } else if (state === 'weekend') {
     if (t - overAt < 0.4) return;
     if (inRect(ui.cont, lx, ly)) { Snd.click(); startWeek(); }
@@ -1086,6 +1088,11 @@ function trainPos() {
 const trailerWy = i => drv.tp[i] ? drv.tp[i].wy : drv.dist - 30 * (i + 1);
 const trailerX = i => drv.tp[i] ? drv.tp[i].x : drv.px;
 function spawnAhead() { return drv.dist + PY() + 40; }
+// Woche 1–2 etwas weniger los, ab Woche 3 wie bisher, danach jede Woche mehr
+function trafficLevel() {
+  const w = save.week, f = w <= 3 ? 0.7 + 0.15 * (w - 1) : Math.min(2.6, 1 + 0.15 * (w - 3));
+  return 1.16 * f;
+}
 function updateDrive(dt) {
   const { x0, RW, L, R: Rr } = roadGeom();
   if (drv.trailers === 0 && !drv.turn) { drv.turn = { t: 0, v0: drv.v, p0: dayProgress() }; Snd.buzz(); }
@@ -1099,7 +1106,7 @@ function updateDrive(dt) {
     if (T.t >= 2.2) endDay('turned');
     return;
   }
-  const diff = 1 + Math.min(0.6, (save.week - 1) * 0.08);
+  const diff = trafficLevel();
   drv.dist += drv.v * dt;
   drv.inv = Math.max(0, drv.inv - dt); drv.rageFlash = Math.max(0, (drv.rageFlash || 0) - dt);
   // Schwerer Zug: Lenkung und Richtung reagieren träge, der Trecker rutscht etwas nach
@@ -1323,6 +1330,7 @@ function update(dt) {
     else { if (m === 'bale') updateBaler(dt); if (state === 'play') updateField(dt, true); }
   } else if (state === 'dayend' && endReason === 'broken') smoke(1, dt);
   else if (state === 'pay') updatePay(dt);
+  else if (state === 'finale') updateFinale(dt);
 }
 
 // ---------- Tageszeit ----------
@@ -1861,6 +1869,127 @@ function updatePay(dt) {
     for (let k = 0; k < 36; k++) { const a = rnd(0, Math.PI * 2), v = rnd(40, 120); P.sparks.push({ x: w.x, y: w.y - 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: rnd(0.5, 1.1), col: pick(['#fff6b0', PAL.y1, '#ffffff', '#9fe08a']) }); }
   }
 }
+let fin = null;
+function upgradeWorth() { let sum = 0; for (const u of UPG) for (let k = 0; k < save.up[u.id]; k++) sum += COST[k]; return sum; }
+function startFinale() {
+  const up = upgradeWorth(), total = save.money + up, n = clamp(Math.round(total / 150), 3, 36);
+  fin = { t0: t, money: save.money, up, total, n, nC: 24, coinsHit: 0, barsHit: 0, safeHit: 0, closed: false, done: false, conf: [] };
+  // Zeitplan
+  fin.eB = 3.4; fin.dB = Math.min(0.14, 2.6 / n);
+  fin.eP = fin.eB + n * fin.dB + 0.6;
+  fin.dS = Math.min(0.09, 1.6 / n);
+  fin.eD = fin.eP + 0.5 + n * fin.dS + 0.35;
+  fin.eEnd = fin.eD + 1.1;
+  state = 'finale'; ui = {}; Snd.fanfare();
+}
+const finPos = () => ({ wx: Math.round(LW * 0.15), my: Math.round(LH * 0.42), cx: Math.round(LW * 0.42), px: Math.round(LW * 0.73), sy: Math.round(LH * 0.66) });
+// Platz eines Barrens im Haufen (Pyramide)
+function pileSlot(i, n) {
+  let b = 1; while (b * (b + 1) / 2 < n) b++;
+  let row = 0, left = i, cnt = b;
+  while (left >= cnt) { left -= cnt; row++; cnt--; }
+  const P = finPos();
+  return { x: P.px + (left - (cnt - 1) / 2) * 12, y: P.my + 22 - row * 6 };
+}
+const arc = (x0, y0, x1, y1, k, h) => ({ x: x0 + (x1 - x0) * k, y: y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * h });
+function updateFinale(dt) {
+  const F = fin, e = t - F.t0, P = finPos();
+  // Münzen landen im Schmelztiegel
+  while (F.coinsHit < F.nC && e >= 0.8 + F.coinsHit * 0.07 + 0.6) { F.coinsHit++; Snd.clink(F.coinsHit / F.nC); }
+  // Barren landen auf dem Haufen
+  while (F.barsHit < F.n && e >= F.eB + F.barsHit * F.dB + 0.45) { F.barsHit++; Snd.clink(0.3 + 0.7 * F.barsHit / F.n); shake = 0.05; }
+  // Barren fliegen in den Safe
+  while (F.safeHit < F.n && e >= F.eP + 0.5 + F.safeHit * F.dS + 0.35) { F.safeHit++; Snd.pick(); }
+  if (!F.closed && e >= F.eD) { F.closed = true; Snd.baleDrop(); vibrate(60); }
+  if (!F.done && e >= F.eEnd) {
+    F.done = true; Snd.kaching(); setTimeout(() => Snd.fanfare(), 250); vibrate([40, 40, 80]);
+    for (let k = 0; k < 90; k++) F.conf.push({ x: rnd(0, LW), y: rnd(-60, -5), vx: rnd(-20, 20), vy: rnd(30, 90), c: pick(['#f6d55c', '#ee6a45', '#5cc24e', '#6fc8ec', '#dca4ff', '#fff']) });
+  }
+  for (const c of F.conf) { c.x += c.vx * dt; c.y += c.vy * dt; c.vx += Math.sin(t * 3 + c.y * 0.1) * 10 * dt; if (c.y > LH + 5) { c.y = -5; c.x = rnd(0, LW); } }
+}
+function finaleTap(lx, ly) {
+  const F = fin; if (!F) return;
+  if (!F.done) { F.t0 = t - F.eEnd + 0.01; F.coinsHit = F.nC; F.barsHit = F.n; F.safeHit = F.n; F.closed = true; return; }
+  if (t - F.t0 - F.eEnd > 0.6 && inRect(ui.fin, lx, ly)) { Snd.click(); fin = null; startWeek(); }
+}
+function drawBar(x, y) {
+  x = Math.round(x); y = Math.round(y);
+  R(x - 6, y - 3, 12, 6, PAL.out); R(x - 5, y - 2, 10, 4, PAL.y1); R(x - 5, y - 2, 10, 1, '#fff6b0'); R(x - 4, y + 1, 8, 1, PAL.y2); R(x - 5, y - 2, 1, 4, '#fff6b0');
+}
+function drawCrucible(cx, cy, melt) {
+  const fl = Math.floor(t * 10) % 2;
+  drawFlame(cx - 10, cy + 8 - fl, 1); drawFlame(cx + 3, cy + 8 - (1 - fl), 1);
+  R(cx - 13, cy - 8, 26, 18, PAL.out); R(cx - 12, cy - 7, 24, 16, '#4a4e54'); R(cx - 12, cy - 7, 24, 2, PAL.metal); R(cx - 12, cy + 6, 24, 2, '#33363a');
+  R(cx - 10, cy - 5, 20, 5, '#1a1c1e');
+  if (melt > 0) { const h = Math.max(1, Math.round(4 * melt)); R(cx - 10, cy - 1 - h + 1, 20, h, melt > 0.6 ? '#ffb030' : '#e08020'); R(cx - 9, cy - 1 - h + 1, 6, 1, '#fff0a0'); }
+}
+function drawSafe(cx, cy, open, wheelA, stored) {
+  const w = 64, h = 56, x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
+  R(x + 3, y + 4, w, h, 'rgba(0,0,0,0.35)');
+  R(x - 1, y - 1, w + 2, h + 2, PAL.out); R(x, y, w, h, '#5a5e66'); R(x, y, w, 2, '#8a8e96'); R(x + 2, y + h - 3, 6, 4, PAL.out); R(x + w - 8, y + h - 3, 6, 4, PAL.out);
+  // Innenraum mit Barren
+  R(x + 6, y + 6, w - 12, h - 12, '#1e2024');
+  for (let i = 0; i < Math.min(stored, 24); i++) drawBar(x + 14 + (i % 4) * 12, y + h - 12 - Math.floor(i / 4) * 6);
+  if (open < 1) {   // Tür schwingt zu
+    const dw = Math.max(3, Math.round((w - 12) * (1 - open)));
+    R(x + 5, y + 5, dw + 2, h - 10, PAL.out); R(x + 6, y + 6, dw, h - 12, '#6e737c'); R(x + 6, y + 6, dw, 1, '#9ca0a8');
+    if (open === 0) {
+      const wx = x + w / 2, wy = y + h / 2;
+      disc(wx, wy, 10, PAL.out); disc(wx, wy, 9, '#9ca0a8'); disc(wx, wy, 6, '#6e737c');
+      for (let k = 0; k < 3; k++) { const a = wheelA + k * 2.094; line(wx, wy, Math.round(wx + Math.cos(a) * 9), Math.round(wy + Math.sin(a) * 9), PAL.out); }
+      disc(wx, wy, 2, PAL.y1);
+      R(x + w - 12, wy - 6, 3, 12, PAL.out); R(x + w - 11, wy - 5, 1, 10, '#c0c4cc');
+    }
+  }
+}
+function drawFinale() {
+  const F = fin, e = t - F.t0, P = finPos();
+  R(0, 0, LW, LH, '#1c1408');
+  for (let y = 0; y < LH; y += 8) R(0, y, LW, 1, '#2a1e10');
+  drawText('AUSWERTUNG', LW / 2, safeT + 8, 2, PAL.y1, PAL.out, 'center');
+  // Zusammenrechnung
+  const pw = Math.min(LW - 16, 200), px0 = Math.round((LW - pw) / 2), py = safeT + 30;
+  panel(px0, py, pw, 44);
+  if (e > 0.1) { drawText('GELD', px0 + 8, py + 6, 1, '#fff'); drawText(F.money + ' €', px0 + pw - 8, py + 6, 1, '#fff', PAL.out, 'right'); }
+  if (e > 0.35) { drawText('UPGRADES', px0 + 8, py + 17, 1, '#fff'); drawText(F.up + ' €', px0 + pw - 8, py + 17, 1, '#fff', PAL.out, 'right'); }
+  if (e > 0.6) { R(px0 + 6, py + 27, pw - 12, 1, PAL.y2); drawText('GESAMT', px0 + 8, py + 31, 1, PAL.y1); drawText(F.total + ' €', px0 + pw - 8, py + 31, 1, PAL.y1, PAL.out, 'right'); }
+  // Portemonnaie leert sich, Münzen fliegen in den Schmelztiegel
+  const coinsOut = clamp(Math.floor((e - 0.8) / 0.07) + 1, 0, F.nC);
+  if (e < F.eP) drawWallet(P.wx, P.my, 0, 1 - coinsOut / F.nC);
+  const melt = clamp((e - 0.8) / 2.4, 0, 1) * (e < F.eB + F.n * F.dB ? 1 : Math.max(0, 1 - (e - F.eB - F.n * F.dB) / 0.4));
+  if (e < F.eP + 0.4) drawCrucible(P.cx, P.my + 6, melt);
+  for (let i = 0; i < F.nC; i++) {
+    const k = (e - 0.8 - i * 0.07) / 0.6; if (k < 0 || k >= 1) continue;
+    const q = arc(P.wx, P.my - 14, P.cx, P.my - 2, k, 30); drawCoin(q.x, q.y, e * 14 + i);
+  }
+  // Barren: aus dem Tiegel auf den Haufen, dann in den Safe
+  const safeY = P.sy, open = e < F.eD ? 1 : Math.max(0, 1 - (e - F.eD) / 0.35);
+  const showSafe = e >= F.eP - 0.2;
+  if (showSafe) {
+    const slide = clamp((e - F.eP + 0.2) / 0.4, 0, 1), sx = Math.round(LW / 2 + (1 - slide) * (LW / 2 + 40));
+    const spin = e < F.eD + 0.35 ? 0 : Math.min(1, (e - F.eD - 0.35) / 0.6) * Math.PI * 3;
+    drawSafe(sx, safeY, open, spin, F.safeHit);
+  }
+  for (let i = 0; i < F.n; i++) {
+    const sl = pileSlot(i, F.n), e0 = F.eB + i * F.dB, j = F.n - 1 - i, e1 = F.eP + 0.5 + j * F.dS;   // oben zuerst in den Safe
+    if (e < e0) continue;
+    if (e < e0 + 0.45) { const q = arc(P.cx, P.my - 6, sl.x, sl.y, (e - e0) / 0.45, 26); drawBar(q.x, q.y); }
+    else if (e < e1) drawBar(sl.x, sl.y);
+    else if (e < e1 + 0.35) { const q = arc(sl.x, sl.y, LW / 2, safeY, (e - e1) / 0.35, 18); drawBar(q.x, q.y); }
+  }
+  // Glückwunsch
+  if (F.done) {
+    for (const c of F.conf) R(Math.round(c.x), Math.round(c.y), 2, 2, c.c);
+    const gy = safeY + 40, bob = Math.round(Math.sin(t * 4) * 2);
+    drawText('GLÜCKWUNSCH!', LW / 2, gy + bob, LW >= 200 ? 2 : 1, PAL.y1, PAL.out, 'center');
+    drawText(F.total + ' € IM SAFE', LW / 2, gy + 20, 1, '#fff', PAL.out, 'center');
+    if (t - F.t0 - F.eEnd > 0.6) {
+      const lbl = 'WEITER', bw = textW(lbl, 2) + 32, bh = 28, bx = Math.round((LW - bw) / 2), by = Math.min(LH - safeB - bh - 6, gy + 40);
+      panel(bx, by, bw, bh); drawText(lbl, LW / 2, by + 7, 2, '#9fe08a', PAL.out, 'center');
+      ui.fin = { x: bx - 8, y: by - 6, w: bw + 16, h: bh + 12 };
+    }
+  } else if (e > 1.5) drawText('TIPPEN = ÜBERSPRINGEN', LW / 2, LH - safeB - 14, 1, '#887050', PAL.out, 'center');
+}
 function drawCoin(x, y, spin) {
   x = Math.round(x); y = Math.round(y);
   const w = [13, 9, 4, 9][Math.floor(spin) % 4], h = 13, l = x - (w >> 1), tp = y - 6;
@@ -2078,7 +2207,8 @@ function drawShop() {
   ui.done = { x: bx - 8, y: btnY - 6, w: bw + 16, h: btnH + 12 };
 }
 function shopTap(lx, ly) {
-  if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; save.stones = wk.stones.map(o => ({ x: Math.round(o.x), y: Math.round(o.y), big: o.big })); storeSave(); state = 'weekend'; overAt = t; ui = {}; Snd.fanfare(); return; }
+  if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; save.stones = wk.stones.map(o => ({ x: Math.round(o.x), y: Math.round(o.y), big: o.big })); if (save.week === 11 && !save.finaleDone) { save.finaleDone = true; storeSave(); startFinale(); return; }
+    storeSave(); state = 'weekend'; overAt = t; ui = {}; Snd.fanfare(); return; }
   for (const r of ui.rows || []) if (inRect(r, lx, ly)) {
     const u = UPG[r.i], lv = save.up[u.id];
     if (lv < umax(u) && save.money >= COST[lv]) {
@@ -2096,6 +2226,7 @@ function render() {
   }
   else if (state === 'pay') drawPay();
   else if (state === 'weekend') drawWeekend();
+  else if (state === 'finale') drawFinale();
   else if (state === 'shop') drawShop();
   else {
     if (m === 'drive') drawDriveWorld(); else drawFieldWorld();
