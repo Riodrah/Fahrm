@@ -2203,9 +2203,14 @@ function drawUpIcon(id, cx, cy, lv, bg) {
   if (id === 'feld') {
     const s = 18 + lv * 5, x = cx - (s >> 1), y = cy - (s >> 1);
     ob(x, y, s, s, '#6a4424');
-    for (let r = y + 1; r < y + s - 1; r += 3) { R(x + 1, r, s - 2, 2, PAL.grain); R(x + 1, r, s - 2, 1, PAL.grainHi); }
+    for (let r = y + 1, row = 0; r < y + s - 1; r += 3, row++) {
+      R(x + 1, r, s - 2, 2, PAL.grain); R(x + 1, r, s - 2, 1, PAL.grainHi);
+      const bx = Math.round(((t * 14 + row * 2) % (s + 6)) - 4);           // Wind fährt durchs Korn
+      const b0 = Math.max(0, bx), b1 = Math.min(s - 2, bx + 4);
+      if (b1 > b0) R(x + 1 + b0, r, b1 - b0, 1, '#fff6c0');
+    }
     R(x - 3, y - 3, s + 6, 1, T.c); R(x - 3, y + s + 2, s + 6, 1, T.c); R(x - 3, y - 3, 1, s + 6, T.c); R(x + s + 2, y - 3, 1, s + 6, T.c);
-    for (const [qx, qy] of [[x - 4, y - 4], [x + s + 1, y - 4], [x - 4, y + s + 1], [x + s + 1, y + s + 1]]) { R(qx, qy, 3, 3, PAL.out); R(qx, qy, 2, 2, T.hi); }
+    [[x - 4, y - 4], [x + s + 1, y - 4], [x + s + 1, y + s + 1], [x - 4, y + s + 1]].forEach(([qx, qy], k) => { R(qx, qy, 3, 3, PAL.out); R(qx, qy, 2, 2, Math.floor(t * 4) % 4 === k ? '#fff' : T.hi); });
   } else if (id === 'tempo') {
     const r = 13 + lv * 2;
     disc(cx, cy, r + 1, PAL.out); disc(cx, cy, r, T.c); disc(cx, cy, r - 2, '#1e2226');
@@ -2214,7 +2219,7 @@ function drawUpIcon(id, cx, cy, lv, bg) {
     for (let d = 0; d < r - 3; d++) R(Math.round(cx + Math.cos(na) * d), Math.round(cy + Math.sin(na) * d), 1, 1, PAL.redHi);
     ob(cx - 1, cy - 1, 3, 3, T.hi);
   } else if (id === 'maehwerk') {
-    const w = 28 + lv * 7, x = cx - (w >> 1), sh = (t * 8 | 0) % 3;
+    const w = 28 + lv * 7, x = cx - (w >> 1) + (Math.floor(t * 12) % 2), sh = (t * 8 | 0) % 3;
     ob(x + 3, cy - 10, w - 6, 6, T.dk);
     for (let k = sh; k < w - 7; k += 3) R(x + 4 + k, cy - 9, 1, 4, T.hi);
     ob(x, cy - 2, w, 7, T.c); R(x, cy - 2, w, 1, T.hi); R(x + 1, cy + 2, w - 2, 1, T.dk);
@@ -2222,15 +2227,17 @@ function drawUpIcon(id, cx, cy, lv, bg) {
   } else if (id === 'haenger') {
     const n = 1 + lv, tw = n > 3 ? 10 : n > 2 ? 13 : 15, gap = 2, W = n * tw + (n - 1) * gap, x = cx - (W >> 1);
     for (let k = 0; k < n; k++) {
-      const tx = x + k * (tw + gap);
+      const tx = x + k * (tw + gap), b = Math.sin(t * 7 - k * 0.9) > 0.55 ? -1 : 0, wf = Math.floor(t * 8) % 2;
       if (k) R(tx - gap, cy, gap, 1, PAL.out);
-      ob(tx + 1, cy - 7, tw - 2, 3, PAL.grain); R(tx + 1, cy - 7, tw - 2, 1, PAL.grainHi);
-      ob(tx, cy - 4, tw, 8, T.c); R(tx, cy - 4, tw, 1, T.hi); R(tx, cy + 1, tw, 1, T.dk);
-      R(tx + 1, cy + 4, 3, 3, PAL.tire); R(tx + tw - 4, cy + 4, 3, 3, PAL.tire);
+      ob(tx + 1, cy - 7 + b, tw - 2, 3, PAL.grain); R(tx + 1, cy - 7 + b, tw - 2, 1, PAL.grainHi);
+      ob(tx, cy - 4 + b, tw, 8, T.c); R(tx, cy - 4 + b, tw, 1, T.hi); R(tx, cy + 1 + b, tw, 1, T.dk);
+      for (const wx of [tx + 1, tx + tw - 4]) { R(wx, cy + 4, 3, 3, PAL.tire); R(wx + (wf ? 0 : 2), cy + 4 + (wf ? 0 : 2), 1, 1, PAL.metal); }
     }
   } else if (id === 'tank') {
     const w = 16 + lv * 4, h = 18 + lv * 4, x = cx - (w >> 1), y = cy - (h >> 1) + 2;
-    ob(x + 2, y - 4, w - 4, 4, PAL.grain); R(x + 3, y - 4, w - 6, 1, PAL.grainHi);
+    const pb = Math.floor(t * 5) % 2;
+    ob(x + 2, y - 4 - pb, w - 4, 4 + pb, PAL.grain); R(x + 3, y - 4 - pb, w - 6, 1, PAL.grainHi);
+    for (let k = 0; k < 4; k++) { const ph = (t * 1.6 + k / 4) % 1; R(cx - 1 + (k % 2) * 2, Math.round(y - 14 + ph * 10), 1, 2, k % 2 ? PAL.grainHi : PAL.grain); }
     ob(x, y, w, h, T.c);
     for (let r = y + 3; r < y + h; r += 4) R(x, r, w, 1, T.dk);
     R(x + 1, y, 1, h, T.hi);
@@ -2240,13 +2247,14 @@ function drawUpIcon(id, cx, cy, lv, bg) {
     ob(cx - 2, cy - 12, 4, 5, T.dk);
     ob(x, cy - 7, w, 4, T.c); R(x, cy - 7, w, 1, T.hi);
     for (let k = 0; k < n; k++) {
-      const sx = x + 3 + k * 8;
+      const sx = x + 3 + k * 8, sp = Math.round(Math.sin(t * 9 + k * 1.3));
       R(sx, cy - 3, 2, 6, PAL.out); R(sx, cy - 3, 1, 6, T.dk);
-      for (let j = 0; j < 4; j++) { R(sx + j - 1, cy + 3 + j, 3, 1, PAL.out); R(sx + j - 1, cy + 3 + j, 2, 1, j > 2 ? '#fff' : PAL.metal); }
+      for (let j = 0; j < 4; j++) { const jx = sx + j - 1 + (j > 1 ? sp : 0); R(jx, cy + 3 + j, 3, 1, PAL.out); R(jx, cy + 3 + j, 2, 1, j > 2 ? '#fff' : PAL.metal); }
+      const ph = (t * 2 + k * 0.37) % 1; if (ph < 0.6) R(sx + 4 + Math.round(ph * 4), cy + 6 - Math.round(Math.sin(ph / 0.6 * Math.PI) * 4), 1, 1, '#8a6a40');
     }
   } else if (id === 'samen') {
     const n = 1 + lv, W = n * 9 - 2, x = cx - (W >> 1);
-    for (let k = 0; k < n; k++) drawSprout(x + k * 9, cy - 6 - (k % 2));
+    for (let k = 0; k < n; k++) drawSprout(x + k * 9 + Math.round(Math.sin(t * 3 + k * 1.1) * 0.8), cy - 6 - (k % 2) - (Math.sin(t * 3 + k * 1.1 + 1.5) > 0.7 ? 1 : 0));
     ob(x - 3, cy + 3, W + 6, 7, T.c); R(x - 3, cy + 3, W + 6, 1, T.hi); R(x - 2, cy + 4, W + 4, 2, '#6a4424'); R(x - 3, cy + 8, W + 6, 1, T.dk);
   } else if (id === 'spur') {
     const r = 13 + lv * 2, rot = Math.sin(t * 2.2) * 0.35 * (1 - lv / 4.5);
@@ -2264,9 +2272,10 @@ function drawUpIcon(id, cx, cy, lv, bg) {
     for (let k = 0; k < n; k++) {
       const yy = cy + 8 - k * 3, x = cx - (cw >> 1) + ((k % 2) ? 1 : 0);
       R(x - 1, yy - 1, cw + 2, 5, PAL.out); R(x, yy, cw, 3, k === n - 1 ? T.hi : T.c); R(x, yy + 2, cw, 1, T.dk);
+      const gl = Math.round(((t * 18 - k * 3) % (cw + 12)) - 6); if (gl >= 0 && gl < cw - 1) R(x + gl, yy, 2, 2, '#fff');
     }
-    const ty = cy + 8 - (n - 1) * 3;
-    drawText('€', cx, ty - 9, 1, PAL.y1, PAL.out, 'center');
+    const ty = cy + 8 - (n - 1) * 3, hop = Math.round(Math.abs(Math.sin(t * 4)) * 3);
+    drawText('€', cx, ty - 9 - hop, 1, PAL.y1, PAL.out, 'center');
   } else if (id === 'wecker') {
     const r = 8 + lv * 2, ring = lv >= 1 && Math.floor(t * 10) % 2, sh = ring ? (Math.floor(t * 20) % 2 ? 1 : -1) : 0, x = cx + sh, y = cy + 2;
     for (const sd of [-1, 1]) { const bx = Math.round(x + sd * r * 0.62), by = Math.round(y - r * 0.82); disc(bx, by, Math.round(r * 0.38) + 1, PAL.out); disc(bx, by, Math.round(r * 0.38), T.hi); }
@@ -2275,7 +2284,8 @@ function drawUpIcon(id, cx, cy, lv, bg) {
     for (let k = 0; k < 12; k += 3) { const a = k / 12 * Math.PI * 2; R(Math.round(x + Math.cos(a) * (r - 4)), Math.round(y + Math.sin(a) * (r - 4)), 1, 1, PAL.out); }
     const hr = [-Math.PI / 2 + 0.5, -Math.PI / 2 - 0.9, -Math.PI / 2 - 1.6, -Math.PI / 2 - 2.0, -Math.PI / 2 - 2.36][lv];   // frühere Uhrzeit je Stufe
     for (let d = 0; d < r - 5; d++) R(Math.round(x + Math.cos(hr) * d), Math.round(y + Math.sin(hr) * d), 1, 1, PAL.out);
-    for (let d = 0; d < r - 3; d++) R(x, y - d, 1, 1, '#c03030');
+    const sa = -Math.PI / 2 + Math.floor(t * 4) / 4 * (Math.PI / 6);
+    for (let d = 0; d < r - 3; d++) R(Math.round(x + Math.cos(sa) * d), Math.round(y + Math.sin(sa) * d), 1, 1, '#c03030');
     R(x - 1, y - 1, 2, 2, PAL.out);
     if (ring) for (const sd of [-1, 1]) { R(Math.round(x + sd * (r + 4)), y - r, 1, 3, '#fff'); R(Math.round(x + sd * (r + 6)), y - r + 4, 1, 2, '#fff'); }
   } else if (id === 'panzer') {
