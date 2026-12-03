@@ -1577,7 +1577,7 @@ function updateDrive(dt) {
     if (T.t >= 0.6) drv.th = Math.min(Math.PI, drv.th + 2.6 * dt);       // … und wenden
     { const [a, b] = driveLims(drv.dist); drv.dist += drv.v * Math.cos(drv.th) * dt; drv.px = clamp(drv.px + drv.v * Math.sin(drv.th) * dt, a, b); }
     drv.inv = 1; drv.lat = 0;
-    for (let i = drv.obs.length - 1; i >= 0; i--) { const o = drv.obs[i]; if (isCar(o) && o.lane != null) carAI(o, dt); if (o.wait > 0) continue; o.wy += (o.s || 0) * dt; o.x += (o.vx || 0) * dt; o.anim = (o.anim || 0) + dt; }
+    for (let i = drv.obs.length - 1; i >= 0; i--) { const o = drv.obs[i]; if (isCar(o) && o.park) carPark(o, dt); else if (isCar(o) && o.lane != null) carAI(o, dt); if (o.wait > 0) continue; o.wy += (o.s || 0) * dt; o.x += (o.vx || 0) * dt; o.anim = (o.anim || 0) + dt; }
     if (T.t >= 2.2) endDay('turned');
     return;
   }
@@ -1587,10 +1587,10 @@ function updateDrive(dt) {
   drv.inv = Math.max(0, drv.inv - dt); drv.rageFlash = Math.max(0, (drv.rageFlash || 0) - dt);
   // Schwerer Zug: Lenkung und Richtung reagieren träge, der Trecker rutscht etwas nach
   const heavy = 1 + 0.18 * drv.trailers;
-  const sp = save.up.spur || 0, maxSt = 0.55 + 0.06 * sp;   // Spurhalter: stärker einlenken …
-  drv.st += (steerInput() * maxSt - drv.st) * Math.min(1, dt * 3.2 * (1 + 0.15 * sp) / heavy);   // … und schneller reagieren
-  drv.th += (drv.st - drv.th) * Math.min(1, dt * 2.6 * (1 + 0.15 * sp) / heavy);
-  drv.lat += (drv.v * Math.sin(drv.th) - drv.lat) * Math.min(1, dt * 3.5);
+  const sp = save.up.spur || 0, maxSt = 0.55 + 0.08 * sp, sIn = steerInput();   // Spurhalter: stärker einlenken …
+  drv.st += (sIn * maxSt - drv.st) * Math.min(1, dt * 3.2 * (1 + 0.25 * sp) / heavy);   // … schneller reagieren …
+  drv.th += (drv.st - drv.th) * Math.min(1, dt * 2.6 * (1 + 0.25 * sp) / heavy);
+  drv.lat += (drv.v * Math.sin(drv.th) + sIn * 7 * sp - drv.lat) * Math.min(1, dt * 3.5);   // … und zusätzlich seitlich schieben
   drv.px += drv.lat * dt;
   { const [a, b] = driveLims(drv.dist); if (drv.px < a || drv.px > b) { drv.px = clamp(drv.px, a, b); drv.lat *= -0.2; drv.th *= 0.4; drv.st *= 0.5; } }
   drv.vx = drv.lat;
@@ -1683,7 +1683,7 @@ function updateDrive(dt) {
     const o = drv.obs[i];
     if (o.type === 'deer' && !o.hit) deerAI(o, dt);
     if (o.type === 'hare' && !o.hit) hareAI(o, dt);
-    if (!carExit(o, dt) && isCar(o)) { if (o.bike) bikeAI(o, dt); else if (o.lane != null) carAI(o, dt); }
+    if (!carExit(o, dt) && isCar(o)) { if (o.bike) bikeAI(o, dt); else if (o.park || maybePark(o, dt)) carPark(o, dt); else if (o.lane != null) carAI(o, dt); }
     if (o.wait > 0) { if (scrY(o.wy) > -20) o.wait -= dt; }
     else { o.x += o.vx * dt; o.wy += o.s * dt; }
     o.anim = (o.anim || 0) + dt;
@@ -1716,7 +1716,7 @@ function updateOutro(dt) {
   // Autos am Straßenende verschwinden, nichts kann mehr treffen
   for (let i = drv.obs.length - 1; i >= 0; i--) {
     const o = drv.obs[i];
-    if (!carExit(o, dt) && isCar(o) && o.lane != null) carAI(o, dt);
+    if (isCar(o) && o.park) carPark(o, dt); else if (!carExit(o, dt) && isCar(o) && o.lane != null) carAI(o, dt);
     if (o.wait > 0) continue;
     o.wy += (o.s || 0) * dt; o.x += (o.vx || 0) * dt; o.anim = (o.anim || 0) + dt;
     const sy = scrY(o.wy);
@@ -1852,6 +1852,26 @@ function spawnCar(lane, wy, sp) {
   if (!laneFree(lane, wy, 44)) return null;
   const c = { type: 'car', lane, to: lane, x: laneX(lane), wy, s: sp, base: sp, vx: 0, dir: lane < 2 ? -1 : 1, col: pick(CAR_COLS), blink: 0, cool: rnd(1, 3) };
   drv.obs.push(c); return c;
+}
+// ab und zu blinkt ein Auto auf der äußeren Spur aus dem Nichts rechts und hält am Bordstein
+function maybePark(o, dt) {
+  if (o.truck || o.bike || o.exit || o.cutIn != null || o.lane == null || o.to !== o.lane || !(o.lane === 3 || o.lane === 0)) return false;
+  const rel = o.wy - drv.dist;
+  if (rel < 70 || rel > 260 || drv.dist < ruralEnd() + RTAPER || o.wy > drv.D - 140) return false;
+  if (Math.random() > dt * 0.035) return false;
+  o.park = { ph: 'blink', t: rnd(0.7, 1.2), side: o.dir > 0 ? 1 : -1 };
+  return true;
+}
+function carPark(o, dt) {
+  const P = o.park, { L, R: Rr } = roadGeom(), cx = P.side > 0 ? Rr - 8 : L + 8;
+  let m = Math.abs(o.s || 0);
+  if (P.ph === 'blink') { m = Math.max(m * 0.6, m - 20 * dt); P.t -= dt; if (P.t <= 0) P.ph = 'pull'; }   // vom Gas, blinken
+  else if (P.ph === 'pull') {                                                                                // rüberziehen und ausrollen
+    o.x += clamp(cx - o.x, -16 * dt, 16 * dt);
+    m = Math.max(0, m - 28 * dt);
+    if (Math.abs(cx - o.x) < 0.5 && m === 0) P.ph = 'stand';
+  } else m = 0;                                                                                              // steht am Bordstein
+  o.s = m * o.dir; o.vx = 0;
 }
 function carAI(c, dt) {
   // Vordermann in der eigenen Spur suchen
@@ -2273,7 +2293,7 @@ function drawCar(x, sy, col, dir, spin, o) {
     o.tilt = (o.tilt || 0) + (want - (o.tilt || 0)) * Math.min(1, dtLast * 10);
     ang = o.exit ? o.exitAng : o.tilt + (spin ? spin * 0.9 : 0);
   }
-  const bl = o && !o.hit && o.to !== o.lane && Math.floor(t * 5) % 2 === 0 ? (laneX(o.to) > x ? 1 : -1) : 0;
+  const bl = o && !o.hit && Math.floor(t * 5) % 2 === 0 ? (o.park ? o.park.side : o.to !== o.lane ? (laneX(o.to) > x ? 1 : -1) : 0) : 0;
   if (Math.abs(ang) > 0.02) {
     const r = rotFine('car' + col + dir + bl, () => sprCanvas(Rr => carPixels(Rr, 0, 0, col, dir, bl)), ang - Math.PI / 2);
     const X = Math.round(x) - RSPR / 2, Y = Math.round(sy) - RSPR / 2;
