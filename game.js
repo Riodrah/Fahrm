@@ -43,6 +43,7 @@ const UPG = [
   { id: 'tank', name: 'KORNTANK', desc: 'MEHR PLATZ IM TANK' },
   { id: 'grubber', name: 'GRUBBER', desc: 'BREITER PFLÜGEN' },
   { id: 'samen', name: 'SAMEN', desc: 'MEHR SAMEN PRO STEIN' },
+  { id: 'spur', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
   { id: 'panzer', name: 'PANZERUNG', desc: 'WENIGER SCHADEN' }
 ];
 const MAXLV = 5, COST = [80, 160, 280, 450, 700];
@@ -63,6 +64,7 @@ const tankMax = () => 400 + 120 * save.up.tank;
 const headerHalf = () => 13 + 3 * save.up.maehwerk;
 const plowHalf = () => 15 + 3 * save.up.grubber;
 const seedsPerStone = () => (1 + save.up.samen) / 3;
+const plowPull = () => 1 - 0.15 * save.up.spur;
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * TRAILER_CAP;
 const curTrailer = () => trailers[Math.min(trailers.length - 1, Math.floor(wk.harvest / TRAILER_CAP))];
@@ -803,7 +805,7 @@ function updateField(dt, playing) {
   if (canDrive) {
     cb.a += steer * TURN * dt;
     // der schräge Pflug zerrt den Trecker mal nach links, mal nach rechts
-    if (playing && cb.kind === 'plow' && cb.started) cb.a += (0.55 * Math.sin(t * 0.85) + 0.25 * Math.sin(t * 2.3 + 1.3) + 0.15) * dt;
+    if (playing && cb.kind === 'plow' && cb.started) cb.a += (0.95 * Math.sin(t * 0.85) + 0.45 * Math.sin(t * 2.3 + 1.3) + 0.25 * Math.sin(t * 5.1 + 0.4) + 0.15) * plowPull() * dt;
     cb.x = clamp(cb.x + Math.cos(cb.a) * spd * dt, 18, W - 18);
     cb.y = clamp(cb.y + Math.sin(cb.a) * spd * dt, 18, H - 18);
     barnWalls(px0, py0);
