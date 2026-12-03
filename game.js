@@ -1251,7 +1251,7 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
     for (let lx = -hh; lx <= hh && !hit; lx += 5) hit = Math.hypot(s.x - (cb.x + rx * lx + fx * 23), s.y - (cb.y + ry * lx + fy * 23)) < rad + 4;
     if (!hit || (s.cool && t < s.cool)) continue;
     if (wk.crush > 0) {   // Brecher: Stein wird zerschlagen, der Drescher fährt einfach weiter
-      wk.crush--; wk.stones.splice(i, 1);
+      wk.crush--; wk.stones.splice(i, 1); wk.sawSnap = { t, k: wk.crush };
       crumbleStone(s); burst(s.x, s.y, 8, ['#fff', '#a8aaa4'], 30);
       shake = 0.3; Snd.crush(); vibrate([40, 20, 25, 20, 15]);
       addFloat(s.x, s.y - 12, 'ZERBROCHEN! NOCH ' + wk.crush, '#ffe060');
@@ -2753,6 +2753,38 @@ function drawTankGauge(cx, cy, r, level, full, ext = 0) {
   for (let a = 3.5; a < 4.4; a += 0.08) R(Math.round(cx - ext + Math.cos(a) * (r - 4)), Math.round(cy + Math.sin(a) * (r - 4)), 1, 1, 'rgba(255,255,255,0.55)');
   if (ext > 0) R(cx - ext, cy - r + 4, ext * 2, 1, 'rgba(255,255,255,0.35)');
 }
+// Brecher-Anzeige: langsam drehendes Sägeblatt, eine gebogene Klinge pro Stein, der diese Woche noch gebrochen werden kann
+function drawSaw(cx, cy, n, left) {
+  const RB = 11, TH = 6, RO = RB + TH, sn = wk.sawSnap, since = sn ? t - sn.t : 9;
+  const rot = t * 0.9 + (since < 0.25 ? Math.sin(since * 60) * 0.08 : 0);   // kurzes Zittern beim Abknacken
+  const sec = Math.PI * 2 / n, tw = Math.min(sec * 0.92, 0.95);
+  const inside = (x, y) => {
+    const r = Math.hypot(x, y);
+    if (r <= RB) return r < 1.8 ? 0 : 1;                       // Loch in der Mitte
+    if (r > RO + 0.5) return 0;
+    let a = Math.atan2(y, x) - rot + (r - RB) * 0.11;           // gebogene Klingen
+    a = ((a % sec) + sec) % sec;
+    if (a > tw) return 0;
+    const k = Math.floor((((Math.atan2(y, x) - rot + (r - RB) * 0.11) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / sec);
+    const h = TH * (a / tw);                                    // Zahn steigt an und bricht vorne steil ab (Haken)
+    const broken = k >= left;
+    return r - RB <= (broken ? Math.min(h, 1.2) : h) ? 2 : 0;
+  };
+  for (let y = -RO - 1; y <= RO + 1; y++) for (let x = -RO - 1; x <= RO + 1; x++) {
+    const v = inside(x + 0.5, y + 0.5);
+    if (!v) { if (inside(x + 1.5, y + 0.5) || inside(x - 0.5, y + 0.5) || inside(x + 0.5, y + 1.5) || inside(x + 0.5, y - 0.5)) R(cx + x, cy + y, 1, 1, PAL.out); continue; }
+    const r = Math.hypot(x + 0.5, y + 0.5), light = Math.cos(Math.atan2(y + 0.5, x + 0.5) + 2.3) > 0.55;
+    let c = v === 2 ? (light ? '#ffffff' : '#dfe3e6') : r < 2.8 ? PAL.out : r > RB - 1.3 ? PAL.metalDk : light ? '#d8dce0' : PAL.metal;
+    if (v === 1 && r < 4.2 && r >= 2.8) c = '#e04020';             // roter Ring an der Nabe
+    R(cx + x, cy + y, 1, 1, c);
+  }
+  // Abknacken: die Klinge fliegt weg und fällt, kurzer Blitz
+  if (sn && since < 0.7) {
+    const a = rot + (sn.k + 0.5) * sec, d = RO + since * 40, fx = Math.round(cx + Math.cos(a) * d), fy = Math.round(cy + Math.sin(a) * d + since * since * 90);
+    R(fx - 2, fy - 2, 4, 4, PAL.out); R(fx - 1, fy - 1, 2, 2, '#fff');
+    if (since < 0.12) { const bx = Math.round(cx + Math.cos(a) * RO), by = Math.round(cy + Math.sin(a) * RO); R(bx - 3, by, 7, 1, '#fff'); R(bx, by - 3, 1, 7, '#fff'); }
+  }
+}
 function hudBox(x, y, icon, txt, alignRight) {
   const iw = icon === 'sprout' ? 7 : icon === 'bale' ? 7 : icon ? 5 : 0, tx = icon ? 5 + iw + 4 : 5;
   const w = tx + textW(txt, 2) + 9;
@@ -2778,6 +2810,8 @@ function drawHUD() {
     hudBox(4, top, 'ear', String(Math.floor(wk.harvest)), 'center');
     const full = cb.tank >= tankMax(), gr = 19, ext = Math.min(12 * (save.up.tank || 0), Math.floor(LW / 2) - gr - 8);
     drawTankGauge(Math.round(LW / 2), top + 30 + gr, gr, cb.tank / tankMax(), full, ext);   // oben mittig unter dem Kornzähler
+    const nSaw = 4 * (save.up.brecher || 0);
+    if (nSaw) drawSaw(Math.min(LW - 21, Math.round(LW / 2) + gr + ext + 24), top + 30 + gr - 3, nSaw, wk.crush || 0);
     if (full && Math.floor(t * 3) % 2 === 0) drawText('TANK VOLL! AB ZUM TRECKER', LW / 2, top + 74, 1, PAL.y1, PAL.out, 'center');
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
