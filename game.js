@@ -920,7 +920,7 @@ function setupDay(i) {
     for (let k = 0; k < wk.cells.length; k++) if (wk.cells[k] === SPROUT) wk.cells[k] = WHEAT;
     drawField(); placeVehicle('combine', true); lives = LIVES; remaining = cellCount(WHEAT);
     trailers = [];
-    for (let k = 0; k < trailerCount(); k++) trailers.push({ x: MARGIN / 2, y: MARGIN + 46 + k * 50, fill: 0, korn: 0, head: k === 0 });
+    for (let k = 0; k < trailerCount(); k++) trailers.push({ x: TRAIN_X, y: trainY(k), fill: 0, korn: 0, head: k === 0 });
     wk.harvest = 0; wk.loads = trailers.map(() => 0);
     // ein paar zusätzliche Steine, die über Nacht aufs Feld gekommen sind
     for (const st of makeStones(3 + Math.min(5, save.week - 1))) if (!wk.stones.some(o => Math.hypot(o.x - st.x, o.y - st.y) < 24)) wk.stones.push(st);
@@ -932,7 +932,7 @@ function setupDay(i) {
     buildSowPath(laneGap()); const p0 = sowPos(0);
     Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / BALE_TIME, odo: 0, home: null, made: 0 });
     wk.baleEnd = null; wk.bales = []; wk.balesDelivered = 0;
-    trailers = Array.from({ length: 1 + (save.up.ballen || 0) }, (_, k) => ({ x: MARGIN / 2, y: MARGIN + 46 + k * 50, fill: 0, head: k === 0, bales: 0 }));
+    trailers = Array.from({ length: 1 + (save.up.ballen || 0) }, (_, k) => ({ x: TRAIN_X, y: trainY(k), fill: 0, head: k === 0, bales: 0 }));
     preloadSets('loader');
   }
   else if (m === 'pay') {
@@ -955,6 +955,7 @@ function beginDay() {
   Snd.startMusic(m); App.wakeOn();
   if (m === 'sow') { addFloat(cb.x + 40, cb.y - 30, 'TIPPEN = SÄEN', PAL.y1); Snd.rooster(); }
   if (m === 'drive') Snd.rooster();
+  if (m === 'bale') wk.baleT0 = t;
 }
 function endDay(reason) {
   state = 'dayend'; overAt = t; endReason = reason;
@@ -987,7 +988,7 @@ function onTap(lx, ly) {
     if (t - introAt > 0.6) { Snd.click(); beginDay(); }
   } else if (state === 'play') {
     const m = mode();
-    if ((m === 'plow' || m === 'harvest' || m === 'bale') && !cb.moving && !cb.home) { cb.moving = true; Snd.clickSoft(); Snd.ignition(); setTimeout(() => { if (state === 'play' && !cb.home) { Snd.engineStart(); Snd.horn(); } }, 700); }
+    if ((m === 'plow' || m === 'harvest') && !cb.moving && !cb.home) { cb.moving = true; Snd.clickSoft(); Snd.ignition(); setTimeout(() => { if (state === 'play' && !cb.home) { Snd.engineStart(); Snd.horn(); } }, 700); }
     else if (m === 'sow') sowSeed();
   } else if (state === 'dayend') {
     if (t - overAt > 1) { Snd.click(); setupDay(dayIdx + 1); }
@@ -1078,10 +1079,12 @@ function barnWalls(px0, py0) {
   if (hit && state === 'play' && cb.started && t - (cb.bonkT || 0) > 0.5) { cb.bonkT = t; shake = 0.2; Snd.baleDrop(); vibrate(40); }
 }
 // Hänger-Umriss (Wagen + Räder, beim ersten auch der Trecker davor)
-const trailerRects = tr => [[tr.x - 15, tr.y - 20, 31, 44]].concat(tr.head ? [[tr.x - 12, tr.y - 46, 25, 27]] : []);
+// Zug wie beim Liefern: Trecker vorne, Hänger im Abstand 28 dahinter
+const TRAIN_X = MARGIN / 2 - 14, trainY = k => MARGIN + 54 + k * 28;
+const trailerRects = tr => [[tr.x - 11, tr.y - 11, 22, 22]].concat(tr.head ? [[tr.x - 14, tr.y - 53, 28, 36]] : []);
 // Spitze des Abladerohrs: 30 Pixel links vom Drescher
 const pipeTip = () => { const fx = Math.cos(cb.a), fy = Math.sin(cb.a); return { x: cb.x + fy * 30 + fx * 2, y: cb.y - fx * 30 + fy * 2 }; };
-const pipeOver = tr => { const p = pipeTip(); return trailerRects(tr).some(([x, y, w, h]) => p.x > x - 5 && p.x < x + w + 5 && p.y > y - 5 && p.y < y + h + 5); };
+const pipeOver = tr => { const p = pipeTip(); return trailerRects(tr).some(([x, y, w, h]) => p.x > x - 8 && p.x < x + w + 8 && p.y > y - 8 && p.y < y + h + 8); };
 // Drescher kann nicht durch die Hänger fahren
 function trailerWalls() {
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a);
@@ -1104,6 +1107,9 @@ function homePilot() {
   return clamp(da * 2.5, -1, 1);
 }
 function updateField(dt, playing) {
+  if (playing && mode() === 'bale' && !cb.moving && !cb.home && t - (wk.baleT0 ?? t) >= 3) {   // eigener Trecker fährt raus
+    cb.moving = true; Snd.ignition(); setTimeout(() => { if (state === 'play' && !cb.home) { Snd.engineStart(); Snd.horn(); } }, 700);
+  }
   if (cb.moving && door < 1) door = Math.min(1, door + dt * 2.5);
   const canDrive = cb.moving && door >= 1 && !(cb.stall > 0);
   const steer = !playing ? autopilot(dt) : cb.autoHome ? homePilot() : cb.started ? steerInput() : 0;
@@ -1121,6 +1127,7 @@ function updateField(dt, playing) {
     if ((cb.kind === 'combine' && mode() === 'harvest') || (cb.kind === 'loader' && mode() === 'bale')) trailerWalls();
     cb.reelT += dt; if (cb.reelT > 0.12) { cb.reelT = 0; cb.reel ^= 1; }
   }
+  if (playing && cb.kind === 'loader' && mode() === 'bale' && cb.started) balerContact(dt);
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
   // zurück in der Scheune: Tag ist schnell vorbei
   if (playing && cb.started && !cb.home && cb.y > BARN.top + 30 && Math.abs(cb.x - BARN.x) < BARN.w / 2) { cb.home = { t: 0, p0: dayPlay() }; cb.moving = false; Snd.engineOff(); }
@@ -1240,6 +1247,26 @@ function driveHome(o, dt, v, turn) {
   o.x += Math.cos(o.a) * v * dt; o.y += Math.sin(o.a) * v * dt;
   return o.wp && o.y > BARN.top + IN_BARN;
 }
+function balerContact(dt) {
+  const bfx = Math.cos(baler.a), bfy = Math.sin(baler.a), brx = -bfy, bry = bfx, fx = Math.cos(cb.a), fy = Math.sin(cb.a);
+  const bw = laneGap() / 2, bc = [[0, 0, 12], [-bfx * 16, -bfy * 16, 12]];
+  for (let lx = -bw; lx <= bw; lx += 8) bc.push([-bfx * 29 + brx * lx, -bfy * 29 + bry * lx, 5]);   // Pick-up
+  let hit = false;
+  for (const [bx, by, br] of bc) for (const [ox, oy, r] of [[0, 0, 12], [fx * 20, fy * 20, 10], [-fx * 14, -fy * 14, 10]]) {
+    const dx = cb.x + ox - (baler.x + bx), dy = cb.y + oy - (baler.y + by), d = Math.hypot(dx, dy);
+    if (d >= br + r) continue;
+    const k = (br + r - d) / (d || 1); cb.x += (d ? dx : 1) * k; cb.y += (d ? dy : 0) * k; hit = true;   // Presse schiebt einfach weg
+  }
+  if (hit && !(cb.stall > 0)) {
+    cb.stall = 2; smokePuff(34, 85); shake = 0.6; Snd.stone(); vibrate([90, 40, 140]);
+    addFloat(cb.x, cb.y - 34, 'RUMMS! MOTOR AUS', PAL.redHi);
+  }
+  if (cb.stall > 0) {
+    smoke(0.9, dt); if (Math.random() < dt * 25) smokePuff(1, 45);
+    cb.stall -= dt;
+    if (cb.stall <= 0) { cb.stall = 0; Snd.ignition(); addFloat(cb.x, cb.y - 34, 'WEITER GEHTS!', '#9fe08a'); }
+  }
+}
 // Presse fertig (oder Hänger voll / Fahrer schon heim): zügig zurück in die Scheune, erst dann ist der Tag vorbei
 function balerHome(dt) {
   if (!baler.home) baler.home = { p0: dayPlay(), d0: Math.max(1, homeLeft(baler)) };
@@ -1247,7 +1274,6 @@ function balerHome(dt) {
   if (driveHome(baler, dt, v, 4)) { Snd.engineOff(); endDay(wk.baleEnd || 'done'); }
 }
 function updateBaler(dt) {
-  if (!cb.started) return;
   if (baler.d >= sow.len || wk.baleEnd) { balerHome(dt); return; }
   baler.d = Math.min(sow.len, baler.d + baler.speed * dt);
   const p0 = sowPos(baler.d);
@@ -1280,7 +1306,7 @@ function loaderWork(fx, fy, playing) {
     }
   } else {
     // nur abladen, wenn die Gabel mit dem Ballen über der Ladefläche ist
-    const near = trailers.filter(tr => Fx > tr.x - 16 && Fx < tr.x + 17 && Fy > tr.y - 24 && Fy < tr.y + 27);
+    const near = trailers.filter(tr => Fx > tr.x - 14 && Fx < tr.x + 14 && Fy > tr.y - 14 && Fy < tr.y + 14);
     const tr = near[0] && near[0].bales < BALES_PER_TRAILER ? near[0] : null;
     if (near[0] && !tr && t - (cb.fullBuzz || 0) > 1) { cb.fullBuzz = t; Snd.buzz(); }
     if (tr) {
@@ -1305,12 +1331,26 @@ function drawBale(x, y, rot) {
   R(x - 7, y - 6, 14, 12, PAL.out); R(x - 6, y - 5, 12, 10, '#e8c860');
   R(x - 6, y - 5, 12, 1, '#fff0a0'); R(x - 6, y - 2, 12, 1, '#c9a040'); R(x - 6, y + 2, 12, 1, '#c9a040'); R(x + 5, y - 5, 1, 10, '#c9a040');
 }
+// Ballenhänger: gleicher Wagen wie beim Liefern, mit Bretterboden und bis zu 4 Ballen (2 x 2, hinten zuerst)
+function buildBaleWagon(n) {
+  return sprCanvas(R => {
+    R(-1, -16, 2, 7, PAL.out); R(-2, -17, 4, 2, PAL.out);
+    R(-11, -4, 4, 8, PAL.out); R(7, -4, 4, 8, PAL.out);
+    for (let y = -3; y < 3; y++) { const c = tread(y, 0); R(-10, y, 2, 1, c); R(8, y, 2, 1, c); }
+    R(-8, -10, 16, 20, PAL.out); R(-7, -9, 14, 18, PAL.wood); R(-7, -9, 14, 1, PAL.woodHi); R(-7, -9, 1, 18, PAL.woodHi);
+    for (let k = -6; k < 9; k += 4) R(-6, k, 12, 1, PAL.woodDk);
+    for (let i = 0; i < n; i++) {
+      const bx = -7 + (i % 2) * 7, by = ((i / 2) | 0) ? -9 : 0;
+      R(bx, by, 7, 9, PAL.out); R(bx + 1, by + 1, 5, 7, '#e8c860'); R(bx + 1, by + 1, 5, 1, '#fff0a0');
+      R(bx + 1, by + 4, 5, 1, '#c9a040'); R(bx + 1, by + 7, 5, 1, '#c9a040');
+    }
+    R(-1, 10, 2, 2, PAL.out);
+  });
+}
 function drawBaleTrailer(tr) {
-  drawTrailer({ x: tr.x, y: tr.y, fill: 0, head: tr.head });
-  const x = Math.round(tr.x), y = Math.round(tr.y);
-  R(x - 11, y - 19, 23, 41, PAL.wood); for (let k = y - 15; k < y + 22; k += 5) R(x - 11, k, 23, 1, PAL.woodDk);
+  drawTrainHead(tr);
   const n = Math.min(tr.bales, BALES_PER_TRAILER);
-  for (let i = 0; i < n; i++) drawBale(x - 5 + (i % 2) * 11, y + 13 - ((i / 2) | 0) * 16, true);   // 2 x 2 Ballen, längs
+  blitRot(rotFine('wb_' + n, () => buildBaleWagon(n), -Math.PI / 2), tr.x, tr.y);
 }
 function drawBalerVehicle() {
   const wf = wheelFrame(baler.odo), w = laneGap() / 2, st = steerVis(baler, baler.a);
@@ -1772,31 +1812,16 @@ function applyLight() {
 }
 
 // ---------- Zeichnen: Feld ----------
+const blitRot = (sp, x, y) => { const X = Math.round(x) - RSPR / 2, Y = Math.round(y) - RSPR / 2; g.drawImage(sp.sh, X + 2, Y + 3); g.drawImage(sp.spr, X, Y); };
+function drawTrainHead(tr) { if (tr.head) blitRot(rotFine('t_0_0', () => buildTractor('none', 0, 0, 0), -Math.PI / 2), tr.x, tr.y - 29); }
 function drawTrailer(tr) {
-  const x = Math.round(tr.x), y = Math.round(tr.y);
-  const r = (a, b, w, h, c) => R(x + a, y + b, w, h, c);
-  if (!tr.head) {
-    r(-10, -18, 24, 44, 'rgba(0,0,0,0.25)');
-    r(0, -28, 2, 9, PAL.out); r(0, -28, 1, 8, PAL.metalDk);
-  } else {
-  r(-12, -40, 28, 66, 'rgba(0,0,0,0.25)');
-  r(-6, -45, 4, 5, PAL.out); r(3, -45, 4, 5, PAL.out);
-  r(-5, -46, 11, 15, PAL.out); r(-4, -45, 9, 13, PAL.red); r(-4, -45, 9, 1, PAL.redHi); r(-4, -45, 1, 13, PAL.redHi);
-  r(-2, -44, 5, 1, PAL.redDk); r(-2, -42, 5, 1, PAL.redDk);
-  r(-12, -33, 6, 11, PAL.out); r(7, -33, 6, 11, PAL.out);
-  for (let k = -32; k < -23; k++) { const c = (k & 1) ? PAL.tireHi : PAL.tire; r(-11, k, 4, 1, c); r(8, k, 4, 1, c); }
-  r(-6, -33, 13, 11, PAL.out); r(-5, -32, 11, 9, PAL.white); r(-4, -31, 9, 4, PAL.glass); r(-4, -31, 3, 1, PAL.glassHi);
-  r(0, -22, 2, 3, PAL.out);
-  }
-  r(-15, 0, 4, 9, PAL.out); r(12, 0, 4, 9, PAL.out); r(-14, 1, 2, 7, PAL.tire); r(13, 1, 2, 7, PAL.tire);
-  r(-12, -20, 25, 43, PAL.out); r(-11, -19, 23, 41, PAL.wood); r(-11, -19, 23, 1, PAL.woodHi); r(-11, -19, 1, 41, PAL.woodHi);
-  r(-9, -17, 19, 37, PAL.woodDk);
-  const fh = Math.round(37 * tr.fill);
-  if (fh > 0) { r(-9, 20 - fh, 19, fh, PAL.grain); for (let k = 0; k < fh; k += 3) r(-8 + ((k * 7) % 15), 20 - fh + k, 2, 1, PAL.grainHi); }
+  drawTrainHead(tr);
+  const fh = Math.round(14 * clamp(tr.fill, 0, 1)), lv = fh * 4 / 14;   // Kornhöhe fein abgestuft
+  blitRot(rotFine('w_0_' + lv, () => buildWagon(0, lv), -Math.PI / 2), tr.x, tr.y);
 }
 function drawZone(tr) {
   if (!tr) return;
-  const x = Math.round(tr.x) - 18, y = Math.round(tr.y) - 23, w = 37, h = 50, ph = Math.floor(t * 8);
+  const x = Math.round(tr.x) - 15, y = Math.round(tr.y) - 15, w = 31, h = 31, ph = Math.floor(t * 8);
   for (let k = 0; k < w; k += 2) { if ((k / 2 + ph) % 4 < 2) { R(x + k, y, 2, 2, PAL.y1); R(x + w - k - 2, y + h - 2, 2, 2, PAL.y1); } }
   for (let k = 0; k < h; k += 2) { if ((k / 2 + ph) % 4 < 2) { R(x + w - 2, y + k, 2, 2, PAL.y1); R(x, y + h - k - 2, 2, 2, PAL.y1); } }
 }
