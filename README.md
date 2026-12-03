@@ -18,7 +18,7 @@ Online: https://riodrah.github.io/Fahrm/
 | **DO – Liefern** | Mit dem Trecker und deinen Hängern zur Scheune fahren. Vormittags geht es über die Landstraße mit Autos und Rehen. Ab Nachmittag kommt die Stadt mit vielen Autos und Menschen. Der Trecker darf Menschen und Tiere überfahren, nur die Hänger dürfen nichts berühren. Zu viel Schaden an den Hängern kostet Hänger und deren Korn. |
 | **FR – Stroh pressen** | Ein Trecker mit Ballenpresse fährt allein über das abgeerntete Feld und lässt Strohballen fallen. Du fährst den Trecker mit Frontlader, spießt immer einen Ballen auf und bringst ihn zum Ballenhänger links. Jeder Ballen bringt **20 € Bonus**. |
 | **SA – Zahltag** | Das angekommene Korn wird zu Geld (**2 Korn = 1 €**). Dazu kommt der Ballen-Bonus vom Freitag. Die Münzen klimpern ins Portemonnaie, und der Kontostand zählt hoch. |
-| **SO – Händler** | Upgrades kaufen: Feldgröße, Tempo, Mähwerk, Hänger (bis 5), Korntank, Grubber, Samen, Spurhalter (Pflug zieht weniger), Road Rage (+10 Sachen plattfahren ohne Schaden), Wecker (früher aufstehen). Jedes Upgrade hat 4 Stufen (80 / 160 / 320 / 640 €). „WEITER“ speichert, danach startet „WEITER“ die nächste Woche. |
+| **SO – Händler** | Upgrades kaufen: Feldgröße, Tempo, Mähwerk, Hänger (bis 5), Korntank, Pflug (breiter pflügen), Saat (größerer Säradius), Spurhalter (Pflug zieht weniger), Road Rage (+10 Sachen plattfahren ohne Schaden), Wecker (früher aufstehen). Jedes Upgrade hat 4 Stufen (80 / 160 / 320 / 640 €). „WEITER“ speichert, danach startet „WEITER“ die nächste Woche. |
 
 Am Anfang hast du ein ganz kleines Feld, einen langsamen Mähdrescher, nur so viele Samen, wie die Steine groß sind und nur 1 Hänger.
 
