@@ -1145,7 +1145,7 @@ function updateField(dt, playing) {
   if (cb.moving && door < 1) door = Math.min(1, door + dt * 2.5);
   const canDrive = cb.moving && door >= 1 && !(cb.stall > 0);
   const steer = !playing ? autopilot(dt) : cb.autoHome ? homePilot() : cb.started ? steerInput() : 0;
-  const spd = BASE_SPEED * (!playing ? 1 : cb.kind === 'plow' || cb.kind === 'loader' ? speedMul() : 0.85 + 0.06 * save.up.tempo);   // Tempo macht auch den Mähdrescher etwas schneller
+  const spd = BASE_SPEED * (!playing ? 1 : cb.kind === 'plow' || cb.kind === 'loader' ? speedMul() : 0.85 + 0.2 * save.up.tempo);   // Tempo macht auch den Mähdrescher deutlich schneller
   const px0 = cb.x, py0 = cb.y;
   if (canDrive) {
     const a0 = cb.a, PIV = cb.kind === 'combine' ? 11 : cb.kind === 'loader' ? 5 : 0;
