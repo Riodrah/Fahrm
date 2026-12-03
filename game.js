@@ -234,13 +234,13 @@ function soundButton(cx, y, muted) {
 }
 // große Knöpfe fürs Menü (doppelte Schrift / doppelter Lautsprecher)
 function bigButton(label, x, y, h, col = '#fff') {
-  const w = textW(label, 2) + 24;
+  const w = textW(label, 2) + 12;
   panel(x, y, w, h);
   drawText(label, x + w / 2, y + Math.round((h - 14) / 2) + 1, 2, col, PAL.out, 'center');
   return { x: x - 4, y: y - 6, w: w + 8, h: h + 12 };
 }
 function bigSoundButton(x, y, h, muted) {
-  const w = h + 12;
+  const w = h + 2;
   panel(x, y, w, h);
   const rows = muted ? SPK_OFF : SPK_ON, sx = x + Math.round((w - 22) / 2), sy = y + Math.round((h - 14) / 2);
   const col = (ch, r) => ch === 'x' ? PAL.redHi : ch === 'w' ? PAL.y1 : r === 0 || r === 6 || ch === '#' && r < 2 ? '#fff' : '#d0d0d0';
@@ -248,13 +248,24 @@ function bigSoundButton(x, y, h, muted) {
   rows.forEach((row, r) => [...row].forEach((ch, b) => { if (ch !== '.') R(sx + b * 2, sy + r * 2, 2, 2, col(ch, r)); }));
   return { x: x - 4, y: y - 6, w: w + 8, h: h + 12 };
 }
+// Musik-Knopf: Doppelnote, aus = grau mit rotem Strich
+const NOTE_IC = ['...#######.', '...#.....#.', '...#.....#.', '...#.....#.', '.###...###.', '####..####.', '.##....##..'];
+function bigMusicButton(x, y, h, off) {
+  const w = h + 2;
+  panel(x, y, w, h);
+  const sx = x + Math.round((w - 22) / 2), sy = y + Math.round((h - 14) / 2);
+  NOTE_IC.forEach((row, r) => [...row].forEach((ch, b) => { if (ch !== '.') R(sx + b * 2 + 1, sy + r * 2 + 1, 2, 2, PAL.out); }));
+  NOTE_IC.forEach((row, r) => [...row].forEach((ch, b) => { if (ch !== '.') R(sx + b * 2, sy + r * 2, 2, 2, off ? '#8a8a8a' : r === 0 ? '#fff' : PAL.y1); }));
+  if (off) for (let k = 0; k < 9; k++) { R(sx + 2 + k * 2, sy - 2 + k * 2, 3, 3, PAL.out); R(sx + 2 + k * 2, sy - 2 + k * 2, 2, 2, PAL.redHi); }
+  return { x: x - 3, y: y - 6, w: w + 6, h: h + 12 };
+}
 const COIN = ['.###.', '#yyy#', '#y#y#', '#yyy#', '.###.'];
 
 // ---------- Sound: Chiptune-Synthesizer (Web Audio) ----------
 const Snd = (() => {
   let A = null, master, musicGain, sfxGain, noiseBuf, eng = null, timer = null, snoreT = null;
   let muted = localStorage.getItem('fahrm_mute') === '1';
-  let musicOn = false, step = 0, nextT = 0;
+  let musicOn = false, step = 0, nextT = 0, musicOff = localStorage.getItem('fahrm_music') === '0';
   const STEP = 60 / 140 / 2;
 
   function init() {
@@ -262,7 +273,7 @@ const Snd = (() => {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     A = new AC();
     master = A.createGain(); master.gain.value = muted ? 0 : 0.6; master.connect(A.destination);
-    musicGain = A.createGain(); musicGain.gain.value = 0.32; musicGain.connect(master);
+    musicGain = A.createGain(); musicGain.gain.value = musicOff ? 0 : 0.32; musicGain.connect(master);
     sfxGain = A.createGain(); sfxGain.gain.value = 0.8; sfxGain.connect(master);
     noiseBuf = A.createBuffer(1, A.sampleRate, A.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -313,7 +324,8 @@ const Snd = (() => {
   }
   const arp = (notes, gap, o = {}) => notes.forEach((n, i) => tone(mf(nm(n)), o.dur || 0.12, { when: (o.when || 0) + i * gap, vol: o.vol || 0.16, type: o.type, hold: o.hold }));
   return {
-    init, get muted() { return muted; },
+    init, get muted() { return muted; }, get musicOff() { return musicOff; },
+    toggleMusic() { musicOff = !musicOff; localStorage.setItem('fahrm_music', musicOff ? '0' : '1'); if (musicGain) musicGain.gain.value = musicOff ? 0 : 0.32; },
     toggleMute() { muted = !muted; localStorage.setItem('fahrm_mute', muted ? '1' : '0'); if (master) master.gain.value = muted ? 0 : 0.6; },
     startMusic() { if (!A || musicOn) return; musicOn = true; step = 0; nextT = A.currentTime + 0.08; clearInterval(timer); timer = setInterval(sched, 25); sched(); },
     stopMusic() { musicOn = false; clearInterval(timer); },
@@ -737,7 +749,7 @@ function sowPos(d) {
 function setupDay(i) {
   dayIdx = i; parts = []; floats = []; shake = 0; ui = {}; if (wk) { wk.fastFrom = 0; wk.plowAll = false; }
   const m = mode();
-  time = dayLen(); lastSec = 99;
+  time = m === 'plow' || m === 'harvest' ? dayLen() : GAME_TIME; lastSec = 99;
   if (m === 'plow') { drawField(); placeVehicle('plow', true); }
   else if (m === 'sow') { drawField(); buildSowPath(laneGap()); sow.leave = null; const p = sowPos(0); Object.assign(cb, { kind: 'seeder', x: p.x, y: p.y, a: p.a, moving: true, started: true }); door = 1; cam.x = p.x; cam.y = p.y; }
   else if (m === 'harvest') {
@@ -754,8 +766,8 @@ function setupDay(i) {
   else if (m === 'bale') {
     drawField(); placeVehicle('loader', true); cb.carry = false;
     buildSowPath(laneGap()); const p0 = sowPos(0);
-    Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / BALE_TIME, odo: 0 });
-    wk.bales = []; wk.balesDelivered = 0;
+    Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / BALE_TIME, odo: 0, home: null });
+    wk.baleEnd = null; wk.bales = []; wk.balesDelivered = 0;
     trailers = Array.from({ length: 1 + (save.up.ballen || 0) }, (_, k) => ({ x: MARGIN / 2, y: MARGIN + 46 + k * 50, fill: 0, head: k === 0, bales: 0 }));
     preloadSets('loader');
   }
@@ -802,6 +814,7 @@ const inRect = (r, x, y) => r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.
 function onTap(lx, ly) {
   if (state === 'menu') {
     if (inRect(ui.sound, lx, ly)) { Snd.toggleMute(); Snd.click(); return; }
+    if (inRect(ui.music, lx, ly)) { Snd.toggleMusic(); Snd.click(); return; }
     if (ui.help) { ui.help = false; Snd.click(); return; }
     if (inRect(ui.install, lx, ly)) { if (App.offer === 'button') App.requestInstall(); else ui.help = true; Snd.click(); return; }
     if (inRect(ui.reset, lx, ly)) { if (ui.resetArmed) { save = { week: 1, money: 0, up: defUp(), stones: [], finaleDone: false }; storeSave(); ui.resetArmed = false; Snd.buzz(); } else { ui.resetArmed = true; Snd.click(); } return; }
@@ -933,7 +946,8 @@ function updateField(dt, playing) {
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
   // zurück in der Scheune: Tag ist schnell vorbei
   if (playing && cb.started && !cb.home && cb.y > BARN.top + 30 && Math.abs(cb.x - BARN.x) < BARN.w / 2) { cb.home = { t: 0, p0: dayPlay() }; cb.moving = false; Snd.engineOff(); }
-  if (cb.home && playing) { cb.home.t += dt; if (cb.home.t >= 2) { endDay(mode() === 'plow' && wk.plowAll ? 'done' : 'home'); return; } }
+  if (cb.home && playing && mode() === 'bale') { if (!wk.baleEnd) wk.baleEnd = 'home'; }
+  else if (cb.home && playing) { cb.home.t += dt; if (cb.home.t >= 2) { endDay(mode() === 'plow' && wk.plowAll ? 'done' : 'home'); return; } }
   if (playing && !cb.started && cb.y < BARN.top - 20) {
     cb.started = true; Snd.rooster();
     addFloat(cb.x, cb.y - 36, 'GUTEN MORGEN!', PAL.y1);
@@ -1031,19 +1045,32 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
     }
   } else if (cb.batch > 0) finishBatch();
 }
-// Presse fertig: zügig zurück in die Scheune, dann ist der Tag vorbei
+// Heimweg: vor das Tor, dann ganz hinein (bis die Maschine komplett in der Scheune steht)
+const homeWps = () => [[BARN.x, BARN.top - 44], [BARN.x, BARN.top + 52]];
+const IN_BARN = 40;
+function homeLeft(o) {
+  const w = homeWps(), [a, b] = w;
+  return (o.wp ? 0 : Math.hypot(o.x - a[0], o.y - a[1])) + Math.hypot((o.wp ? o.x : a[0]) - b[0], (o.wp ? o.y : a[1]) - b[1]);
+}
+// fährt o (x, y, a, wp) ein Stück Richtung Scheune; true, wenn ganz drin
+function driveHome(o, dt, v, turn) {
+  const wps = homeWps();
+  if (!o.wp && Math.hypot(o.x - wps[0][0], o.y - wps[0][1]) < 14) o.wp = 1;
+  const [tx, ty] = wps[o.wp || 0];
+  let da = Math.atan2(ty - o.y, tx - o.x) - o.a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+  o.a += clamp(da, -turn * dt, turn * dt);
+  o.x += Math.cos(o.a) * v * dt; o.y += Math.sin(o.a) * v * dt;
+  return o.wp && o.y > BARN.top + IN_BARN;
+}
+// Presse fertig (oder Hänger voll / Fahrer schon heim): zügig zurück in die Scheune, erst dann ist der Tag vorbei
 function balerHome(dt) {
-  const wps = [[BARN.x, BARN.top - 40], [BARN.x, BARN.top + 40]];
-  if (!baler.wp && Math.hypot(baler.x - wps[0][0], baler.y - wps[0][1]) < 16) baler.wp = 1;
-  const [tx, ty] = wps[baler.wp || 0];
-  let da = Math.atan2(ty - baler.y, tx - baler.x) - baler.a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-  baler.a += clamp(da, -4 * dt, 4 * dt);
-  const v = 115; baler.x += Math.cos(baler.a) * v * dt; baler.y += Math.sin(baler.a) * v * dt; baler.odo += v * dt;
-  if (baler.wp && baler.y > BARN.top + 18) { Snd.engineOff(); endDay('done'); }
+  if (!baler.home) baler.home = { p0: dayPlay(), d0: Math.max(1, homeLeft(baler)) };
+  const v = 115; baler.odo += v * dt;
+  if (driveHome(baler, dt, v, 4)) { Snd.engineOff(); endDay(wk.baleEnd || 'done'); }
 }
 function updateBaler(dt) {
   if (!cb.started) return;
-  if (baler.d >= sow.len) { balerHome(dt); return; }
+  if (baler.d >= sow.len || wk.baleEnd) { balerHome(dt); return; }
   baler.d = Math.min(sow.len, baler.d + baler.speed * dt);
   const p0 = sowPos(baler.d);
   baler.odo += Math.hypot(p0.x - baler.x, p0.y - baler.y);
@@ -1084,8 +1111,8 @@ function loaderWork(fx, fy, playing) {
       burst(tr.x, tr.y - 10, 10, ['#e8c860', '#fff0a0', '#c9a040'], 35);
     }
   }
-  if (baler.d >= sow.len && !wk.bales.length && !cb.carry) { endDay('done'); return true; }
-  if (!freeBaleTrailer() && (cb.carry || wk.bales.length || baler.d < sow.len)) { endDay('full'); return true; }   // alle Ballenhänger voll
+  // alle Ballenhänger voll: Presse fährt heim, der Tag endet, wenn sie in der Scheune steht
+  if (!wk.baleEnd && !freeBaleTrailer() && (cb.carry || wk.bales.length || baler.d < sow.len)) { wk.baleEnd = 'full'; Snd.buzz(); addFloat(cb.x, cb.y - 36, 'HÄNGER VOLL!', PAL.redHi); }
   return false;
 }
 function drawBale(x, y, rot) {
@@ -1117,21 +1144,22 @@ function finishBatch() { addFloat(cb.x, cb.y - 30, '+' + Math.round(cb.batch), P
 function updateSow(dt) {
   sow.cool -= dt;
   // keine Saat mehr: Trecker fährt vom Feld zur Scheune, Sonne geht schnell unter
-  if (!sow.leave && wk.seeds <= 0) { sow.leave = { t: 0, p0: clamp(sow.d / (sow.len || 1), 0, 1) }; Snd.buzz(); }
+  if (!sow.leave && wk.seeds <= 0) { sowLeave('noseed'); Snd.buzz(); }
   if (sow.leave) {
     const L = sow.leave; L.t += dt;
-    const tx = BARN.x, ty = BARN.top + 30, want = Math.atan2(ty - cb.y, tx - cb.x);
-    let da = want - cb.a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-    cb.a += clamp(da, -3 * dt, 3 * dt);
-    if (Math.hypot(tx - cb.x, ty - cb.y) > 6) { const v = Math.max(sow.speed, 60) * 1.3; cb.x += Math.cos(cb.a) * v * dt; cb.y += Math.sin(cb.a) * v * dt; }
-    if (L.t >= 2.4) endDay('noseed');
+    if (driveHome(L, dt, Math.max(sow.speed, 60) * 1.5, 3.5)) { Snd.engineOff(); endDay(L.reason); return; }
+    cb.x = L.x; cb.y = L.y; cb.a = L.a;
     return;
   }
   sow.d += sow.speed * dt;
   const p = sowPos(sow.d);
   cb.x = p.x; cb.y = p.y; cb.a = p.a;
   if (Math.random() < 0.3) parts.push({ x: cb.x - Math.cos(cb.a) * 24 + rnd(-20, 20) * Math.sin(cb.a), y: cb.y - Math.sin(cb.a) * 24 + rnd(-20, 20) * Math.cos(cb.a), vx: rnd(-5, 5), vy: rnd(-5, 5), life: 0.4, col: '#8a6a40' });
-  if (sow.d >= sow.len) endDay('done');
+  if (sow.d >= sow.len) sowLeave('done');
+}
+function sowLeave(reason) {
+  sow.leave = { t: 0, p0: dayPlay(), reason, x: cb.x, y: cb.y, a: cb.a, wp: 0 };
+  sow.leave.d0 = Math.max(1, homeLeft(sow.leave));
 }
 function sowSeed() {
   if (sow.cool > 0) return;
@@ -1520,15 +1548,16 @@ const SKY = [[0, 70, 72, 150], [0.07, 225, 140, 130], [0.16, 255, 222, 185], [0.
 // Anteil des gespielten Tages (0 = Aufstehen, 1 = 21 Uhr) -> auf die Uhr ab Aufstehzeit umgerechnet
 function dayProgress() {
   if (state === 'menu') return 0.2;
-  const s0 = (startHour() - DAY_START) / (DAY_END - DAY_START);
+  const m = mode(), s0 = m === 'plow' || m === 'harvest' ? (startHour() - DAY_START) / (DAY_END - DAY_START) : 0;
   return s0 + (1 - s0) * dayPlay();
 }
 function dayPlay() {
   const m = mode();
   if (state === 'intro') return m === 'drive' ? 0.02 : 0;
-  if (m === 'sow') return sow.leave ? sow.leave.p0 + (1 - sow.leave.p0) * Math.min(1, sow.leave.t / 2.2) : clamp(sow.d / (sow.len || 1), 0, 1);
+  if (m === 'sow') return sow.leave ? sow.leave.p0 + (1 - sow.leave.p0) * clamp(1 - homeLeft(sow.leave) / sow.leave.d0, 0, 1) : clamp(sow.d / (sow.len || 1), 0, 1) * 0.88;
+  if (m === 'bale') return baler.home ? baler.home.p0 + (1 - baler.home.p0) * clamp(1 - homeLeft(baler) / baler.home.d0, 0, 1) : clamp(baler.d / (sow.len || 1), 0, 1) * 0.88;
   if (m === 'drive') return drv.turn ? drv.turn.p0 + (1 - drv.turn.p0) * Math.min(1, drv.turn.t / 2) : (drv.outro ? 13 / 16 + 3 / 16 * clamp((drv.dist - drv.D) / FAB_OFF, 0, 1) : clamp(drv.dist / drv.D, 0, 1) * 13 / 16);
-  if (cb.home && (m === 'plow' || m === 'harvest' || m === 'bale')) return cb.home.p0 + (1 - cb.home.p0) * Math.min(1, cb.home.t / 1.8);
+  if (cb.home && (m === 'plow' || m === 'harvest')) return cb.home.p0 + (1 - cb.home.p0) * Math.min(1, cb.home.t / 1.8);
   if (m === 'plow' || m === 'harvest') return clamp(1 - time / dayLen(), 0, 1);
   return 0.4;
 }
@@ -2080,13 +2109,13 @@ function drawMenu() {
   drawText('WOCHE ' + save.week, LW / 2, y + 6, 1, '#fff', PAL.out, 'center');
   drawText('KONTO: ' + save.money + ' €', LW / 2, y + 18, 1, PAL.y1, PAL.out, 'center');
   y += ph + 16;
-  const byy = LH - safeB - 23;
   // unten nebeneinander: NEUES SPIEL + Lautstärke, groß
-  const bh = 28, by = LH - safeB - bh - 8, gap = 8, showReset = save.week > 1 || save.money > 0;
-  const rl = ui.resetArmed ? 'WIRKLICH NEU?' : 'NEUES SPIEL', rw = showReset ? textW(rl, 2) + 24 : 0, sw = bh + 12;
-  const x0 = Math.round((LW - (rw + (showReset ? gap : 0) + sw)) / 2);
+  const bh = 28, by = LH - safeB - bh - 8, gap = 5, showReset = save.week > 1 || save.money > 0;
+  const rl = ui.resetArmed ? 'SICHER?' : 'NEUES SPIEL', rw = showReset ? textW(rl, 2) + 12 : 0, sw = bh + 2;
+  const x0 = Math.round((LW - (rw + (showReset ? gap : 0) + sw * 2 + gap)) / 2), xs = x0 + rw + (showReset ? gap : 0);
   ui.reset = showReset ? bigButton(rl, x0, by, bh, ui.resetArmed ? PAL.redHi : '#ddd') : null;
-  ui.sound = bigSoundButton(x0 + rw + (showReset ? gap : 0), by, bh, Snd.muted);
+  ui.sound = bigSoundButton(xs, by, bh, Snd.muted);
+  ui.music = bigMusicButton(xs + sw + gap, by, bh, Snd.musicOff);
   ui.install = null;
   const offer = App.offer;
   if (offer) ui.install = button('APP INSTALLIEREN', LW / 2, by - 24, PAL.y1);
