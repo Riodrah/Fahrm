@@ -319,7 +319,33 @@ const Snd = (() => {
       f.type = 'lowpass'; f.frequency.value = 280;
       gn.gain.value = 0.0001; gn.gain.exponentialRampToValueAtTime(0.16, A.currentTime + 0.4);
       o.connect(f); f.connect(gn); gn.connect(sfxGain); o.start(); lfo.start();
-      eng = { o, lfo, gn };
+      eng = { o, lfo, gn, f };
+    },
+    // Fahrgeräusch: Drehzahl, Brummen und Lautstärke folgen dem Tempo (0..1)
+    engineSet(v) {
+      if (!A || !eng) return;
+      const now = A.currentTime, k = clamp(v, 0, 1.3);
+      eng.o.frequency.setTargetAtTime(44 + 46 * k, now, 0.15);
+      eng.lfo.frequency.setTargetAtTime(9 + 14 * k, now, 0.15);
+      eng.f.frequency.setTargetAtTime(240 + 380 * k, now, 0.15);
+      eng.gn.gain.setTargetAtTime(0.09 + 0.11 * k, now, 0.2);
+      if (k > 0.2 && Math.random() < 0.04 * k) noise(0.05, { vol: 0.03 * k, freq: 180, type: 'lowpass' });   // Auspuff tuckert
+    },
+    // Motor aus: Drehzahl fällt, noch zwei, drei Tucker, dann Stille
+    engineOff() {
+      if (!A) return;
+      tone(70, 0.6, { type: 'sawtooth', vol: 0.14, slide: 28 });
+      [0.15, 0.32, 0.52].forEach((w, i) => noise(0.08, { when: w, vol: 0.2 - i * 0.05, freq: 220, type: 'lowpass' }));
+      tone(1800, 0.05, { when: 0.75, vol: 0.05 });   // Schlüssel klickt
+      this.engineStop();
+    },
+    clickSoft() { tone(880, 0.035, { vol: 0.09 }); tone(1320, 0.03, { when: 0.03, vol: 0.06 }); },
+    hydraulic(up) { tone(up ? 140 : 220, 0.32, { type: 'sawtooth', vol: 0.06, slide: up ? 230 : 120 }); noise(0.3, { vol: 0.05, freq: 900, q: 3 }); },
+    baleLoad() {   // Ballen plumpst auf den Hänger
+      tone(85, 0.22, { type: 'triangle', vol: 0.45, slide: 40 });
+      noise(0.2, { vol: 0.4, freq: 300, type: 'lowpass' });
+      noise(0.12, { vol: 0.12, freq: 2600, q: 2, when: 0.03 });   // Stroh raschelt
+      tone(60, 0.15, { type: 'square', vol: 0.08, when: 0.08 });
     },
     engineStop() {
       if (!A || !eng) return;
@@ -733,7 +759,8 @@ function beginDay() {
   const m = mode();
   if (m === 'pay' || m === 'shop') { state = m; overAt = t; if (m === 'pay') pay.go = true; return; }
   state = 'play';
-  Snd.ignition(); setTimeout(() => { if (state === 'play') Snd.engineStart(); }, 600); Snd.startMusic(); App.wakeOn();
+  if (m === 'sow' || m === 'drive' || cb.moving) { Snd.ignition(); setTimeout(() => { if (state === 'play') Snd.engineStart(); }, 600); }   // Feldtage: Motor springt erst beim Losfahren an
+  Snd.startMusic(); App.wakeOn();
   if (m === 'sow') { addFloat(cb.x + 40, cb.y - 30, 'TIPPEN = SÄEN', PAL.y1); Snd.rooster(); }
   if (m === 'drive') Snd.rooster();
 }
@@ -762,18 +789,18 @@ function onTap(lx, ly) {
     if (ui.help) { ui.help = false; Snd.click(); return; }
     if (inRect(ui.install, lx, ly)) { if (App.offer === 'button') App.requestInstall(); else ui.help = true; Snd.click(); return; }
     if (inRect(ui.reset, lx, ly)) { if (ui.resetArmed) { save = { week: 1, money: 0, up: defUp(), stones: [], finaleDone: false }; storeSave(); ui.resetArmed = false; Snd.buzz(); } else { ui.resetArmed = true; Snd.click(); } return; }
-    App.requestFullscreen(); startWeek();
+    Snd.click(); App.requestFullscreen(); startWeek();
   } else if (state === 'intro') {
-    if (t - introAt > 0.6) beginDay();
+    if (t - introAt > 0.6) { Snd.click(); beginDay(); }
   } else if (state === 'play') {
     const m = mode();
-    if ((m === 'plow' || m === 'harvest' || m === 'bale') && !cb.moving && !cb.home) { cb.moving = true; Snd.horn(); }
+    if ((m === 'plow' || m === 'harvest' || m === 'bale') && !cb.moving && !cb.home) { cb.moving = true; Snd.clickSoft(); Snd.ignition(); setTimeout(() => { if (state === 'play' && !cb.home) { Snd.engineStart(); Snd.horn(); } }, 700); }
     else if (m === 'sow') sowSeed();
   } else if (state === 'dayend') {
-    if (t - overAt > 1) setupDay(dayIdx + 1);
+    if (t - overAt > 1) { Snd.click(); setupDay(dayIdx + 1); }
   } else if (state === 'pay') {
-    if (pay.done) { if (t - pay.doneAt > 0.6) setupDay(dayIdx + 1); }
-    else pay.fast = true;                       // Tippen = schneller klimpern
+    if (pay.done) { if (t - pay.doneAt > 0.6) { Snd.click(); setupDay(dayIdx + 1); } }
+    else { if (!pay.fast) Snd.clickSoft(); pay.fast = true; }                       // Tippen = schneller klimpern
   } else if (state === 'shop') {
     shopTap(lx, ly);
   } else if (state === 'finale') {
@@ -889,7 +916,7 @@ function updateField(dt, playing) {
   }
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
   // zurück in der Scheune: Tag ist schnell vorbei
-  if (playing && cb.started && !cb.home && cb.y > BARN.top + 30 && Math.abs(cb.x - BARN.x) < BARN.w / 2) { cb.home = { t: 0, p0: dayPlay() }; Snd.unloadDone(); cb.moving = false; }
+  if (playing && cb.started && !cb.home && cb.y > BARN.top + 30 && Math.abs(cb.x - BARN.x) < BARN.w / 2) { cb.home = { t: 0, p0: dayPlay() }; cb.moving = false; Snd.engineOff(); }
   if (cb.home && playing) { cb.home.t += dt; if (cb.home.t >= 2) { endDay(mode() === 'plow' && wk.plowAll ? 'done' : 'home'); return; } }
   if (playing && !cb.started && cb.y < BARN.top - 20) {
     cb.started = true; Snd.rooster();
@@ -996,7 +1023,7 @@ function balerHome(dt) {
   let da = Math.atan2(ty - baler.y, tx - baler.x) - baler.a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
   baler.a += clamp(da, -4 * dt, 4 * dt);
   const v = 115; baler.x += Math.cos(baler.a) * v * dt; baler.y += Math.sin(baler.a) * v * dt; baler.odo += v * dt;
-  if (baler.wp && baler.y > BARN.top + 18) endDay('done');
+  if (baler.wp && baler.y > BARN.top + 18) { Snd.engineOff(); endDay('done'); }
 }
 function updateBaler(dt) {
   if (!cb.started) return;
@@ -1027,7 +1054,7 @@ function loaderWork(fx, fy, playing) {
   if (!cb.carry) {
     for (let i = wk.bales.length - 1; i >= 0; i--) {
       const b = wk.bales[i];
-      if (Math.hypot(b.x - Fx, b.y - Fy) < 13) { wk.bales.splice(i, 1); cb.carry = true; Snd.pick(); break; }
+      if (Math.hypot(b.x - Fx, b.y - Fy) < 13) { wk.bales.splice(i, 1); cb.carry = true; Snd.pick(); Snd.hydraulic(true); vibrate(25); break; }
     }
   } else {
     // nur abladen, wenn die Gabel mit dem Ballen über der Ladefläche ist
@@ -1036,7 +1063,7 @@ function loaderWork(fx, fy, playing) {
     if (near[0] && !tr && t - (cb.fullBuzz || 0) > 1) { cb.fullBuzz = t; Snd.buzz(); }
     if (tr) {
       cb.carry = false; tr.bales++; wk.balesDelivered++;
-      Snd.baleDrop(); Snd.coin(); vibrate(30);
+      Snd.baleLoad(); Snd.hydraulic(false); setTimeout(() => Snd.coin(), 180); vibrate([30, 30, 20]);
       addFloat(tr.x, tr.y - 52, '+' + baleEur() + ' €', '#9fe08a', true);
       burst(tr.x, tr.y - 10, 10, ['#e8c860', '#fff0a0', '#c9a040'], 35);
     }
@@ -1463,6 +1490,9 @@ function update(dt) {
     const m = mode();
     if (m === 'drive') updateDrive(dt); else if (m === 'sow') updateSow(dt);
     else { if (m === 'bale') updateBaler(dt); if (state === 'play') updateField(dt, true); }
+    // Motorgeräusch folgt dem Tempo
+    const ev = m === 'drive' ? drv.v / 75 : m === 'sow' ? 0.75 : (cb.moving && !(cb.stall > 0) && !cb.home ? 0.55 + 0.35 * (cb.kind === 'plow' ? 1 : 0.6) : 0);
+    Snd.engineSet(ev);
   } else if (state === 'dayend' && endReason === 'broken') smoke(1, dt);
   else if (state === 'pay') updatePay(dt);
   else if (state === 'finale') updateFinale(dt);
@@ -2108,7 +2138,7 @@ function updatePay(dt) {
     if (c.t < c.T) continue;
     P.coins.splice(i, 1);
     P.landed++; P.shown += c.val; P.bump = 1; P.pop = 1;
-    Snd.clink(P.landed / P.n);
+    Snd.clink(P.landed / P.n); vibrate(12);
     for (let k = 0; k < 4; k++) P.sparks.push({ x: c.x, y: w.y - 14, vx: rnd(-50, 50), vy: rnd(-70, -20), life: rnd(0.25, 0.5), col: pick(['#fff6b0', PAL.y1, '#ffffff']) });
   }
   P.bump = Math.max(0, P.bump - dt * 7); P.pop = Math.max(0, P.pop - dt * 5);
@@ -2159,7 +2189,7 @@ function updateFinale(dt) {
 }
 function finaleTap(lx, ly) {
   const F = fin; if (!F) return;
-  if (!F.done) { F.t0 = t - F.eEnd + 0.01; F.coinsHit = F.nC; F.barsHit = F.n; F.safeHit = F.n; F.closed = true; return; }
+  if (!F.done) { Snd.clickSoft(); F.t0 = t - F.eEnd + 0.01; F.coinsHit = F.nC; F.barsHit = F.n; F.safeHit = F.n; F.closed = true; return; }
   if (t - F.t0 - F.eEnd > 0.6 && inRect(ui.fin, lx, ly)) { Snd.click(); fin = null; startWeek(); }
 }
 function drawBar(x, y) {
@@ -2496,7 +2526,8 @@ function shopTap(lx, ly) {
   if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; save.stones = wk.stones.map(o => ({ x: Math.round(o.x), y: Math.round(o.y), sz: stoneSz(o) })); if (save.week === 11 && !save.finaleDone) { save.finaleDone = true; storeSave(); startFinale(); return; }
     storeSave(); state = 'weekend'; overAt = t; ui = {}; Snd.fanfare(); return; }
   for (const r of ui.rows || []) if (inRect(r, lx, ly)) {
-    const u = UPG[r.i]; if (u.empty) continue;
+    const u = UPG[r.i]; if (u.empty) { Snd.clickSoft(); continue; }
+    Snd.clickSoft();
     const lv = save.up[u.id];
     if (lv < umax(u) && save.money >= COST[lv]) {
       save.money -= COST[lv]; save.up[u.id]++; Snd.buy(); ui.flash = { i: r.i, t, ok: true };
