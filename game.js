@@ -73,7 +73,7 @@ const plowPull = () => 1 - 0.15 * save.up.spur;
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * TRAILER_CAP;
 // nächster Hänger, in den noch Korn passt
-const curTrailer = () => { let best = null, bd = 1e9; for (const tr of trailers) { if (tr.korn >= TRAILER_CAP - 0.01) continue; const d = Math.hypot(tr.x - cb.x, tr.y - cb.y); if (d < bd) { bd = d; best = tr; } } return best; };
+const curTrailer = () => { let best = null, bd = 1e9; for (const tr of trailers) { if (tr.korn >= TRAILER_CAP - 0.01) continue; const p = pipeTip(), d = Math.hypot(tr.x - p.x, tr.y - p.y); if (d < bd) { bd = d; best = tr; } } return best; };
 const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
 const hitDamage = () => 25.01;                       // 4 Treffer = 1 Hänger weg
 const rageMax = () => 10 + 10 * save.up.panzer;
@@ -835,6 +835,24 @@ function barnWalls(px0, py0) {
   if (cb.x > L - r && cb.x < Rr + r && cb.y > B - rb && cb.y < B + r) { cb.y = py0 > B ? B + r : B - rb; hit = true; }
   if (hit && state === 'play' && cb.started && t - (cb.bonkT || 0) > 0.5) { cb.bonkT = t; shake = 0.2; Snd.baleDrop(); vibrate(40); }
 }
+// Hänger-Umriss (Wagen + Räder, beim ersten auch der Trecker davor)
+const trailerRects = tr => [[tr.x - 15, tr.y - 20, 31, 44]].concat(tr.head ? [[tr.x - 12, tr.y - 46, 25, 27]] : []);
+// Spitze des Abladerohrs: 30 Pixel links vom Drescher
+const pipeTip = () => { const fx = Math.cos(cb.a), fy = Math.sin(cb.a); return { x: cb.x + fy * 30 + fx * 2, y: cb.y - fx * 30 + fy * 2 }; };
+const pipeOver = tr => { const p = pipeTip(); return trailerRects(tr).some(([x, y, w, h]) => p.x > x - 5 && p.x < x + w + 5 && p.y > y - 5 && p.y < y + h + 5); };
+// Drescher kann nicht durch die Hänger fahren
+function trailerWalls() {
+  const fx = Math.cos(cb.a), fy = Math.sin(cb.a);
+  let hit = false;
+  for (const tr of trailers) for (const [x, y, w, h] of trailerRects(tr)) for (const [ox, oy, r] of [[0, 0, 13], [fx * 20, fy * 20, 11], [-fx * 18, -fy * 18, 10]]) {
+    const cx = cb.x + ox, cy = cb.y + oy, qx = clamp(cx, x, x + w), qy = clamp(cy, y, y + h);
+    let dx = cx - qx, dy = cy - qy, d = Math.hypot(dx, dy);
+    if (d >= r) continue;
+    if (d < 0.01) { dx = cx < x + w / 2 ? -1 : 1; dy = 0; d = 1; }
+    cb.x += dx / d * (r - Math.hypot(cx - qx, cy - qy)); cb.y += dy / d * (r - Math.hypot(cx - qx, cy - qy)); hit = true;
+  }
+  if (hit && state === 'play' && t - (cb.bonkT || 0) > 0.5) { cb.bonkT = t; shake = 0.2; Snd.baleDrop(); vibrate(40); }
+}
 // fährt den Trecker selbst zurück in die Scheune (erst vor das Tor, dann hinein)
 function homePilot() {
   const wps = [[BARN.x, BARN.top - 34], [BARN.x, BARN.top + 40]];
@@ -856,6 +874,7 @@ function updateField(dt, playing) {
     cb.x = clamp(cb.x + Math.cos(cb.a) * spd * dt, 18, W - 18);
     cb.y = clamp(cb.y + Math.sin(cb.a) * spd * dt, 18, H - 18);
     barnWalls(px0, py0);
+    if (cb.kind === 'combine' && mode() === 'harvest') trailerWalls();
     cb.reelT += dt; if (cb.reelT > 0.12) { cb.reelT = 0; cb.reel ^= 1; }
   }
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
@@ -937,7 +956,7 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
   cb.unloading = null;
   const cap = harvestCap(), capFull = wk.harvest >= cap - 0.01;
   if (cb.tank > 0) {
-    const near = trailers.filter(tr => Math.hypot(tr.x - cb.x, tr.y - cb.y) < UNLOAD_DIST).sort((a, b) => Math.hypot(a.x - cb.x, a.y - cb.y) - Math.hypot(b.x - cb.x, b.y - cb.y));
+    const tip = pipeTip(), near = trailers.filter(pipeOver).sort((a, b) => Math.hypot(a.x - tip.x, a.y - tip.y) - Math.hypot(b.x - tip.x, b.y - tip.y));
     const free = near[0] && near[0].korn < TRAILER_CAP - 0.01 ? near[0] : null;   // nur der nächste Hänger
     if (free) cb.unloading = free;
     else if (near.length && !cb.capWarned) { cb.capWarned = true; Snd.buzz(); }
@@ -949,7 +968,7 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
     cb.tank -= amt; tr.korn += amt; wk.harvest += amt; cb.batch += amt;
     tr.fill = clamp(tr.korn / TRAILER_CAP, 0, 1); wk.loads = trailers.map(w => w.korn);
     if (tr.korn >= TRAILER_CAP - 0.01) { cb.unloading = null; finishBatch(); Snd.buzz(); return; }
-    const tx = cb.x - rx * 30 + fx * 2, ty = cb.y - ry * 30 + fy * 2;
+    const { x: tx, y: ty } = pipeTip();
     const dx = tr.x - tx, dy = tr.y - ty, dl = Math.hypot(dx, dy) || 1;
     for (let k = 0; k < 10; k++) { const sp = rnd(75, 105); parts.push({ x: tx + rnd(-2, 2), y: ty + rnd(-2, 2), vx: dx / dl * sp + rnd(-10, 10), vy: dy / dl * sp + rnd(-10, 10), life: Math.min(0.6, dl / sp), col: pick([PAL.grain, PAL.grainHi, PAL.y2, '#fff6c0']) }); }
     if ((sndT.unload -= dt) <= 0) { Snd.unloadBlip(1 - cb.tank / TM); sndT.unload = 0.07; }
@@ -1458,12 +1477,10 @@ function drawTrailer(tr) {
   if (fh > 0) { r(-9, 20 - fh, 19, fh, PAL.grain); for (let k = 0; k < fh; k += 3) r(-8 + ((k * 7) % 15), 20 - fh + k, 2, 1, PAL.grainHi); }
 }
 function drawZone(tr) {
-  const n = 28;
-  for (let k = 0; k < n; k++) {
-    if ((k + Math.floor(t * 8)) % 4 > 1) continue;
-    const a = k / n * Math.PI * 2;
-    R(Math.round(tr.x + Math.cos(a) * UNLOAD_DIST) - 1, Math.round(tr.y + Math.sin(a) * UNLOAD_DIST) - 1, 2, 2, PAL.y1);
-  }
+  if (!tr) return;
+  const x = Math.round(tr.x) - 18, y = Math.round(tr.y) - 23, w = 37, h = 50, ph = Math.floor(t * 8);
+  for (let k = 0; k < w; k += 2) { if ((k / 2 + ph) % 4 < 2) { R(x + k, y, 2, 2, PAL.y1); R(x + w - k - 2, y + h - 2, 2, 2, PAL.y1); } }
+  for (let k = 0; k < h; k += 2) { if ((k / 2 + ph) % 4 < 2) { R(x + w - 2, y + k, 2, 2, PAL.y1); R(x, y + h - k - 2, 2, 2, PAL.y1); } }
 }
 function drawStone(s) {
   const x = Math.round(s.x), y = Math.round(s.y);
