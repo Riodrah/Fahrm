@@ -1706,7 +1706,7 @@ function drawHUD() {
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(wk.harvest * drv.trailers / wk.trailersStart)));
     { // Road Rage – ganz unten im Bild
-      const bw = LW - 26, X = 18, y = LH - safeB - 14, mx = rageMax(), f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+      const mx = rageMax(), bw = Math.round((LW - 22) * mx / (10 + 10 * MAXLV)), X = 18, y = LH - safeB - 14, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       drawFlame(6, y - 3, 1);
       R(X - 1, y - 1, bw + 2, 10, PAL.out); R(X, y, bw, 8, '#3a1a10');
       const fw = Math.round(bw * f);
