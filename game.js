@@ -38,7 +38,7 @@ const DAYS = [
 const UPG = [
   { id: 'wecker', short: 'WECKER', name: 'WECKER', desc: 'FRÜHER AUFSTEHEN' },
   { id: 'grubber', short: 'PFLUG', name: 'PFLUG', desc: 'BREITER PFLÜGEN' },
-  { id: 'samen', short: 'SAAT', name: 'SAAT', desc: 'GRÖSSERER SÄRADIUS' },
+  { id: 'samen', short: 'SAAT', name: 'SAAT', desc: 'GRÖSSERER SÄRADIUS, +3 SAAT' },
   { id: 'tank', short: 'TANK', name: 'KORNTANK', desc: 'MEHR PLATZ IM TANK' },
   { id: 'maehwerk', short: 'ERNTER', name: 'ERNTER', desc: 'BREITER ERNTEN' },
   { id: 'brecher', short: 'BRECHER', name: 'BRECHER', desc: '4 STEINE PRO WOCHE ZERSCHLAGEN' },
@@ -731,7 +731,8 @@ function newWeek() {
     .map(o => ({ x: o.x, y: o.y, sz: stoneSz(o) }));
   const fresh = makeStones(Math.round(COLS * ROWS / 45) + Math.min(10, (save.week - 1) * 2)).filter(n => !old.some(o => Math.hypot(o.x - n.x, o.y - n.y) < 24));
   wk = { cells: new Uint8Array(COLS * ROWS), stones: old.concat(fresh),
-         seeds: 0, stonesCollected: 0, harvest: 0, delivered: 0, crush: 4 * (save.up.brecher || 0), trailersLeft: trailerCount(), trailersStart: trailerCount(), earned: 0 };
+  // jede Saat-Stufe: 3 Saat pro Woche geschenkt
+         seeds: 3 * (save.up.samen || 0), stonesCollected: 0, harvest: 0, delivered: 0, crush: 4 * (save.up.brecher || 0), trailersLeft: trailerCount(), trailersStart: trailerCount(), earned: 0 };
 }
 function demoWeek() { setFieldSize(save.up.feld); wk = { cells: new Uint8Array(COLS * ROWS).fill(WHEAT), stones: [], seeds: 0, harvest: 0 }; }
 const cellCount = st => wk.cells.reduce((a, v) => a + (v === st ? 1 : 0), 0);
