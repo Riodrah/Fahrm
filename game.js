@@ -2771,6 +2771,10 @@ function drawPlaque(u, i, x, y, w, h) {
     R(nx - 1, y + 1, 3, 3, PAL.out); R(nx - 1, y + 1, 2, 2, PAL.metal);
     R(px0 + 3, py0 + 3, pw, ph, 'rgba(0,0,0,0.3)');
     ob(px0, py0, pw, ph, TIER[0].c); R(px0, py0, pw, 1, TIER[0].hi); R(px0 + 2, py0 + 2, pw - 4, ph - 4, '#2c1c10');
+    // Schild: AUSVERKAUFT (passt es nicht in eine Zeile, zweizeilig)
+    const cy = py0 + (ph >> 1), one = textW('AUSVERKAUFT', 1) <= pw - 8;
+    if (one) drawText('AUSVERKAUFT', nx, cy - 3, 1, '#e05a40', PAL.out, 'center');
+    else { drawText('AUS-', nx, cy - 8, 1, '#e05a40', PAL.out, 'center'); drawText('VERKAUFT', nx, cy + 2, 1, '#e05a40', PAL.out, 'center'); }
     return;
   }
   const lv = save.up[u.id], T = TIER[lv], max = lv >= umax(u), cost = max ? 0 : COST[lv], afford = !max && save.money >= cost;
