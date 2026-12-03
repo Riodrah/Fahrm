@@ -38,7 +38,7 @@ const DAYS = [
 const UPG = [
   { id: 'wecker', short: 'WECKER', name: 'WECKER', desc: 'FRÜHER AUFSTEHEN' },
   { id: 'grubber', short: 'PFLUG', name: 'PFLUG', desc: 'BREITER PFLÜGEN' },
-  { id: 'samen', short: 'SAAT', name: 'SAAT', desc: 'GRÖSSERER SÄRADIUS, +4 SAAT' },
+  { id: 'samen', short: 'SAAT', name: 'SAAT', desc: 'GRÖSSERER SÄRADIUS' },
   { id: 'tank', short: 'TANK', name: 'KORNTANK', desc: 'MEHR PLATZ IM TANK' },
   { id: 'maehwerk', short: 'ERNTER', name: 'ERNTER', desc: 'BREITER ERNTEN' },
   { id: 'brecher', short: 'BRECHER', name: 'BRECHER', desc: '4 STEINE PRO WOCHE ZERSCHLAGEN' },
@@ -78,7 +78,7 @@ const plowHalf = () => 15 + 6 * save.up.grubber;
 const stoneSz = o => o.sz || (o.big ? 2 : 1);
 const sowUnits = () => 6 + 2 * save.up.samen;          // Säreihen der Maschine: jede Saat-Stufe +2 Reihen
 const laneGap = () => sowUnits() * CELL;               // Arbeitsbreite = Spurabstand
-const seedR = () => laneGap() / 2;
+const seedR = () => laneGap() / 2 + 4 * save.up.samen;   // Säkreis wächst je Stufe stärker als die Spurbreite (24 / 36 / 48 / 60 / 72)
 const plowPull = () => 1 - 0.2 * save.up.spur;
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * TRAILER_CAP;
@@ -731,8 +731,7 @@ function newWeek() {
     .map(o => ({ x: o.x, y: o.y, sz: stoneSz(o) }));
   const fresh = makeStones(Math.round(COLS * ROWS / 45) + Math.min(10, (save.week - 1) * 2)).filter(n => !old.some(o => Math.hypot(o.x - n.x, o.y - n.y) < 24));
   wk = { cells: new Uint8Array(COLS * ROWS), stones: old.concat(fresh),
-  // Saat geschenkt pro Woche: Stufe 0 = 0, jede Stufe +4
-         seeds: 4 * (save.up.samen || 0), stonesCollected: 0, harvest: 0, delivered: 0, crush: 4 * (save.up.brecher || 0), trailersLeft: trailerCount(), trailersStart: trailerCount(), earned: 0 };
+         seeds: 0, stonesCollected: 0, harvest: 0, delivered: 0, crush: 4 * (save.up.brecher || 0), trailersLeft: trailerCount(), trailersStart: trailerCount(), earned: 0 };
 }
 function demoWeek() { setFieldSize(save.up.feld); wk = { cells: new Uint8Array(COLS * ROWS).fill(WHEAT), stones: [], seeds: 0, harvest: 0 }; }
 const cellCount = st => wk.cells.reduce((a, v) => a + (v === st ? 1 : 0), 0);
