@@ -1699,11 +1699,15 @@ function carExit(o, dt) {
 // Motorrad: sucht sich die freieste Lücke (Spurgrenzen, Mittellinie, Fahrbahnrand) und schlängelt durch
 function bikeAI(o, dt) {
   const { x0, L, R: Rr, RW } = roadGeom();
-  const gaps = [x0 + 1, L + RW * 3 / 4, Rr - 6, L + RW / 4];
+  const gaps = [x0 + 6, L + RW * 3 / 4, Rr - 6];   // nur die eigene Fahrseite
   const blockers = drv.obs.filter(c => c !== o && isCar(c) && !c.bike && c.wy > o.wy - 10 && c.wy < o.wy + 90).map(c => [c.x, c.wy]);
   blockers.push([drv.px, drv.dist]); drv.tp.forEach(q => blockers.push([q.x, q.wy]));
   const score = gx => blockers.reduce((m, [bx, by]) => (by > o.wy - 20 && by < o.wy + 110) ? Math.min(m, Math.abs(bx - gx)) : m, 99) - Math.abs(gx - o.x) * 0.05;
-  if (o.gx == null || (o.cool = (o.cool || 0) - dt) <= 0) { o.gx = gaps.reduce((a, b) => score(b) > score(a) ? b : a); o.cool = 0.25; }
+  if (o.gx == null || (o.cool = (o.cool || 0) - dt) <= 0) {   // selten neu wählen, und nur wenn die neue Lücke deutlich besser ist
+    const best = gaps.reduce((a, b) => score(b) > score(a) ? b : a);
+    if (o.gx == null || score(best) > score(o.gx) + 14) o.gx = best;
+    o.cool = 0.8;
+  }
   o.flash = Math.max(0, (o.flash || 0) - dt);
   o.wheelie = Math.max(0, (o.wheelie || 0) - dt);
   if (o.base == null) o.base = o.s;
@@ -1714,8 +1718,8 @@ function bikeAI(o, dt) {
     const { L: l, R: r } = roadGeom();
     const near = train.filter(([, by]) => by > o.wy - 30 && by < o.wy + 40).map(([bx]) => bx);
     const ref = near.length ? (o.aggr < 0 ? Math.min(...near) : Math.max(...near)) : drv.px;
-    o.gx = clamp(ref + o.aggr * 16, l - 12, r + 12);
-    o.vx = clamp((o.gx - o.x) * 10, -140, 140);
+    o.gx = clamp(ref + o.aggr * 16, roadGeom().x0 + 5, r + 12);
+    o.vx += (clamp((o.gx - o.x) * 5, -80, 80) - o.vx) * Math.min(1, dt * 6);
     o.s = drv.v * 2.6; o.wheelie = Math.max(o.wheelie, 0.5);
     if (o.wy > drv.dist + 45) { o.aggr = 0; o.noHit = false; o.blockT = 0; o.cool = 0; o.base = drv.v * 2.3; }
     return;
@@ -1727,14 +1731,15 @@ function bikeAI(o, dt) {
     if (!o.flashed && o.blockT > 0.4) { o.flashed = true; if (Math.random() < 0.25) o.flash = 0.75; }   // ganz selten Lichthupe
     if (o.blockT > 1.3) {   // genug gewartet: aggressiv überholen, auf der Seite mit mehr Platz
       const { L: l, R: r } = roadGeom();
-      o.aggr = drv.px - l > r - drv.px ? -1 : 1; o.noHit = true; o.wheelie = 0.5; Snd.bikeBy();
+      const lx = Math.min(...train.map(q => q[0])) - 16;   // links vorbei nur, wenn das noch auf der eigenen Fahrseite geht
+      o.aggr = lx >= roadGeom().x0 + 5 && drv.px - l > r - drv.px ? -1 : 1; o.noHit = true; o.wheelie = 0.5; Snd.bikeBy();
       addFloat(o.x, o.wy + 16, 'BRUMM!', '#fff');
     }
   } else {
     o.blockT = Math.max(0, (o.blockT || 0) - dt * 0.5);
     o.s += (o.base - o.s) * Math.min(1, dt * 2);
   }
-  const d = o.gx - o.x; o.vx = clamp(d * 6, -90, 90);
+  const d = o.gx - o.x; o.vx += (clamp(d * 2.5, -45, 45) - (o.vx || 0)) * Math.min(1, dt * 4);   // weich hinüberziehen
 }
 const laneX = k => { const { L, RW } = roadGeom(); return L + RW * (k + 0.5) / 4; };
 const laneOf = x => { const { L, RW } = roadGeom(); return clamp(Math.floor((x - L) / (RW / 4)), 0, 3); };
