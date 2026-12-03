@@ -265,8 +265,7 @@ const COIN = ['.###.', '#yyy#', '#y#y#', '#yyy#', '.###.'];
 const Snd = (() => {
   let A = null, master, musicGain, sfxGain, noiseBuf, eng = null, timer = null, snoreT = null;
   let muted = localStorage.getItem('fahrm_mute') === '1';
-  let musicOn = false, step = 0, nextT = 0, musicOff = localStorage.getItem('fahrm_music') === '0';
-  const STEP = 60 / 140 / 2;
+  let musicOn = false, step = 0, nextT = 0, curTrack = null, TR = null, musicOff = localStorage.getItem('fahrm_music') === '0';
 
   function init() {
     if (A) { if (A.state === 'suspended') A.resume(); return; }
@@ -306,28 +305,138 @@ const Snd = (() => {
   const mf = m => 440 * Math.pow(2, (m - 69) / 12);
   const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const nm = s => (parseInt(s.slice(-1)) + 1) * 12 + NOTE[s[0]] + (s[1] === '#' ? 1 : 0);
-  const MEL = ('C5 E5 G5 E5 F5 A5 G5 . E5 G5 C6 G5 A5 G5 E5 . F5 E5 D5 E5 F5 G5 A5 F5 E5 D5 C5 D5 E5 . C5 . ' +
+  // ---------- Soundtrack: Titel + ein eigenes Stück pro Wochentag ----------
+  // Jedes Stück hat mehrere Teile (A, B, C) mit eigenen Akkorden und Melodien, die in einer langen Form
+  // mit Varianten aufeinander folgen (h = zweite Stimme, a = Arpeggio, u = Oktave höher, q = leise Drums, n = ohne Drums).
+  const TITLE_MEL = ('C5 E5 G5 E5 F5 A5 G5 . E5 G5 C6 G5 A5 G5 E5 . F5 E5 D5 E5 F5 G5 A5 F5 E5 D5 C5 D5 E5 . C5 . ' +
                'C5 E5 G5 E5 F5 A5 G5 . A5 B5 C6 A5 G5 E5 C5 . D5 F5 A5 F5 E5 G5 C6 G5 F5 D5 B4 D5 C5 . . .')
     .split(' ').map(s => s === '.' ? 0 : nm(s));
-  const BASS = 'C3 F3 C3 C3 F3 F3 G3 C3 C3 F3 F3 C3 D3 C3 G3 C3'.split(' ').map(nm);
+  const SCALE = { maj: [0, 2, 4, 5, 7, 9, 11], mix: [0, 2, 4, 5, 7, 9, 10], dor: [0, 2, 3, 5, 7, 9, 10], min: [0, 2, 3, 5, 7, 8, 10] };
+  const RHY = {
+    busy:  ['x-x-x.x-x-x-x---', 'x.xxx-x-x-x.x---', 'x-xxx-x-x---x-x-', 'xx-x-xx-x-x-x---', 'x-x-xxx-x-x-x---'],
+    calm:  ['x---x-x-x-------', 'x-x-x---x---x---', 'x-----x-x-x-x---', 'x---x---x-x-x---', 'x--x--x-x-------'],
+    punch: ['x.x.xx.xx.x.x.x.', 'xx.x.xx.x.xx.x..', 'x.xxx.x.x.x.xxx.', 'x.x.x.xxx.x.x...', 'xx.xx.x.xx.xx.x.'],
+    mid:   ['x-x-x-x-x---x---', 'x-x-xx-xx---x---', 'x---x-xxx-x-x---', 'x-xx-x-xx-x-x---', 'x-x-x-xxx-------'],
+  };
+  const CAD = { busy: 'x-x-x-x-x-------', calm: 'x---x---x-------', punch: 'x.x.x.x.x.......', mid: 'x-x-x---x-------' };
+  const TRACKS = {
+    title:   { bpm: 140, root: 60, sc: 'maj', lead: 'square', bass: 'orig', drums: 'orig', rhy: 'mid', seed: 11,
+               sec: { A: [1, 4, 1, 1, 4, 4, 5, 1, 1, 4, 4, 1, 2, 1, 5, 1], B: [6, 6, 4, 4, 1, 1, 5, 5], C: [4, 5, 3, 6, 2, 5, 1, 1] },
+               fixed: { A: TITLE_MEL }, form: 'A B Ah C Aa' },
+    plow:    { bpm: 128, root: 55, sc: 'mix', lead: 'square', bass: 'pump', drums: 'rock', rhy: 'mid', seed: 23,
+               sec: { A: [1, 7, 4, 1, 1, 7, 4, 5], B: [4, 4, 1, 1, 4, 4, 5, 5], C: [6, 7, 1, 1, 6, 7, 5, 5] }, form: 'A Ah B A Cq Bha Au' },
+    sow:     { bpm: 96, root: 53, sc: 'maj', lead: 'triangle', bass: 'root', drums: 'light', rhy: 'calm', seed: 37,
+               sec: { A: [1, 6, 4, 5, 1, 6, 2, 5], B: [4, 1, 4, 1, 2, 5, 1, 1], C: [6, 3, 4, 1, 2, 4, 5, 5] }, form: 'Aq Aa B Aha Cn B Aa' },
+    harvest: { bpm: 144, root: 60, sc: 'maj', lead: 'square', bass: 'oct', drums: 'four', rhy: 'busy', seed: 41,
+               sec: { A: [1, 5, 6, 4, 1, 5, 4, 5], B: [4, 4, 5, 5, 3, 6, 2, 5], C: [6, 4, 1, 5, 6, 4, 2, 5] }, form: 'A A B Ah Cq Ba Au Ah' },
+    drive:   { bpm: 168, root: 57, sc: 'min', lead: 'square', bass: 'oct', drums: 'rock', rhy: 'punch', seed: 53, stac: 0.55,
+               sec: { A: [1, 1, 6, 6, 7, 7, 5, 5], B: [4, 4, 1, 1, 6, 6, 7, 7], C: [6, 7, 1, 1, 6, 7, 5, 5] }, form: 'A A B Ah Cq Bu Ah Au' },
+    bale:    { bpm: 152, root: 62, sc: 'maj', lead: 'square', bass: 'oom', drums: 'gallop', rhy: 'busy', seed: 67, stac: 0.7,
+               sec: { A: [1, 1, 4, 1, 1, 1, 5, 5], B: [4, 4, 1, 1, 2, 5, 1, 1], C: [5, 4, 1, 6, 2, 5, 1, 1] }, form: 'A Ah B A Cq Ba Au' },
+    pay:     { bpm: 124, root: 58, sc: 'maj', lead: 'square', bass: 'oct', drums: 'four', rhy: 'mid', seed: 71,
+               sec: { A: [1, 4, 5, 1, 6, 4, 5, 1], B: [4, 5, 3, 6, 4, 5, 1, 1] }, form: 'A B Ah Ba' },
+    shop:    { bpm: 108, root: 63, sc: 'maj', lead: 'triangle', bass: 'walk', drums: 'light', rhy: 'calm', seed: 83,
+               sec: { A: [1, 6, 2, 5, 1, 6, 2, 5], B: [4, 4, 3, 6, 2, 2, 5, 5], C: [6, 2, 5, 1, 4, 4, 5, 5] }, form: 'A Ba A Cq Ah' },
+  };
+  const rngOf = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  // Melodie für einen Teil (64 Achtel = 8 Takte): Motiv, Sequenz, Wiederholung, Schluss
+  function makeMelody(tr, chords, rnd) {
+    const sc = SCALE[tr.sc], chordAt = st => chords.length === 16 ? chords[st >> 2] : chords[st >> 3];
+    const isCT = (i, deg) => { const m = ((i - (deg - 1)) % 7 + 7) % 7; return m === 0 || m === 2 || m === 4; };
+    const nearCT = (i, deg) => { for (const d of [0, 1, -1, 2, -2, 3, -3]) if (isCT(i + d, deg)) return i + d; return i; };
+    const pickR = () => RHY[tr.rhy][Math.floor(rnd() * RHY[tr.rhy].length)];
+    const deltas = n => Array.from({ length: n }, () => { const r = rnd(); const m = r < 0.4 ? 1 : r < 0.68 ? 2 : r < 0.8 ? 0 : r < 0.93 ? 3 : 4; return rnd() < 0.5 ? m : -m; });
+    const out = new Array(64).fill(null);
+    let cur = 4;
+    function phrase(st0, rhy, D, cad) {
+      const on = []; for (let k = 0; k < 16; k++) if (rhy[k] === 'x') { let len = 1; while (k + len < 16 && rhy[k + len] === '-') len++; on.push([k, len]); }
+      if (cad) {   // zum Grundton des letzten Akkords hinführen
+        const deg = chordAt(st0 + 15); let tgt = deg - 1; while (tgt < cur - 3) tgt += 7; while (tgt > cur + 3) tgt -= 7;
+        const dir = cur >= tgt ? 1 : -1;
+        on.forEach(([k, len], j) => { out[st0 + k] = [tgt + dir * (on.length - 1 - j), len]; });
+        cur = tgt; return;
+      }
+      on.forEach(([k, len], j) => {
+        const deg = chordAt(st0 + k);
+        if (j === 0) cur = nearCT(cur, deg);
+        else {
+          let d = D[j % D.length]; if (cur + d > 9 || cur + d < -2) d = -d; cur += d;
+          if (k % 4 === 0) { const n = nearCT(cur, deg); if (Math.abs(n - cur) <= 1) cur = n; }
+        }
+        out[st0 + k] = [cur, len];
+      });
+    }
+    const rA = pickR(), D1 = deltas(12), rB = rnd() < 0.5 ? rA : pickR(), D3 = D1.slice(); D3[D3.length - 1] = -D3[D3.length - 1]; D3[2] = -D3[2];
+    phrase(0, rA, D1); phrase(16, rB, D1); phrase(32, rA, D3); phrase(48, CAD[tr.rhy], null, true);
+    return out.map(n => n && [tr.root + 12 + Math.floor(n[0] / 7) * 12 + sc[((n[0] % 7) + 7) % 7], n[1], n[0]]);
+  }
+  // ganzes Stück vorberechnen: pro Achtel Melodie, zweite Stimme, Bass, Drums, Arpeggio
+  function buildTrack(name) {
+    const tr = TRACKS[name], sc = SCALE[tr.sc], rnd = rngOf(tr.seed), mel = {};
+    const deg2m = (i, base) => base + Math.floor(i / 7) * 12 + sc[((i % 7) + 7) % 7];
+    for (const k in tr.sec) mel[k] = tr.fixed && tr.fixed[k] ? tr.fixed[k].map(m => m ? [m, 1, null] : null) : makeMelody(tr, tr.sec[k], rnd);
+    const steps = [];
+    tr.form.split(' ').forEach(tok => {
+      const S = tok[0], fl = tok.slice(1), ch = tr.sec[S], M = mel[S];
+      const chordAt = st => ch.length === 16 ? ch[st >> 2] : ch[st >> 3];
+      const up = fl.includes('u') && Math.max(...M.filter(Boolean).map(n => n[0])) <= 81 ? 12 : 0;   // Oktave höher nur, wenn es nicht zu schrill wird
+      for (let st = 0; st < 64; st++) {
+        const deg = chordAt(st), r = deg2m(deg - 1, tr.root - 12), bar = st & 7, beat = st % 8;
+        const e = { lead: null, harm: null, bass: null, kick: 0, snare: 0, hat: 0, arp: null, stab: null };
+        const n = M[st];
+        if (n) { e.lead = [n[0] + up, n[1]]; if (fl.includes('h') && n[2] != null) e.harm = [deg2m(n[2] - 2, tr.root + 12), n[1]]; }
+        if (fl.includes('a')) { const ix = [0, 2, 4, 2][st & 3]; e.arp = deg2m(deg - 1 + ix, tr.root + 12); }
+        // Bass
+        if (tr.bass === 'orig') e.bass = [[r, r + 12, r + 7, r + 12][st & 3], 1];
+        else if (tr.bass === 'pump') e.bass = [st % 4 === 2 ? r + 12 : r, 1];
+        else if (tr.bass === 'oct') e.bass = [st & 1 ? r + 12 : r, 1];
+        else if (tr.bass === 'root') { if (st % 4 === 0) e.bass = [st % 8 === 0 ? r : r + 7, 4]; }
+        else if (tr.bass === 'walk') { if (!(st & 1)) e.bass = [deg2m(deg - 1 + [0, 2, 4, 5][beat >> 1], tr.root - 12), 2]; }
+        else if (tr.bass === 'oom') { if (st % 4 === 0) e.bass = [st % 8 === 0 ? r : r + 7, 2]; else if (st % 4 === 2) e.stab = [deg2m(deg + 1, tr.root), deg2m(deg + 3, tr.root)]; }
+        // Drums
+        const fill = st >= 60 && tr.drums !== 'light' && tr.drums !== 'orig';
+        if (!fl.includes('n')) {
+          const q = fl.includes('q');
+          if (tr.drums === 'orig') { e.kick = st % 4 === 0; e.hat = st & 1; }
+          else if (tr.drums === 'rock') { e.kick = beat === 0 || beat === 4 || (beat === 5 && !q); e.snare = !q && (beat === 2 || beat === 6 || fill); e.hat = 1; }
+          else if (tr.drums === 'four') { e.kick = !(st & 1); e.snare = !q && (beat === 2 || beat === 6 || fill); e.hat = st & 1; }
+          else if (tr.drums === 'gallop') { e.kick = beat === 0 || beat === 4; e.snare = !q && (beat === 2 || beat === 6 || fill); e.hat = beat !== 1 && beat !== 5 ? 1 : 0; }
+          else if (tr.drums === 'light') { e.kick = beat === 0; e.rim = !q && beat === 4; e.hat = (st & 1) && !q ? 0.5 : 0; }
+          if (q) e.hat = e.hat ? 0.5 : 0;
+        }
+        steps.push(e);
+      }
+    });
+    return { tr, steps, STEP: 60 / tr.bpm / 2 };
+  }
   function playStep(s, t) {
-    const m = MEL[s];
-    if (m) tone(mf(m), STEP * 0.92, { at: t, type: 'square', vol: 0.16, hold: true, dest: musicGain });
-    const root = BASS[s >> 2], k = s & 3;
-    tone(mf([root, root + 12, root + 7, root + 12][k]), STEP * 0.9, { at: t, type: 'triangle', vol: 0.5, hold: true, dest: musicGain });
-    if (k === 0) tone(150, 0.12, { at: t, type: 'triangle', vol: 0.6, slide: 40, dest: musicGain });
-    if (s & 1) noise(0.03, { at: t, vol: 0.08, freq: 8000, type: 'highpass', dest: musicGain });
+    const e = TR.steps[s], tr = TR.tr, ST = TR.STEP, tri = tr.lead === 'triangle';
+    if (e.lead) tone(mf(e.lead[0]), ST * e.lead[1] * (tr.stac || 0.92), { at: t, type: tr.lead, vol: tri ? 0.34 : 0.15, hold: true, dest: musicGain });
+    if (e.harm) tone(mf(e.harm[0]), ST * e.harm[1] * (tr.stac || 0.92), { at: t, type: tri ? 'triangle' : 'square', vol: tri ? 0.18 : 0.07, hold: true, dest: musicGain });
+    if (e.arp) tone(mf(e.arp), ST * 0.7, { at: t, type: tri ? 'square' : 'triangle', vol: tri ? 0.04 : 0.16, dest: musicGain });
+    if (e.bass) tone(mf(e.bass[0]), ST * e.bass[1] * 0.9, { at: t, type: 'triangle', vol: 0.5, hold: true, dest: musicGain });
+    if (e.stab) e.stab.forEach(m => tone(mf(m), ST * 0.6, { at: t, type: 'square', vol: 0.05, dest: musicGain }));
+    if (e.kick) tone(150, 0.12, { at: t, type: 'triangle', vol: 0.6, slide: 40, dest: musicGain });
+    if (e.snare) { noise(0.09, { at: t, vol: 0.2, freq: 1800, q: 0.8, dest: musicGain }); tone(190, 0.05, { at: t, type: 'triangle', vol: 0.15, dest: musicGain }); }
+    if (e.rim) noise(0.03, { at: t, vol: 0.1, freq: 3000, q: 4, dest: musicGain });
+    if (e.hat) noise(0.03, { at: t, vol: 0.08 * e.hat, freq: 8000, type: 'highpass', dest: musicGain });
   }
   function sched() {
-    if (!A || !musicOn) return;
-    while (nextT < A.currentTime + 0.15) { playStep(step, nextT); nextT += STEP; step = (step + 1) % 64; }
+    if (!A || !musicOn || !TR) return;
+    while (nextT < A.currentTime + 0.15) { playStep(step, nextT); nextT += TR.STEP; step = (step + 1) % TR.steps.length; }
   }
   const arp = (notes, gap, o = {}) => notes.forEach((n, i) => tone(mf(nm(n)), o.dur || 0.12, { when: (o.when || 0) + i * gap, vol: o.vol || 0.16, type: o.type, hold: o.hold }));
   return {
     init, get muted() { return muted; }, get musicOff() { return musicOff; },
     toggleMusic() { musicOff = !musicOff; localStorage.setItem('fahrm_music', musicOff ? '0' : '1'); if (musicGain) musicGain.gain.value = musicOff ? 0 : 0.32; },
     toggleMute() { muted = !muted; localStorage.setItem('fahrm_mute', muted ? '1' : '0'); if (master) master.gain.value = muted ? 0 : 0.6; },
-    startMusic() { if (!A || musicOn) return; musicOn = true; step = 0; nextT = A.currentTime + 0.08; clearInterval(timer); timer = setInterval(sched, 25); sched(); },
+    // Stück wechseln (gleiches Stück läuft einfach weiter)
+    startMusic(name = 'title') {
+      if (!A || !TRACKS[name] || (musicOn && curTrack === name)) return;
+      curTrack = name; TR = buildTrack(name); musicOn = true; step = 0; nextT = A.currentTime + 0.08;
+      clearInterval(timer); timer = setInterval(sched, 25); sched();
+    },
+    get track() { return curTrack; }, trackInfo(name) { const b = buildTrack(name); const L = b.steps.filter(e => e.lead).map(e => e.lead[0]); return { steps: b.steps.length, sec: Math.round(b.steps.length * b.STEP), lo: Math.min(...L), hi: Math.max(...L), notes: L.length, bad: b.steps.filter(e => [e.lead, e.harm, e.bass].some(x => x && !isFinite(x[0]))).length, mel: L.slice(0, 24).join(" ") }; },
     stopMusic() { musicOn = false; clearInterval(timer); },
     ignition() {   // Anlasser orgelt, dann springt der Motor an
       if (!A) return;
@@ -785,10 +894,10 @@ function setupDay(i) {
 }
 function beginDay() {
   const m = mode();
-  if (m === 'pay' || m === 'shop') { state = m; overAt = t; if (m === 'pay') pay.go = true; return; }
+  if (m === 'pay' || m === 'shop') { state = m; overAt = t; if (m === 'pay') pay.go = true; Snd.startMusic(m); return; }
   state = 'play';
   if (m === 'sow' || m === 'drive' || cb.moving) { Snd.ignition(); setTimeout(() => { if (state === 'play') Snd.engineStart(); }, 600); }   // Feldtage: Motor springt erst beim Losfahren an
-  Snd.startMusic(); App.wakeOn();
+  Snd.startMusic(m); App.wakeOn();
   if (m === 'sow') { addFloat(cb.x + 40, cb.y - 30, 'TIPPEN = SÄEN', PAL.y1); Snd.rooster(); }
   if (m === 'drive') Snd.rooster();
 }
@@ -799,7 +908,7 @@ function endDay(reason) {
   if (mode() === 'drive') wk.trailersLeft = drv.trailers;
 }
 function startWeek() { newWeek(); setupDay(0); }
-function goMenu() { demoWeek(); drawField(); placeVehicle('combine', false); state = 'menu'; Snd.startMusic(); }
+function goMenu() { demoWeek(); drawField(); placeVehicle('combine', false); state = 'menu'; Snd.startMusic('title'); }
 
 // ---------- Eingabe ----------
 const keys = { L: false, R: false };
@@ -841,7 +950,7 @@ function onTap(lx, ly) {
 }
 addEventListener('pointerdown', e => {
   e.preventDefault();
-  Snd.init(); if (state === 'menu') Snd.startMusic();
+  Snd.init(); if (state === 'menu') Snd.startMusic('title');
   ptrs.set(e.pointerId, sideOf(e));
   onTap(e.clientX * dpr / px, e.clientY * dpr / px);
 }, { passive: false });
