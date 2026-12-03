@@ -1068,15 +1068,15 @@ const PY = () => Math.round(LH * 0.62);
 const scrY = wy => PY() - (wy - drv.dist);
 function roadGeom() { const RW = Math.min(156, LW - 36); return { x0: Math.round(LW / 2), RW, L: Math.round(LW / 2 - RW / 2), R: Math.round(LW / 2 + RW / 2) }; }
 // Nach der Stadt: Übergang (TAPER), S-Kurve (S_LEN), gerades Stück, dann Fabriktor bei D + FAB_OFF
-const TAPER = 40, S_LEN = 320, FAB_OFF = TAPER + S_LEN + 70;
+const TAPER = 80, S_LEN = 320, FAB_OFF = TAPER + S_LEN + 70;
 function sRoadX(wy) {
   const { x0, RW } = roadGeom(), A = Math.min(RW * 0.32, 46);
   const u = (wy - drv.D - TAPER) / S_LEN;
   return u <= 0 || u >= 1 ? x0 : x0 + A * Math.sin(u * Math.PI * 2);
 }
 function sRoadHalf(wy) {
-  const { RW } = roadGeom(), u = (wy - drv.D) / TAPER;
-  return u >= 1 ? 15 : RW / 2 + (15 - RW / 2) * Math.max(0, u);
+  const { RW } = roadGeom(), u = clamp((wy - drv.D) / TAPER, 0, 1), k = u * u * (3 - 2 * u);
+  return RW / 2 + (15 - RW / 2) * k;
 }
 function resetDrive() {
   const { x0, RW } = roadGeom();
@@ -1633,11 +1633,14 @@ function drawCountry(endY, off) {
   for (let y = 0; y < endY; y++) {
     const wy = drv.dist + PY() - y, cx = sRoadX(wy), hw = sRoadHalf(wy);
     if (wy > drv.D + FAB_OFF + 4) continue;
-    const l = Math.round(cx - hw), w = Math.round(hw * 2);
-    R(l - 3, y, w + 6, 1, '#8a6a3a');
+    const l = Math.round(cx - hw), w = Math.round(hw * 2), mx = Math.round(cx);
+    const u = clamp((wy - drv.D) / TAPER, 0, 1);
+    R(l - 3, y, w + 6, 1, '#8a6a3a'); R(l - 3, y, 1, 1, '#6e5228'); R(l + w + 2, y, 1, 1, '#6e5228');   // Bankett
     R(l - 1, y, w + 2, 1, PAL.out);
-    R(l, y, w, 1, (Math.floor(wy / 3) + Math.round(cx)) % 7 ? '#5c5c64' : '#686872');
-    if (hw <= 15.5 && Math.floor(wy / 10) % 2 === 0) R(Math.round(cx) - 1, y, 2, 1, '#e8e0b0');
+    fillPat(P.road, l, y, w, 1, off);                                                         // gleicher Belag wie die Hauptstraße
+    R(l + 1, y, 1, 1, '#f0f0e0'); R(l + w - 2, y, 1, 1, '#f0f0e0');                             // Randlinien laufen weiter
+    if (u < 1) { R(mx - 3, y, 2, 1, '#f0e070'); R(mx + 1, y, 2, 1, '#f0e070'); }                // gelbe Mittellinie läuft im Übergang aus …
+    else if (Math.floor(wy / 10) % 2 === 0) R(mx - 1, y, 2, 1, '#f0f0e0');                      // … und wird zur gestrichelten Linie
   }
   // Bäume und Büsche neben der Landstraße
   const wTop = drv.dist + PY() + 40;
