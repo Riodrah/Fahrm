@@ -612,7 +612,7 @@ const sow = { path: [], len: 0, d: 0, cool: 0, speed: 70 };
 let ui = {};   // Tipp-Bereiche (Knöpfe)
 const mode = () => DAYS[dayIdx].mode;
 
-function addFloat(x, y, txt, col, big) { floats.push({ x, y, txt, col, life: 1.4, big }); }
+function addFloat(x, y, txt, col, big) { if (txt[0] !== '+') return; floats.push({ x, y, txt, col, life: 1.4, big }); }
 function burst(x, y, n, cols, spd = 40) {
   for (let i = 0; i < n; i++) {
     const a = rnd(0, Math.PI * 2), v = rnd(spd * 0.3, spd);
