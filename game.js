@@ -984,7 +984,9 @@ function setupDay(i) {
     for (let k = 0; k < trailerCount(); k++) trailers.push({ x: TRAIN_X, y: trainY(k), fill: 0, korn: 0, head: k === 0 });
     wk.harvest = 0; wk.loads = trailers.map(() => 0);
     // ein paar zusätzliche Steine, die über Nacht aufs Feld gekommen sind
-    for (const st of makeStones(3 + Math.min(5, save.week - 1))) if (!wk.stones.some(o => Math.hypot(o.x - st.x, o.y - st.y) < 24)) wk.stones.push(st);
+    // Woche 1: 3 Steine, bis Woche 10 gleichmäßig mehr: 16 (so viele, wie der Brecher auf voller Stufe schafft)
+    { const want = 3 + Math.round(Math.min(9, save.week - 1) * 13 / 9); let added = 0;
+      for (let tr = 0; tr < 6 && added < want; tr++) for (const st of makeStones(want - added)) if (added < want && !wk.stones.some(o => Math.hypot(o.x - st.x, o.y - st.y) < 24)) { wk.stones.push(st); added++; } }
     preloadSets('combine');
   }
   else if (m === 'drive') resetDrive();
