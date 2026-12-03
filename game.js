@@ -2818,10 +2818,10 @@ function drawWeekend() {
   const mt = save.money + ' €', ms = clamp(Math.floor((pw - 16) / textW(mt, 1)), 2, 4);
   drawText(mt, LW / 2, y + Math.round((ph - 7 * ms) / 2), ms, PAL.y1, PAL.y3, 'center');
   // großer Weiter-Knopf weiter unten
-  const lbl = 'WEITER', bw = textW(lbl, 2) + 32, bh = 28, bx = Math.round((LW - bw) / 2);
+  const lbl = 'WEITER', bw = textW(lbl, 3) + 44, bh = 40, bx = Math.round((LW - bw) / 2);
   const by = Math.round(Math.max(y + ph + 30, LH * 0.72 - bh / 2));
   panel(bx, by, bw, bh);
-  drawText(lbl, LW / 2, by + 7, 2, '#9fe08a', PAL.out, 'center');
+  drawText(lbl, LW / 2, by + 10, 3, '#9fe08a', PAL.out, 'center');
   ui.cont = { x: bx - 10, y: by - 10, w: bw + 20, h: bh + 20 };
 }
 // ---------- Händler: Wand mit Upgrade-Tafeln ----------
@@ -2989,7 +2989,7 @@ function drawMerchantBig(mx, my) {
 }
 function drawShop() {
   R(0, 0, LW, LH, '#2a1c10');
-  const btnH = 28, btnY = LH - safeB - btnH - 6, ctrY = btnY - 24, wallY = safeT + 22;
+  const btnH = 40, btnY = LH - safeB - btnH - 6, ctrY = btnY - 24, wallY = safeT + 22;
   // Bretterwand
   R(0, wallY, LW, ctrY - wallY, '#7a4e2a');
   for (let y = wallY, row = 0; y < ctrY; y += 9, row++) {
@@ -3018,8 +3018,8 @@ function drawShop() {
   const kx = Math.round(LW / 2 + 36); ob(kx, ctrY - 9, 16, 9, '#4a4e54'); R(kx, ctrY - 9, 16, 2, PAL.metal); R(kx + 3, ctrY - 6, 10, 2, '#9fe08a');
   for (let k = 0; k < 3; k++) { ob(LW / 2 - 50 + k * 2, ctrY - 3 - k * 3, 8, 2, PAL.y1); }
   // Weiter
-  const lbl = 'WEITER', bw = textW(lbl, 2) + 32, bx = Math.round((LW - bw) / 2);
-  panel(bx, btnY, bw, btnH); drawText(lbl, LW / 2, btnY + 7, 2, '#9fe08a', PAL.out, 'center');
+  const lbl = 'WEITER', bw = textW(lbl, 3) + 44, bx = Math.round((LW - bw) / 2);
+  panel(bx, btnY, bw, btnH); drawText(lbl, LW / 2, btnY + 10, 3, '#9fe08a', PAL.out, 'center');
   ui.done = { x: bx - 8, y: btnY - 6, w: bw + 16, h: btnH + 12 };
 }
 function shopTap(lx, ly) {
