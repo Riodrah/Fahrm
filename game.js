@@ -1752,7 +1752,7 @@ function drawDayEnd() {
   if (t - overAt > 1 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = WEITER', LW / 2, y + ph + 8, 1, '#fff', PAL.out, 'center');
 }
 let pay = { coins: [], n: 0, done: true };
-const walletPos = () => ({ x: Math.round(LW / 2), y: Math.round(Math.min(LH - safeB - 70, LH * 0.66)) });
+const walletPos = () => ({ x: Math.round(LW / 2), y: Math.round(Math.min(LH - safeB - 150, LH * 0.46)) });
 function startPay(from, earned) {
   const n = earned > 0 ? clamp(Math.round(earned / 4), 6, 70) : 0;
   pay = { from, target: from + earned, shown: from, earned, n, spawned: 0, landed: 0, acc: 0, coins: [], bump: 0, pop: 0,
@@ -1789,10 +1789,10 @@ function updatePay(dt) {
 }
 function drawCoin(x, y, spin) {
   x = Math.round(x); y = Math.round(y);
-  const w = [7, 5, 3, 5][Math.floor(spin) % 4], h = 7, l = x - (w >> 1);
-  R(l - 1, y - 4, w + 2, h + 2, PAL.out);
-  R(l, y - 3, w, h, PAL.y2); R(l, y - 3, w, 1, '#fff6b0'); R(l, y - 3, 1, h, PAL.y1);
-  if (w >= 5) { R(l + 1, y - 2, w - 2, h - 2, PAL.y1); R(x, y - 1, 1, 3, PAL.y2); }
+  const w = [13, 9, 4, 9][Math.floor(spin) % 4], h = 13, l = x - (w >> 1), tp = y - 6;
+  R(l - 1, tp - 1, w + 2, h + 2, PAL.out);
+  R(l, tp, w, h, PAL.y2); R(l, tp, w, 1, '#fff6b0'); R(l, tp, 1, h, PAL.y1);
+  if (w >= 9) { R(l + 2, tp + 2, w - 4, h - 4, PAL.y1); R(l + 2, tp + 2, w - 4, 1, '#fff6b0'); R(x - 1, tp + 4, 2, 5, PAL.y2); R(x - 2, tp + 4, 4, 1, PAL.y2); R(x - 2, tp + 8, 4, 1, PAL.y2); }
 }
 function drawWallet(cx, cy, bump, fill) {
   const w = 56 + Math.round(bump * 4), h = 34 - Math.round(bump * 3);
@@ -1815,25 +1815,19 @@ function drawPay() {
   const P = pay, w = walletPos();
   let y = safeT + 12;
   drawText('ZAHLTAG', LW / 2, y, 2, PAL.y1, PAL.out, 'center');
-  y += 22;
-  const pw = Math.min(LW - 16, 200), ph = 30, px0 = Math.round((LW - pw) / 2);
-  panel(px0, y, pw, ph);
-  drawText(wk.delivered + ' KORN = ' + wk.kornEur + ' €', LW / 2, y + 6, 1, PAL.y1, PAL.out, 'center');
-  drawText((wk.balesDelivered || 0) + ' BALLEN = ' + wk.baleBonus + ' €', LW / 2, y + 18, 1, '#e8c860', PAL.out, 'center');
-  // Kontostand
-  const ky = Math.round((y + ph + w.y - 26) / 2) - 12;
-  drawText('KONTO', LW / 2, ky, 1, '#bbb', PAL.out, 'center');
-  const big = P.pop > 0.5 ? 4 : 3, col = P.pop > 0.2 ? '#fff6b0' : PAL.y1;
-  drawText(Math.floor(P.shown) + ' €', LW / 2, ky + 12 - (big - 3) * 3, big, col, PAL.y3, 'center');
+  // Kontostand groß unter dem Portemonnaie
+  const big = P.pop > 0.5 ? 5 : 4, col = P.pop > 0.2 ? '#fff6b0' : PAL.y1, ky = w.y + 40;
+  const txt = Math.floor(P.shown) + ' €', sc = Math.min(big, Math.max(2, Math.floor((LW - 12) / (textW(txt, 1) + 1))));
+  drawText(txt, LW / 2, ky - (sc - 4) * 3, sc, col, PAL.y3, 'center');
   // Münzen hinter der Vorderseite, dann Portemonnaie
   for (const c of P.coins) drawCoin(c.x, c.y, c.spin);
   drawWallet(w.x, w.y, P.bump, P.n ? P.landed / P.n : 0);
   for (const k of P.sparks) R(Math.round(k.x), Math.round(k.y), k.life > 0.3 ? 2 : 1, k.life > 0.3 ? 2 : 1, k.col);
   if (P.done) {
     const msg = P.earned > 0 ? '+' + P.earned + ' €' : 'KEIN KORN GELIEFERT';
-    drawText(msg, LW / 2, w.y + 30, P.earned > 0 ? 2 : 1, P.earned > 0 ? '#9fe08a' : PAL.redHi, PAL.out, 'center');
-    if (t - P.doneAt > 0.6 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = ZUM HÄNDLER', LW / 2, w.y + 50, 1, '#fff', PAL.out, 'center');
-  } else if (t - overAt > 1.5) drawText('TIPPEN = SCHNELLER', LW / 2, w.y + 34, 1, '#887050', PAL.out, 'center');
+    drawText(msg, LW / 2, w.y + 82, P.earned > 0 ? 2 : 1, P.earned > 0 ? '#9fe08a' : PAL.redHi, PAL.out, 'center');
+    if (t - P.doneAt > 0.6 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = ZUM HÄNDLER', LW / 2, w.y + 104, 1, '#fff', PAL.out, 'center');
+  } else if (t - overAt > 1.5) drawText('TIPPEN = SCHNELLER', LW / 2, w.y + 88, 1, '#887050', PAL.out, 'center');
 }
 function drawWeekend() {
   R(0, 0, LW, LH, '#1c1408');
