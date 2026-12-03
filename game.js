@@ -83,9 +83,9 @@ const maxBales = () => 4 * (save.up.feld + 1);
 const baleCells = () => COLS * ROWS * 0.9 / maxBales();    // so viele Stoppelfelder ergeben einen Ballen (die Presse erwischt ca. 90-95 % vom Feld)
 const freeBaleTrailer = () => { let best = null, bd = 1e9; for (const tr of trailers) { if (tr.bales >= BALES_PER_TRAILER) continue; const d = Math.hypot(tr.x - cb.x, tr.y - cb.y); if (d < bd) { bd = d; best = tr; } } return best; };
 const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
-// Schaden/Road-Rage-Kosten pro Treffer: Auto, Motorrad, LKW 2 – alles andere (Fußgänger, Tiere, Bäume) 1; ab 6 Schaden fällt ein Hänger ab
+// Schaden/Road-Rage-Kosten pro Treffer: LKW 3, Auto und Motorrad 2 – alles andere (Fußgänger, Tiere, Bäume) 1; ab 6 Schaden fällt ein Hänger ab
 const DMG_MAX = 6;
-const hitDamage = o => o && o.type === 'car' ? 2 : 1;
+const hitDamage = o => o && o.truck ? 3 : o && o.type === 'car' ? 2 : 1;
 const rageMax = () => 10 + 10 * save.up.panzer;
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
 const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
