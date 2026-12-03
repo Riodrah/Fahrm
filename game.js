@@ -1032,15 +1032,27 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------- Update: Feldtage (MO / MI, auch Menü-Demo) ----------
+// Titelbild: Drescher fährt kreuz und quer, schlängelt sich und dreht ab und zu eine Kurve
 function autopilot(dt) {
   ap.t -= dt;
-  if (ap.t <= 0 || Math.hypot(ap.tx - cb.x, ap.ty - cb.y) < 40) {
-    const mx = Math.min(80, FW / 3), my = Math.min(80, FH / 3);
-    ap.tx = rnd(MARGIN + mx, MARGIN + FW - mx); ap.ty = rnd(MARGIN + my, MARGIN + FH - my); ap.t = 7;
+  const ex = Math.min(40, FW / 4), ey = Math.min(40, FH / 4);
+  const out = cb.x < MARGIN + ex || cb.x > MARGIN + FW - ex || cb.y < MARGIN + ey || cb.y > MARGIN + FH - ey;
+  if (out && ap.mode !== 'back') {   // am Feldrand: zurück Richtung Mitte
+    ap.mode = 'back'; ap.t = 1.6;
+    ap.tx = MARGIN + FW / 2 + rnd(-FW / 4, FW / 4); ap.ty = MARGIN + FH / 2 + rnd(-FH / 4, FH / 4);
+  } else if (ap.t <= 0 || (ap.mode !== 'loop' && Math.hypot(ap.tx - cb.x, ap.ty - cb.y) < 24)) {
+    const mid = Math.abs(cb.x - MARGIN - FW / 2) < FW / 2 - 45 && Math.abs(cb.y - MARGIN - FH / 2) < FH / 2 - 45;
+    if (mid && Math.random() < 0.35) { ap.mode = 'loop'; ap.dir = Math.random() < 0.5 ? -1 : 1; ap.t = rnd(1.2, 2.6); }   // enge Kurve
+    else {
+      ap.mode = 'go'; ap.t = rnd(2, 4.5);
+      ap.tx = rnd(MARGIN + ex, MARGIN + FW - ex); ap.ty = rnd(MARGIN + ey, MARGIN + FH - ey);
+    }
   }
+  const wob = Math.sin(t * 1.9) * 0.45 + Math.sin(t * 0.73 + 1) * 0.3;   // ständig etwas hin und her lenken
+  if (ap.mode === 'loop') return clamp(ap.dir * 0.9 + wob * 0.3, -1, 1);
   let d = Math.atan2(ap.ty - cb.y, ap.tx - cb.x) - cb.a;
   d = Math.atan2(Math.sin(d), Math.cos(d));
-  return clamp(d * 2, -1, 1);
+  return clamp(d * 2 + (ap.mode === 'back' ? 0 : wob), -1, 1);
 }
 // große Rauchwolke in alle Richtungen
 function smokePuff(n, spd = 40) {
