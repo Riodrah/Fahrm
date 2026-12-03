@@ -7,20 +7,20 @@
    ========================================================= */
 
 // ---------- Spielwerte ----------
-const CELL = 8, MARGIN = 96;
+const CELL = 8, MARGIN = 124;
 let COLS, ROWS, FW, FH, W, H;                        // hängt vom Upgrade "Feldgröße" ab
-const GAME_TIME = 120;                               // Sekunden für einen ganzen Feldtag (05:00 bis 21:00)
+const GAME_TIME = 150;                               // Sekunden für einen ganzen Feldtag (05:00 bis 21:00)
 const DAY_START = 5, DAY_END = 21;                   // 05:00 bis 21:00
 const HOUR = GAME_TIME / (DAY_END - DAY_START);
 const BASE_SPEED = 60, TURN = 2.4;
 const UNLOAD_RATE = 420, UNLOAD_DIST = 58;
 const LIVES = 3;
 const PLOW_SKEW = 0.34;                              // Schräglage des Pflugs
-const BALE_TIME = 22, BALE_BONUS = 20, BALES_PER_TRAILER = 4;   // Freitag: Stroh pressen
+const BALE_TIME = 30, BALE_BONUS = 20, BALES_PER_TRAILER = 4;   // Freitag: Stroh pressen
 const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 20;
 const KORN_PER_EURO = 1;
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
-const TRAILER_CAP = 300;                             // Korn pro Hänger
+const TRAILER_CAP = 360;                             // Korn pro Hänger
 const ROT_STEPS = 32, SPR = 128, RSPR = 182;
 const EARTH = 0, PLOWED = 1, SPROUT = 2, WHEAT = 3, STUBBLE = 4, BALED = 5;
 
@@ -39,7 +39,7 @@ const UPG = [
   { id: 'feld', short: 'FELD', name: 'FELDGRÖSSE', desc: 'GRÖSSERES FELD' },
   { id: 'grubber', short: 'PFLUG', name: 'PFLUG', desc: 'BREITER PFLÜGEN' },
   { id: 'wecker', short: 'WECKER', name: 'WECKER', desc: 'FRÜHER AUFSTEHEN' },
-  { id: 'haenger', short: 'HÄNGER', name: 'HÄNGER', desc: '+1 HÄNGER (300 KORN)' },
+  { id: 'haenger', short: 'HÄNGER', name: 'HÄNGER', desc: '+1 HÄNGER (360 KORN)' },
   { id: 'tank', short: 'TANK', name: 'KORNTANK', desc: 'MEHR PLATZ IM TANK' },
   { id: 'maehwerk', short: 'MÄHWERK', name: 'MÄHWERK', desc: 'BREITER ERNTEN' },
   { id: 'tempo', short: 'TEMPO', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
@@ -47,7 +47,7 @@ const UPG = [
   { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' },
   { id: 'samen', short: 'SAAT', name: 'SAAT', desc: 'GRÖSSERER SÄRADIUS' },
   { id: 'ballen', short: 'BALLEN', name: 'BALLENHÄNGER', desc: '+1 BALLENHÄNGER (4 BALLEN)' },
-  { id: 'leer2', short: '', name: '', desc: '', empty: true }    // freier Platz
+  { id: 'brecher', short: 'BRECHER', name: 'BRECHER', desc: '4 STEINE PRO WOCHE ZERSCHLAGEN' }
 ];
 const MAXLV = 4, COST = [80, 160, 320, 640];
 const umax = u => u.max || MAXLV;
@@ -650,7 +650,7 @@ TILES[BALED] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#b49658' : '#9
 TILES[STUBBLE] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#d6bd78' : '#c2a463') : (n < 0.22 ? '#8c6e3e' : n < 0.7 ? '#ad8f55' : '#b89a5c'));
 
 let field = null, fg = null;
-const BARN_GAP = 70;   // Abstand Scheune – Feld
+const BARN_GAP = 110;   // Abstand Scheune – Feld
 // Scheune wächst mit den Breiten-Upgrades (Mähwerk, Pflug, Saat) in vier Stufen, damit die breiteste Maschine gut hineinpasst
 function barnWidth() {
   const st = Math.max(save.up.maehwerk || 0, save.up.grubber || 0, save.up.samen || 0);
@@ -702,7 +702,7 @@ function newWeek() {
     .map(o => ({ x: o.x, y: o.y, sz: stoneSz(o) }));
   const fresh = makeStones(Math.round(COLS * ROWS / 45) + Math.min(10, (save.week - 1) * 2)).filter(n => !old.some(o => Math.hypot(o.x - n.x, o.y - n.y) < 24));
   wk = { cells: new Uint8Array(COLS * ROWS), stones: old.concat(fresh),
-         seeds: 0, stonesCollected: 0, harvest: 0, delivered: 0, trailersLeft: trailerCount(), trailersStart: trailerCount(), earned: 0 };
+         seeds: 0, stonesCollected: 0, harvest: 0, delivered: 0, crush: 4 * (save.up.brecher || 0), trailersLeft: trailerCount(), trailersStart: trailerCount(), earned: 0 };
 }
 function demoWeek() { setFieldSize(save.up.feld); wk = { cells: new Uint8Array(COLS * ROWS).fill(WHEAT), stones: [], seeds: 0, harvest: 0 }; }
 const cellCount = st => wk.cells.reduce((a, v) => a + (v === st ? 1 : 0), 0);
@@ -1112,7 +1112,7 @@ function barnWalls(px0, py0) {
 }
 // Hänger-Umriss (Wagen + Räder, beim ersten auch der Trecker davor)
 // Zug wie beim Liefern: Trecker vorne, Hänger im Abstand 28 dahinter
-const TRAIN_X = MARGIN / 2 - 26, trainY = k => MARGIN + 64 + k * 50;
+const TRAIN_X = 22, trainY = k => MARGIN + 64 + k * 50;
 const trailerRects = tr => [[tr.x - 15, tr.y - 20, 31, 44]].concat(tr.head ? [[tr.x - 14, tr.y - 65, 28, 37]] : []);
 // Spitze des Abladerohrs: 30 Pixel links vom Drescher
 const pipeTip = () => { const fx = Math.cos(cb.a), fy = Math.sin(cb.a); return { x: cb.x + fy * 30 + fx * 2, y: cb.y - fx * 30 + fy * 2 }; };
@@ -1221,6 +1221,13 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
     let hit = Math.hypot(s.x - cb.x, s.y - cb.y) < rad + 10;
     for (let lx = -hh; lx <= hh && !hit; lx += 5) hit = Math.hypot(s.x - (cb.x + rx * lx + fx * 23), s.y - (cb.y + ry * lx + fy * 23)) < rad + 4;
     if (!hit || (s.cool && t < s.cool)) continue;
+    if (wk.crush > 0) {   // Brecher: Stein wird zerschlagen, der Drescher fährt einfach weiter
+      wk.crush--; wk.stones.splice(i, 1);
+      burst(s.x, s.y, 22, [PAL.stone, PAL.stoneHi, PAL.stoneDk, '#fff', '#a8aaa4']);
+      shake = 0.25; Snd.stone(); vibrate(60);
+      addFloat(s.x, s.y - 12, 'ZERBROCHEN! NOCH ' + wk.crush, '#ffe060');
+      continue;
+    }
     s.cool = t + 4;
     { const dx = cb.x - s.x, dy = cb.y - s.y, d = Math.hypot(dx, dy) || 1; cb.x += dx / d * 10 - fx * 6; cb.y += dy / d * 10 - fy * 6; }
     burst(s.x, s.y, 16, [PAL.stone, PAL.stoneHi, PAL.stoneDk, '#fff']);
@@ -1460,7 +1467,7 @@ function sowSeed() {
 }
 
 // ---------- DO: Lieferfahrt ----------
-const drv = { dist: 0, D: 4200, v: 75, px: 0, vx: 0, hist: [], trailers: 4, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
+const drv = { dist: 0, D: 5400, v: 75, px: 0, vx: 0, hist: [], trailers: 4, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
               nCar: 0, nDeer: 0, nPed: 0, nZebra: 0, nWalk: 0, cityTold: false };
 const CAR_COLS = ['#d23c3c', '#3c6ed2', '#e0e0e0', '#3a3a3a', '#e8c03a', '#3ca050', '#a050c0', '#e07a2a'];
 const SHIRTS = ['#d23c3c', '#3c6ed2', '#e8c03a', '#3ca050', '#a050c0', '#f0f0f0', '#e07a2a'];
@@ -2070,20 +2077,20 @@ function drawZone(tr) {
   for (let k = 0; k < h; k += 2) { if ((k / 2 + ph) % 4 < 2) { R(x + w - 2, y + k, 2, 2, PAL.y1); R(x, y + h - k - 2, 2, 2, PAL.y1); } }
 }
 function drawStone(s) {
-  const x = Math.round(s.x), y = Math.round(s.y);
-  const sz = stoneSz(s);
+  const x = Math.round(s.x), y = Math.round(s.y), sz = stoneSz(s);
+  R(...(sz === 3 ? [x - 8, y + 4, 18, 4] : sz === 2 ? [x - 6, y + 2, 13, 3] : [x - 4, y + 1, 9, 2]), 'rgba(0,0,0,0.3)');
+  stonePix(x, y, sz);
+}
+function stonePix(x, y, sz) {
   if (sz === 3) {
-    R(x - 8, y + 4, 18, 4, 'rgba(0,0,0,0.3)');
     R(x - 9, y - 5, 18, 11, PAL.out); R(x - 7, y - 7, 14, 15, PAL.out); R(x - 8, y - 6, 16, 13, PAL.out);
     R(x - 8, y - 5, 16, 10, PAL.stone); R(x - 6, y - 6, 12, 12, PAL.stone);
     R(x - 6, y - 6, 7, 2, PAL.stoneHi); R(x - 7, y - 4, 3, 2, PAL.stoneHi);
     R(x + 1, y + 3, 6, 2, PAL.stoneDk); R(x + 5, y - 1, 2, 4, PAL.stoneDk); R(x - 2, y - 1, 3, 1, PAL.stoneDk); R(x - 1, y, 1, 2, PAL.stoneDk);
   } else if (sz === 2) {
-    R(x - 6, y + 2, 13, 3, 'rgba(0,0,0,0.3)');
     R(x - 6, y - 4, 12, 8, PAL.out); R(x - 5, y - 5, 10, 10, PAL.out);
     R(x - 5, y - 4, 10, 7, PAL.stone); R(x - 4, y - 4, 5, 2, PAL.stoneHi); R(x, y + 1, 5, 2, PAL.stoneDk);
   } else {
-    R(x - 4, y + 1, 9, 2, 'rgba(0,0,0,0.3)');
     R(x - 4, y - 3, 8, 6, PAL.out); R(x - 3, y - 2, 6, 4, PAL.stone); R(x - 3, y - 2, 3, 1, PAL.stoneHi); R(x, y + 1, 3, 1, PAL.stoneDk);
   }
 }
@@ -3113,6 +3120,21 @@ function drawUpIcon(id, cx, cy, lv, bg) {
       for (let j = 0; j < 2; j++) { ob(tx + 1 + j * 5, cy - 8 + b, 6, 6, '#e8c860'); R(tx + 2 + j * 5, cy - 7 + b, 4, 1, '#fff0a0'); }
       R(tx + 1, cy + 6, 3, 3, PAL.tire); R(tx + tw - 4, cy + 6, 3, 3, PAL.tire);
     }
+  } else if (id === 'brecher') {   // verschieden große Steine, die nacheinander zerbrechen
+    const sizes = [2, 1, 3, 1, 2].slice(0, 1 + lv), HW = [0, 4, 6, 9], HH = [0, 3, 5, 7], gap = 3;
+    let x = cx - ((sizes.reduce((m, z) => m + HW[z] * 2, 0) + gap * (sizes.length - 1)) >> 1);
+    sizes.forEach((z, k) => {
+      const sx = x + HW[z], sy = cy + 5 - HH[z], ph = (t * 0.7 + k * 0.29) % 1;
+      x += HW[z] * 2 + gap;
+      if (lv === 0 || ph < 0.5) {
+        stonePix(sx, sy, z);
+        if (lv > 0 && ph > 0.32) for (let j = -HH[z] + 1; j < HH[z]; j++) R(sx + ((j & 2) ? 0 : -1), sy + j, 1, 1, PAL.out);   // Riss
+      } else if (ph < 0.9) {   // zerbrochen: kleinere Brocken fliegen auseinander, Krümel
+        const d = Math.round((ph - 0.5) * 12);
+        if (z > 1) { stonePix(sx - d - 2, sy + 1, z - 1); stonePix(sx + d + 2, sy + 1, z - 1); }
+        for (let j = 0; j < 5; j++) R(sx + Math.round(Math.cos(j * 1.3) * (d + 2) * 1.3), sy + HH[z] - 1 - Math.round(Math.abs(Math.sin(j * 1.3)) * (6 - d * 0.4)), 1, 1, j & 1 ? PAL.stoneHi : PAL.stone);
+      }
+    });
   } else if (id === 'wecker') {
     const r = 8 + lv * 2, ring = lv >= 1 && Math.floor(t * 10) % 2, sh = ring ? (Math.floor(t * 20) % 2 ? 1 : -1) : 0, x = cx + sh, y = cy + 2;
     for (const sd of [-1, 1]) { const bx = Math.round(x + sd * r * 0.62), by = Math.round(y - r * 0.82); disc(bx, by, Math.round(r * 0.38) + 1, PAL.out); disc(bx, by, Math.round(r * 0.38), T.hi); }
