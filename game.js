@@ -74,7 +74,8 @@ const newGame = () => ({ week: 1, money: 0, up: defUp(), stones: [], finaleDone:
 const speedMul = () => 0.7 + 0.2 * save.up.tempo;
 const tankMax = () => 100 + 100 * save.up.tank;
 const headerHalf = () => 13 + 6 * save.up.maehwerk;
-const plowHalf = () => 15 + 6 * save.up.grubber;
+const PLOW_HALF = [15, 21, 27, 33, 45];                // halbe Pflugbreite je Stufe (Stufe 4 extra breit fürs größte Feld)
+const plowHalf = () => PLOW_HALF[save.up.grubber] || 15;
 const stoneSz = o => o.sz || (o.big ? 2 : 1);
 const sowUnits = () => 6 + save.up.samen;              // Säreihen der Maschine: jede Saat-Stufe +1 Reihe
 const laneGap = () => sowUnits() * CELL;               // Arbeitsbreite = Spurabstand
