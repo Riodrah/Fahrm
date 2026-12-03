@@ -1390,10 +1390,10 @@ function resetDrive() {
   const { x0, RW } = roadGeom();
   Object.assign(drv, { th: 0, st: 0, lat: 0, tr: Array.from({ length: wk.trailersStart }, () => ({ phi: 0, w: 0 })), tp: [] });
   Object.assign(drv, { dist: 0, px: x0 + RW * 0.125, vx: 0, splats: [], hist: [], trailers: wk.trailersStart, rage: rageMax(), turn: null, outro: null, v: 75, th: 0, st: 0, lat: 0, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
-                       nCar: 120, nDeer: 400, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, nHare: 160, nTree: 60, cityTold: false });
+                       nCar: 0, nDeer: 120, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, nHare: 160, nTree: 60, cityTold: false });
   trainPos();
   // Wiese am Anfang gleich mit ein paar Bäumen
-  for (let wy = 140; wy < spawnAhead(); wy += rnd(60, 120)) spawnTree(wy);
+  for (let wy = 60; wy < spawnAhead(); wy += rnd(40, 80)) spawnTree(wy, wy < SAFE_START);
 }
 // Hänger hängen an der Kupplung des Vordermanns: Deichsellänge 16, Hänger bis zur nächsten Kupplung 12
 const HITCH_T = 13, BAR = 16, TAIL = 12;
@@ -1409,19 +1409,30 @@ function trainPos() {
 const trailerWy = i => drv.tp[i] ? drv.tp[i].wy : drv.dist - 30 * (i + 1);
 const trailerX = i => drv.tp[i] ? drv.tp[i].x : drv.px;
 function spawnAhead() { return drv.dist + PY() + 40; }
-function spawnTree(wy) {
-  const { x0, L, R: Rr } = roadGeom();
-  let x = rnd(L + 12, Rr - 12);
-  if (Math.abs(x - x0) < 22 && Math.random() < 0.6) x = x0 + (x < x0 ? -1 : 1) * rnd(26, 50);   // seltener mitten auf dem Weg
-  drv.obs.push({ type: 'tree', x: clamp(x, L + 12, Rr - 12), wy, s: 0, vx: 0, r: 5 + ((Math.random() * 3) | 0) });
+const SAFE_START = 300;   // so weit (ca. 3-4 s Fahrt) steht am Anfang nichts im Fahrbereich
+// Baum irgendwo auf der Wiese, über die ganze Bildbreite (outside = nur außerhalb des Fahrbereichs)
+function spawnTree(wy, outside) {
+  const { L, R: Rr } = roadGeom(), r = 5 + ((Math.random() * 3) | 0);
+  let x = rnd(r + 2, LW - r - 2);
+  if (outside && x > L - r - 6 && x < Rr + r + 6) {
+    if (L - r - 8 < r + 2) return;   // zu schmal neben dem Fahrbereich
+    x = Math.random() < 0.5 ? rnd(r + 2, L - r - 8) : rnd(Rr + r + 8, LW - r - 2);
+  }
+  drv.obs.push({ type: 'tree', x, wy, s: 0, vx: 0, r });
+}
+// Feldweg schlängelt sich; kurz vor der Landstraße läuft er gerade in die Mitte
+function trackX(wy) {
+  const { x0, RW } = roadGeom(), A = Math.min(RW / 2 - 18, 52), RE = ruralEnd();
+  const f = clamp((RE - wy) / 140, 0, 1), k = f * f * (3 - 2 * f);
+  return x0 + A * k * (0.65 * Math.sin(wy / 95 + 0.6) + 0.35 * Math.sin(wy / 41 + 2.1));
 }
 // Hase: hoppelt in kleinen Sprüngen schräg übers Feld
 function hareAI(o, dt) {
   o.ph = (o.ph || 0) + dt;
   if (Math.random() < dt * 0.4) { o.hx = -o.hx; o.dir = Math.sign(o.hx); }
-  const c = o.ph % 0.55, jump = c < 0.3;
+  const c = o.ph % 0.75, jump = c < 0.42;
   o.vx = jump ? o.hx : 0; o.s = jump ? o.hs : 0;
-  o.hop = jump ? Math.sin(c / 0.3 * Math.PI) * 4 : 0;
+  o.hop = jump ? Math.sin(c / 0.42 * Math.PI) * 7 : 0;
 }
 // Woche 1–2 etwas weniger los, ab Woche 3 wie bisher, danach jede Woche mehr
 function trafficLevel() {
@@ -1469,22 +1480,23 @@ function updateDrive(dt) {
   const RE = ruralEnd(), roadOK = drv.dist > RE + RTAPER + (LH - PY()) + 60;
   if (ahead < RE - 10) {
     // Feldweg: Bäume und Hasen
-    if ((drv.nTree -= step) <= 0) { drv.nTree = rnd(55, 115) / Math.sqrt(diff); spawnTree(ahead + rnd(0, 30)); }
+    if ((drv.nTree -= step) <= 0) { drv.nTree = rnd(28, 60) / Math.sqrt(diff); spawnTree(ahead + rnd(0, 30)); }
     if ((drv.nHare -= step) <= 0) {
       drv.nHare = rnd(150, 260) / diff;
       const n = Math.random() < 0.3 ? 2 : 1;
-      for (let k = 0; k < n; k++) { const d = Math.random() < 0.5 ? -1 : 1; drv.obs.push({ type: 'hare', x: rnd(L + 14, Rr - 14), wy: ahead + rnd(0, 40) + k * 14, s: 0, vx: 0, hx: d * rnd(20, 34), hs: rnd(-34, 14), dir: d, ph: rnd(0, 0.5) }); }
+      for (let k = 0; k < n; k++) { const d = Math.random() < 0.5 ? -1 : 1; drv.obs.push({ type: 'hare', x: rnd(L + 14, Rr - 14), wy: Math.max(SAFE_START + 40, ahead + rnd(0, 40) + k * 14), s: 0, vx: 0, hx: d * rnd(48, 72), hs: rnd(-60, 25), dir: d, ph: rnd(0, 0.7) }); }
     }
   }
-  if (ahead < drv.D - 40 && roadOK) {
-    // Autos
+  const roadAhead = ahead > RE + RTAPER + 30;
+  if (ahead < drv.D - 40 && roadAhead) {
+    // Autos (Gegenverkehr erst, wenn der Zug selbst auf der Straße ist)
     if ((drv.nCar -= step) <= 0) {
       drv.nCar = (city ? rnd(70, 130) : rnd(110, 200)) / diff;
-      if (Math.random() < 0.6) spawnCar(Math.random() < 0.5 ? 0 : 1, ahead, -rnd(50, 80));
+      if (roadOK && Math.random() < 0.6) spawnCar(Math.random() < 0.5 ? 0 : 1, ahead, -rnd(50, 80));
       else { const ln = Math.random() < 0.6 ? 3 : 2; spawnCar(ln, ahead, drv.v * (ln === 3 ? rnd(0.35, 0.55) : rnd(0.55, 0.75))); }
     }
     // Auto von hinten überholt dich und schert vor dir ein
-    if ((drv.nPass -= step) <= 0) {
+    if (roadOK && (drv.nPass -= step) <= 0) {
       drv.nPass = rnd(450, 800) / diff;
       const free = [2, 3].filter(k => !trainInLane(k));
       if (free.length) { const c = spawnCar(pick(free), drv.dist - (LH - PY()) - 20, drv.v * rnd(1.5, 1.8)); if (c) c.cutIn = rnd(40, 70); }
@@ -2089,11 +2101,11 @@ function drawRural(rY, off) {
       if (u < 0.35) for (let x = l; x < l + w; x += 2) if (hash(x, Math.floor(wy)) > u / 0.35) R(x, y, 2, 1, (x + Math.floor(wy)) % 5 ? '#a08050' : '#8a6a40');   // Erde geht in Asphalt über
       if (u > 0.3) { R(l + 1, y, 1, 1, '#f0f0e0'); R(l + w - 2, y, 1, 1, '#f0f0e0'); R(x0 - 3, y, 2, 1, '#f0e070'); R(x0 + 1, y, 2, 1, '#f0e070'); }
     } else {          // Feldweg: zwei Fahrspuren, Gras in der Mitte
-      const l = x0 - 14, iw = Math.floor(wy);
+      const cx = Math.round(trackX(wy)), l = cx - 14, iw = Math.floor(wy);
       R(l - 2, y, 32, 1, '#7a6038');
       R(l, y, 28, 1, '#a08050');
-      R(x0 - 11, y, 6, 1, '#8a6a40'); R(x0 + 5, y, 6, 1, '#8a6a40');
-      R(x0 - 3, y, 6, 1, hash(iw, 3) < 0.3 ? '#4a8a30' : '#5a9a3a');
+      R(cx - 11, y, 6, 1, '#8a6a40'); R(cx + 5, y, 6, 1, '#8a6a40');
+      R(cx - 3, y, 6, 1, hash(iw, 3) < 0.3 ? '#4a8a30' : '#5a9a3a');
       if (hash(iw, 11) < 0.25) R(Math.round(l + hash(iw, 5) * 26), y, 1, 1, '#c8b088');   // Steinchen
     }
   }
