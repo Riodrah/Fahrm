@@ -1608,7 +1608,9 @@ function updateDrive(dt) {
     if (o.hit) continue;
     const hw = o.bike ? 3 : o.type === 'car' ? 7 : o.type === 'deer' ? 6 : o.type === 'tree' ? o.r - 1 : 2, hh = o.type === 'car' ? 12 : o.type === 'deer' ? 4 : o.type === 'tree' ? o.r - 1 : 3;
     let trHit = false;
-    for (let k = 0; k < drv.trailers && !trHit; k++) trHit = Math.abs(o.x - trailerX(k)) < hw + 8 && Math.abs(o.wy - trailerWy(k)) < hh + 10;
+    // Auto, das von hinten auf den letzten Hänger aufläuft, bremst nur – kein Zusammenstoß
+    const rearCar = isCar(o) && o.dir > 0 && !o.bike && drv.trailers > 0 && o.wy < trailerWy(drv.trailers - 1) - 4;
+    for (let k = 0; k < drv.trailers && !trHit && !rearCar; k++) trHit = Math.abs(o.x - trailerX(k)) < hw + 8 && Math.abs(o.wy - trailerWy(k)) < hh + 10;
     const tHit = !trHit && Math.abs(o.x - drv.px) < hw + 7 && Math.abs(o.wy - drv.dist) < hh + 12;
     if (trHit || tHit) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }
     if (o.dead) drv.obs.splice(i, 1);
@@ -1707,7 +1709,10 @@ function carAI(c, dt) {
   else if (lead && gap < 46) want = c.dir > 0 ? Math.min(c.base, lead.s) : Math.max(c.base, lead.s);
   c.s += (want - c.s) * Math.min(1, dt * (lead && lead.train ? 8 : 4));
   const minGap = lead && lead.train ? 14 : 26;
-  if (lead && gap < minGap) { c.wy = lead.wy - c.dir * minGap; if (lead.train) c.s = Math.min(c.s, lead.s); }
+  if (lead && gap < minGap) {
+    if (lead.train) c.s = Math.min(c.s, lead.s * (0.55 + 0.45 * clamp(gap / minGap, 0, 1)));   // hinter dem Zug: kräftig bremsen und zurückfallen lassen, kein Sprung
+    else c.wy = lead.wy - c.dir * minGap;
+  }
   // Spurwechsel (nur auf die andere Spur derselben Fahrtrichtung)
   c.cool -= dt;
   if (c.to === c.lane && c.cool <= 0) {
