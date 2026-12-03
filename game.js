@@ -1010,8 +1010,8 @@ function onTap(lx, ly) {
   } else if (state === 'finale') {
     finaleTap(lx, ly);
   } else if (state === 'weekend') {
-    if (t - overAt < 0.4) return;
-    if (inRect(ui.cont, lx, ly)) { Snd.click(); startWeek(); }
+    if (t - overAt < 0.6) return;   // kurz sperren, damit der Tipp vom Händler nicht gleich durchrutscht
+    Snd.click(); startWeek();      // irgendwo tippen geht weiter
   }
 }
 addEventListener('pointerdown', e => {
