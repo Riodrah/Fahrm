@@ -121,7 +121,9 @@ function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 3);
   const pw = Math.round(innerWidth * dpr), ph = Math.round(innerHeight * dpr);
   cv.width = pw; cv.height = ph;
-  px = Math.max(2, Math.floor(Math.min(pw, ph) / 240));
+  // ca. 240-290 Spielpixel auf der kurzen Seite; wenn das mit ganzzahligen Pixeln nicht klappt, leicht krumm skalieren
+  const short = Math.min(pw, ph), pi = Math.floor(short / 240);
+  px = pi >= 2 && short / pi <= 290 ? pi : short / 256;
   LW = Math.ceil(pw / px); LH = Math.ceil(ph / px);
   lo.width = LW; lo.height = LH;
   g.imageSmoothingEnabled = false; ctx.imageSmoothingEnabled = false;
@@ -129,15 +131,20 @@ function resize() {
   safeT = Math.ceil(s.offsetTop * dpr / px);
   safeB = Math.ceil((innerHeight - s.offsetTop - s.offsetHeight) * dpr / px);
   scanPat = null;
-  if (px >= 3) {
+  if (px >= 3 && px === Math.floor(px)) {
     const sc = mkCanvas(1, px), c2 = sc.getContext('2d');
     c2.fillStyle = 'rgba(0,0,0,0.16)';
     c2.fillRect(0, px - Math.max(1, Math.round(px / 4)), 1, Math.max(1, Math.round(px / 4)));
     scanPat = ctx.createPattern(sc, 'repeat');
   }
 }
-addEventListener('resize', resize);
-resize();
+// Safe-Area-Werte kommen auf manchen Handys erst etwas später an: kurz danach nochmal messen
+const resizeSoon = () => { resize(); setTimeout(resize, 250); setTimeout(resize, 800); };
+addEventListener('resize', resizeSoon);
+addEventListener('orientationchange', resizeSoon);
+if (window.visualViewport) visualViewport.addEventListener('resize', resizeSoon);
+document.addEventListener('fullscreenchange', resizeSoon);
+resize(); setTimeout(resize, 300);
 
 function R(x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
 
@@ -717,7 +724,7 @@ function rotFine(key, build, a) {
   if (r) { ROTC.delete(k); ROTC.set(k, r); return r; }
   let b = BASES[key]; if (!b) { const c = build(); b = BASES[key] = c.getContext('2d').getImageData(0, 0, SPR, SPR).data; }
   r = rotateSprite(null, i * Math.PI * 2 / ROT_FINE, b);
-  ROTC.set(k, r); if (ROTC.size > 90) ROTC.delete(ROTC.keys().next().value);
+  ROTC.set(k, r); if (ROTC.size > 160) ROTC.delete(ROTC.keys().next().value);
   return r;
 }
 // Lenkeinschlag fürs Bild aus der tatsächlichen Drehung ableiten (geglättet)
@@ -824,7 +831,7 @@ const balerSet = (wf = 0) => { const w = laneGap() / 2; return getSet('b_' + w +
 const wheelFrame = dist => Math.floor(dist / 2) % WHEEL_FRAMES;
 function preloadSets(kind) {
   for (let wf = 0; wf < WHEEL_FRAMES; wf++) {
-    if (kind === 'combine' || kind === 'plow' || kind === 'seeder' || kind === 'loader') return; else { tractorSet(wf); for (let k = 0; k < (wk ? wk.trailersStart || 1 : 1); k++) wagonSet(wf, wagonLvl(k)); }
+    return; { tractorSet(wf); for (let k = 0; k < (wk ? wk.trailersStart || 1 : 1); k++) wagonSet(wf, wagonLvl(k)); }
   }
 }
 const rotIndex = a => { let i = Math.round((a + Math.PI / 2) / (Math.PI * 2) * ROT_STEPS) % ROT_STEPS; return i < 0 ? i + ROT_STEPS : i; };
@@ -1923,8 +1930,23 @@ function drawFlashes() {
   }
 }
 function drawCar(x, sy, col, dir, spin, o) {
-  x = Math.round(x); sy = Math.round(sy);
-  if (spin) { const s = Math.round(Math.sin(spin) * 3); x += s; }
+  let ang = 0;
+  if (o) {   // Richtung aus der seitlichen Bewegung: beim Spurwechsel schräg, beim Schleudern dreht es sich
+    const vx = (x - (o.lx ?? x)) / Math.max(0.001, dtLast); o.lx = x;
+    const want = clamp(Math.atan2(vx, Math.max(25, Math.abs(o.s || 0) + 25)), -0.6, 0.6) * (dir > 0 ? 1 : -1);
+    o.tilt = (o.tilt || 0) + (want - (o.tilt || 0)) * Math.min(1, dtLast * 10);
+    ang = o.tilt + (spin ? spin * 0.9 : 0);
+  }
+  const bl = o && !o.hit && o.to !== o.lane && Math.floor(t * 5) % 2 === 0 ? (laneX(o.to) > x ? 1 : -1) : 0;
+  if (Math.abs(ang) > 0.02) {
+    const r = rotFine('car' + col + dir + bl, () => sprCanvas(Rr => carPixels(Rr, 0, 0, col, dir, bl)), ang - Math.PI / 2);
+    const X = Math.round(x) - RSPR / 2, Y = Math.round(sy) - RSPR / 2;
+    g.drawImage(r.spr, X, Y);
+    return;
+  }
+  carPixels(R, Math.round(x), Math.round(sy), col, dir, bl);
+}
+function carPixels(R, x, sy, col, dir, bl) {
   R(x - 8, sy - 9, 1, 5, PAL.out); R(x + 7, sy - 9, 1, 5, PAL.out); R(x - 8, sy + 5, 1, 5, PAL.out); R(x + 7, sy + 5, 1, 5, PAL.out);
   R(x - 7, sy - 12, 14, 24, PAL.out); R(x - 6, sy - 11, 12, 22, col); R(x - 6, sy - 11, 1, 22, 'rgba(255,255,255,0.35)');
   const front = dir > 0 ? sy - 8 : sy + 4;
@@ -1933,10 +1955,7 @@ function drawCar(x, sy, col, dir, spin, o) {
   R(x - 5, sy - 3, 10, 7, 'rgba(0,0,0,0.18)');
   const fy = dir > 0 ? sy - 12 : sy + 11, ry = dir > 0 ? sy + 11 : sy - 12;
   R(x - 6, fy, 2, 1, '#fff6b0'); R(x + 4, fy, 2, 1, '#fff6b0'); R(x - 6, ry, 2, 1, '#e03030'); R(x + 4, ry, 2, 1, '#e03030');
-  if (o && !o.hit && o.to !== o.lane && Math.floor(t * 5) % 2 === 0) {
-    const bx = laneX(o.to) > x ? x + 6 : x - 8;
-    R(bx, sy - 12, 2, 2, '#ffa020'); R(bx, sy + 10, 2, 2, '#ffa020');
-  }
+  if (bl) { const bx = bl > 0 ? x + 6 : x - 8; R(bx, sy - 12, 2, 2, '#ffa020'); R(bx, sy + 10, 2, 2, '#ffa020'); }
 }
 function drawHare(x, sy, dir, hop) {
   x = Math.round(x); sy = Math.round(sy);
@@ -2147,10 +2166,10 @@ function drawDriveWorld() {
     const wf = wheelFrame(drv.dist);
     for (let k = drv.trailers - 1; k >= 0; k--) {
       const tp = drv.tp[k]; if (!tp) continue;
-      const w = wagonSet(wf, wagonLvl(k))[rotIndex(-Math.PI / 2 + tp.a)], x = Math.round(tp.x) - RSPR / 2, y = Math.round(scrY(tp.wy)) - RSPR / 2;
+      const lv = wagonLvl(k), w = rotFine('w_' + wf + '_' + lv, () => buildWagon(wf, lv), -Math.PI / 2 + tp.a), x = Math.round(tp.x) - RSPR / 2, y = Math.round(scrY(tp.wy)) - RSPR / 2;
       g.drawImage(w.sh, x + 2, y + 3); g.drawImage(w.spr, x, y);
     }
-    const set = tractorSet(wf), s = set[rotIndex(-Math.PI / 2 + drv.th)];
+    const st = steerVis(drv, drv.th), s = rotFine('t_' + wf + '_' + st, () => buildTractor('none', 0, wf, st), -Math.PI / 2 + drv.th);
     g.drawImage(s.sh, Math.round(drv.px) - RSPR / 2 + 2, PY() - RSPR / 2 + 3);
     g.drawImage(s.spr, Math.round(drv.px) - RSPR / 2, PY() - RSPR / 2);
   }
@@ -2240,8 +2259,8 @@ function drawHUD() {
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
     { // Road Rage – ganz unten im Bild, groß mit großer Flamme
-      const H = 16, mx = rageMax(), X = 22, bw = Math.round((LW - X - 6) * mx / (10 + 10 * MAXLV)), y = LH - safeB - H - 6, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
-      drawFlame(4, y + H - 20 - (Math.floor(t * 8) % 2), 2);
+      const H = 24, mx = rageMax(), X = 30, bw = Math.round((LW - X - 6) * mx / (10 + 10 * MAXLV)), y = LH - safeB - H - 6, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+      drawFlame(3, y + H - 30 - (Math.floor(t * 8) % 2) * 2, 3);
       R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
       const fw = Math.round(bw * f);
       if (fw > 0) {
