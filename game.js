@@ -829,11 +829,26 @@ function placeVehicle(kind, inBarn) {
   door = inBarn ? 0 : 1;
   cam.x = cb.x; cam.y = cb.y;
 }
-function buildSowPath(gap = LANE_GAP) {
+// Weg aus der Scheune: vors Tor, links am Feld entlang, dann in die erste Spur (Ecken weich abgerundet)
+function barnExitPts(y) {
+  let q = [[BARN.x, BARN.top + 36], [BARN.x, BARN.top - 6], [BARN.x, BARN.top - 28], [MARGIN - 40, BARN.top - 28], [MARGIN - 40, y], [MARGIN - 6, y]];
+  for (let it = 0; it < 4; it++) {
+    const n = [q[0]];
+    for (let i = 0; i < q.length - 1; i++) {
+      const [ax, ay] = q[i], [bx, by] = q[i + 1];
+      if (i > 0) n.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25]);
+      if (i < q.length - 2) n.push([ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]);
+    }
+    n.push(q[q.length - 1]); q = n;
+  }
+  return q;
+}
+function buildSowPath(gap = LANE_GAP, fromBarn = false) {
   const pts = [], x0 = MARGIN + 16, x1 = MARGIN + FW - 16, r = gap / 2;
   let y = MARGIN + FH - gap / 2;
   const lanes = Math.max(1, Math.round(FH / gap));
-  pts.push([MARGIN - 50, y]);
+  if (fromBarn) pts.push(...barnExitPts(y)); else pts.push([MARGIN - 50, y]);
+  const exitN = pts.length - 1;
   for (let i = 0; i < lanes; i++) {
     const right = i % 2 === 0, ex = right ? x1 : x0;
     pts.push([ex, y]);
@@ -846,7 +861,8 @@ function buildSowPath(gap = LANE_GAP) {
     y -= gap;
   }
   let len = 0; sow.path = pts.map((p, i) => { if (i) len += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]); return { x: p[0], y: p[1], d: len }; });
-  sow.len = len; sow.d = 0; sow.speed = len / SOW_TIME; sow.cool = 0;
+  sow.exitD = sow.path[exitN].d;   // bis hier: Ausfahrt aus der Scheune
+  sow.len = len; sow.d = 0; sow.speed = (len - (fromBarn ? sow.exitD : 0)) / SOW_TIME; sow.cool = 0;
 }
 function sowPos(d) {
   const P = sow.path;
@@ -860,7 +876,7 @@ function setupDay(i) {
   const m = mode();
   time = m === 'plow' || m === 'harvest' ? dayLen() : GAME_TIME; lastSec = 99;
   if (m === 'plow') { drawField(); placeVehicle('plow', true); }
-  else if (m === 'sow') { drawField(); buildSowPath(laneGap()); sow.leave = null; const p = sowPos(0); Object.assign(cb, { kind: 'seeder', x: p.x, y: p.y, a: p.a, moving: true, started: true }); door = 1; cam.x = p.x; cam.y = p.y; }
+  else if (m === 'sow') { drawField(); buildSowPath(laneGap(), true); sow.leave = null; const p = sowPos(0); Object.assign(cb, { kind: 'seeder', x: p.x, y: p.y, a: p.a, moving: true, started: true }); door = 1; cam.x = p.x; cam.y = p.y; }
   else if (m === 'harvest') {
     for (let k = 0; k < wk.cells.length; k++) if (wk.cells[k] === SPROUT) wk.cells[k] = WHEAT;
     drawField(); placeVehicle('combine', true); lives = LIVES; remaining = cellCount(WHEAT);
@@ -1271,7 +1287,7 @@ function sowLeave(reason) {
   sow.leave.d0 = Math.max(1, homeLeft(sow.leave));
 }
 function sowSeed() {
-  if (sow.cool > 0) return;
+  if (sow.cool > 0 || sow.d < sow.exitD) return;   // erst säen, wenn der Trecker in der Spur ist
   if (wk.seeds <= 0) { addFloat(cb.x, cb.y - 30, 'KEINE SAMEN!', PAL.redHi); Snd.buzz(); sow.cool = 0.4; return; }
   wk.seeds--; sow.cool = 0.18;
   const sx = cb.x - Math.cos(cb.a) * 22, sy = cb.y - Math.sin(cb.a) * 22;
