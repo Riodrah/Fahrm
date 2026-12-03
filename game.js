@@ -36,15 +36,15 @@ const DAYS = [
 
 // ---------- Upgrades + Spielstand ----------
 const UPG = [
-  { id: 'feld', name: 'FELDGRÖSSE', desc: 'GRÖSSERES FELD' },
-  { id: 'tempo', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
-  { id: 'maehwerk', name: 'MÄHWERK', desc: 'BREITER ERNTEN' },
-  { id: 'haenger', name: 'HÄNGER', desc: '+1 HÄNGER (1000 KORN)' },
-  { id: 'tank', name: 'KORNTANK', desc: 'MEHR PLATZ IM TANK' },
-  { id: 'grubber', name: 'GRUBBER', desc: 'BREITER PFLÜGEN' },
-  { id: 'samen', name: 'SAMEN', desc: 'MEHR SAMEN PRO STEIN' },
-  { id: 'spur', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
-  { id: 'panzer', name: 'PANZERUNG', desc: 'WENIGER SCHADEN' }
+  { id: 'feld', short: 'FELD', name: 'FELDGRÖSSE', desc: 'GRÖSSERES FELD' },
+  { id: 'tempo', short: 'TEMPO', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
+  { id: 'maehwerk', short: 'MÄHWERK', name: 'MÄHWERK', desc: 'BREITER ERNTEN' },
+  { id: 'haenger', short: 'HÄNGER', name: 'HÄNGER', desc: '+1 HÄNGER (1000 KORN)' },
+  { id: 'tank', short: 'TANK', name: 'KORNTANK', desc: 'MEHR PLATZ IM TANK' },
+  { id: 'grubber', short: 'GRUBBER', name: 'GRUBBER', desc: 'BREITER PFLÜGEN' },
+  { id: 'samen', short: 'SAMEN', name: 'SAMEN', desc: 'MEHR SAMEN PRO STEIN' },
+  { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
+  { id: 'panzer', short: 'PANZER', name: 'PANZERUNG', desc: 'WENIGER SCHADEN' }
 ];
 const MAXLV = 4, COST = [80, 160, 320, 640];
 const umax = u => u.max || MAXLV;
@@ -1819,56 +1819,162 @@ function drawWeekend() {
   drawText(lbl, LW / 2, by + 7, 2, '#9fe08a', PAL.out, 'center');
   ui.cont = { x: bx - 10, y: by - 10, w: bw + 20, h: bh + 20 };
 }
-function drawMerchantScene(x0, y0, w, h) {
-  // Holzwand mit Regalen
-  R(x0, y0, w, h, '#6a4424');
-  for (let y = y0; y < y0 + h; y += 6) R(x0, y, w, 1, '#5a3618');
-  for (const sy of [y0 + 14, y0 + 34]) {
-    R(x0 + 4, sy + 10, w - 8, 2, PAL.woodDk); R(x0 + 4, sy + 10, w - 8, 1, PAL.woodHi);
-    for (let k = 0; k < Math.floor((w - 12) / 12); k++) {
-      const ix = x0 + 8 + k * 12, hk = hash(k, sy);
-      if (hk < 0.4) { R(ix, sy + 2, 8, 8, PAL.out); R(ix + 1, sy + 3, 6, 7, '#d8c08a'); R(ix + 3, sy + 2, 2, 1, PAL.woodDk); }
-      else if (hk < 0.7) { R(ix + 2, sy + 3, 4, 7, PAL.out); R(ix + 3, sy + 4, 2, 6, ['#3ca050', '#3c6ed2', '#d23c3c'][(hk * 9 | 0) % 3]); }
-      else { R(ix, sy + 6, 7, 4, PAL.out); R(ix + 1, sy + 7, 5, 2, PAL.metal); }
+// ---------- Händler: Wand mit Upgrade-Tafeln ----------
+const TIER = [
+  { c: '#8c8478', hi: '#c4bcac', dk: '#5a544c' },   // Stufe 0: altes Eisen
+  { c: '#3fae49', hi: '#8ee88a', dk: '#22702a' },   // 1: grün
+  { c: '#3c82dc', hi: '#94c6ff', dk: '#22508e' },   // 2: blau
+  { c: '#a050d8', hi: '#dca4ff', dk: '#60308a' },   // 3: lila
+  { c: '#f0c030', hi: '#fff4a8', dk: '#9a6a10' }    // 4: gold
+];
+function ob(x, y, w, h, c) { x = Math.round(x); y = Math.round(y); R(x - 1, y - 1, w + 2, h + 2, PAL.out); R(x, y, w, h, c); }
+function disc(cx, cy, r, c) { for (let dy = -r; dy <= r; dy++) { const hw = Math.floor(Math.sqrt(Math.max(0, r * r - dy * dy + r * 0.8))); R(Math.round(cx - hw), Math.round(cy + dy), hw * 2 + 1, 1, c); } }
+function line(x0, y0, x1, y1, c) { const n = Math.max(1, Math.abs(x1 - x0), Math.abs(y1 - y0)) | 0; for (let k = 0; k <= n; k++) R(Math.round(x0 + (x1 - x0) * k / n), Math.round(y0 + (y1 - y0) * k / n), 1, 1, c); }
+function drawUpIcon(id, cx, cy, lv, bg) {
+  const T = TIER[lv]; cx = Math.round(cx); cy = Math.round(cy);
+  if (id === 'feld') {
+    const s = 18 + lv * 5, x = cx - (s >> 1), y = cy - (s >> 1);
+    ob(x, y, s, s, '#6a4424');
+    for (let r = y + 1; r < y + s - 1; r += 3) { R(x + 1, r, s - 2, 2, PAL.grain); R(x + 1, r, s - 2, 1, PAL.grainHi); }
+    R(x - 3, y - 3, s + 6, 1, T.c); R(x - 3, y + s + 2, s + 6, 1, T.c); R(x - 3, y - 3, 1, s + 6, T.c); R(x + s + 2, y - 3, 1, s + 6, T.c);
+    for (const [qx, qy] of [[x - 4, y - 4], [x + s + 1, y - 4], [x - 4, y + s + 1], [x + s + 1, y + s + 1]]) { R(qx, qy, 3, 3, PAL.out); R(qx, qy, 2, 2, T.hi); }
+  } else if (id === 'tempo') {
+    const r = 13 + lv * 2;
+    disc(cx, cy, r + 1, PAL.out); disc(cx, cy, r, T.c); disc(cx, cy, r - 2, '#1e2226');
+    for (let k = 0; k <= 8; k++) { const a = Math.PI * (0.75 + k * 1.5 / 8); R(Math.round(cx + Math.cos(a) * (r - 4)), Math.round(cy + Math.sin(a) * (r - 4)), 1, 1, k >= 6 ? PAL.redHi : '#ddd'); }
+    const na = Math.PI * (0.75 + 1.5 * (0.12 + lv * 0.2)) + Math.sin(t * 9) * 0.05;
+    for (let d = 0; d < r - 3; d++) R(Math.round(cx + Math.cos(na) * d), Math.round(cy + Math.sin(na) * d), 1, 1, PAL.redHi);
+    ob(cx - 1, cy - 1, 3, 3, T.hi);
+  } else if (id === 'maehwerk') {
+    const w = 28 + lv * 7, x = cx - (w >> 1), sh = (t * 8 | 0) % 3;
+    ob(x + 3, cy - 10, w - 6, 6, T.dk);
+    for (let k = sh; k < w - 7; k += 3) R(x + 4 + k, cy - 9, 1, 4, T.hi);
+    ob(x, cy - 2, w, 7, T.c); R(x, cy - 2, w, 1, T.hi); R(x + 1, cy + 2, w - 2, 1, T.dk);
+    for (let k = 0; k < w; k += 3) { R(x + k, cy + 6, 2, 3, PAL.out); R(x + k, cy + 6, 1, 2, PAL.metal); }
+  } else if (id === 'haenger') {
+    const n = 1 + lv, tw = n > 3 ? 10 : n > 2 ? 13 : 15, gap = 2, W = n * tw + (n - 1) * gap, x = cx - (W >> 1);
+    for (let k = 0; k < n; k++) {
+      const tx = x + k * (tw + gap);
+      if (k) R(tx - gap, cy, gap, 1, PAL.out);
+      ob(tx + 1, cy - 7, tw - 2, 3, PAL.grain); R(tx + 1, cy - 7, tw - 2, 1, PAL.grainHi);
+      ob(tx, cy - 4, tw, 8, T.c); R(tx, cy - 4, tw, 1, T.hi); R(tx, cy + 1, tw, 1, T.dk);
+      R(tx + 1, cy + 4, 3, 3, PAL.tire); R(tx + tw - 4, cy + 4, 3, 3, PAL.tire);
     }
+  } else if (id === 'tank') {
+    const w = 16 + lv * 4, h = 18 + lv * 4, x = cx - (w >> 1), y = cy - (h >> 1) + 2;
+    ob(x + 2, y - 4, w - 4, 4, PAL.grain); R(x + 3, y - 4, w - 6, 1, PAL.grainHi);
+    ob(x, y, w, h, T.c);
+    for (let r = y + 3; r < y + h; r += 4) R(x, r, w, 1, T.dk);
+    R(x + 1, y, 1, h, T.hi);
+    ob(cx - 2, y + h, 4, 3, T.dk);
+  } else if (id === 'grubber') {
+    const n = 2 + lv, w = n * 8 + 4, x = cx - (w >> 1);
+    ob(cx - 2, cy - 12, 4, 5, T.dk);
+    ob(x, cy - 7, w, 4, T.c); R(x, cy - 7, w, 1, T.hi);
+    for (let k = 0; k < n; k++) {
+      const sx = x + 3 + k * 8;
+      R(sx, cy - 3, 2, 6, PAL.out); R(sx, cy - 3, 1, 6, T.dk);
+      for (let j = 0; j < 4; j++) { R(sx + j - 1, cy + 3 + j, 3, 1, PAL.out); R(sx + j - 1, cy + 3 + j, 2, 1, j > 2 ? '#fff' : PAL.metal); }
+    }
+  } else if (id === 'samen') {
+    const n = 1 + lv, W = n * 9 - 2, x = cx - (W >> 1);
+    for (let k = 0; k < n; k++) drawSprout(x + k * 9, cy - 6 - (k % 2));
+    ob(x - 3, cy + 3, W + 6, 7, T.c); R(x - 3, cy + 3, W + 6, 1, T.hi); R(x - 2, cy + 4, W + 4, 2, '#6a4424'); R(x - 3, cy + 8, W + 6, 1, T.dk);
+  } else if (id === 'spur') {
+    const r = 13 + lv * 2, rot = Math.sin(t * 2.2) * 0.35 * (1 - lv / 4.5);
+    disc(cx, cy, r + 1, PAL.out); disc(cx, cy, r, T.c); disc(cx, cy, r - 3, PAL.out); disc(cx, cy, r - 4, bg);
+    for (const a0 of [Math.PI / 2, Math.PI * 7 / 6, Math.PI * 11 / 6]) {
+      const a = a0 + rot;
+      for (let d = 2; d < r - 2; d++) { const qx = Math.round(cx + Math.cos(a) * d), qy = Math.round(cy + Math.sin(a) * d); R(qx - 1, qy - 1, 3, 3, PAL.out); }
+      for (let d = 2; d < r - 2; d++) R(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d), 2, 2, T.dk);
+    }
+    disc(cx, cy, 3, PAL.out); disc(cx, cy, 2, T.hi);
+    for (let k = -3; k <= 3; k++) R(Math.round(cx + k * r / 5), Math.round(cy - Math.sqrt(Math.max(0, r * r - (k * r / 5) ** 2)) + 1), 1, 1, T.hi);
+  } else if (id === 'panzer') {
+    const hw = 9 + lv * 2, h = 20 + lv * 4, y = cy - (h >> 1);
+    const rw = r => r < h * 0.5 ? hw : Math.max(1, Math.round(hw * (1 - (r - h * 0.5) / (h * 0.5))));
+    for (let r = -1; r <= h; r++) { const ww = rw(clamp(r, 0, h - 1)) + 1; R(cx - ww, y + r, ww * 2, 1, PAL.out); }
+    for (let r = 0; r < h; r++) { const ww = rw(r); R(cx - ww, y + r, ww * 2, 1, T.c); R(cx - ww, y + r, 1, 1, T.hi); R(cx - 1, y + r, 2, 1, T.dk); }
+    R(cx - hw, y, hw * 2, 2, T.hi);
+    for (const [qx, qy] of [[-hw + 3, 3], [hw - 4, 3], [-hw + 3, (h * 0.45) | 0], [hw - 4, (h * 0.45) | 0]]) R(cx + qx, y + qy, 1, 1, '#fff');
   }
-  // Händler
-  const mx = x0 + Math.round(w / 2), my = y0 + h - 30;
-  R(mx - 9, my - 2, 19, 20, PAL.out); R(mx - 8, my - 1, 17, 19, '#f0f0e0'); R(mx - 6, my + 2, 13, 16, '#3a8a4a');
-  R(mx - 6, my - 14, 13, 13, PAL.out); R(mx - 5, my - 13, 11, 11, PAL.skin);
-  R(mx - 6, my - 16, 13, 4, PAL.out); R(mx - 5, my - 15, 11, 3, '#3a6a3a'); R(mx - 8, my - 13, 17, 2, '#2a5a2a');
-  R(mx - 3, my - 9, 1, 2, PAL.out); R(mx + 3, my - 9, 1, 2, PAL.out);
-  R(mx - 3, my - 6, 7, 2, '#6a4020');
-  R(mx - 1, my - 4, 3, 1, '#a04030');
-  // Theke
-  R(x0, y0 + h - 12, w, 12, PAL.out); R(x0 + 1, y0 + h - 11, w - 2, 10, PAL.wood); R(x0 + 1, y0 + h - 11, w - 2, 2, PAL.woodHi);
-  R(mx + 14, y0 + h - 16, 8, 5, PAL.out); R(mx + 15, y0 + h - 15, 6, 3, PAL.y1);
+  // höchste Stufe funkelt
+  if (lv >= 4) for (let k = 0; k < 3; k++) {
+    const ph = (t * 1.3 + k / 3) % 1; if (ph > 0.35) continue;
+    const a = hash(k, Math.floor(t * 1.3 + k / 3)) * 6.283, d = 16 + k * 3, sx = Math.round(cx + Math.cos(a) * d), sy = Math.round(cy + Math.sin(a) * d * 0.8);
+    R(sx - 2, sy, 5, 1, '#fff'); R(sx, sy - 2, 1, 5, '#fff'); R(sx, sy, 1, 1, T.hi);
+  }
+}
+function drawPlaque(u, i, x, y, w, h) {
+  const lv = save.up[u.id], T = TIER[lv], max = lv >= umax(u), cost = max ? 0 : COST[lv], afford = !max && save.money >= cost;
+  const fl = ui.flash && ui.flash.i === i && t - ui.flash.t < 0.45 ? ui.flash : null;
+  const sw = fl && fl.ok ? Math.round(Math.sin((t - fl.t) * 30) * 3 * (1 - (t - fl.t) / 0.45)) : fl ? Math.round(Math.sin((t - fl.t) * 60) * 2) : 0;
+  const nx = x + (w >> 1), bg = '#2c1c10', px0 = x + 3 + sw, py0 = y + 9, pw = w - 6, ph = h - 11;
+  // Nagel und Schnur
+  line(nx, y + 2, px0 + 6, py0, '#c8b890'); line(nx, y + 2, px0 + pw - 7, py0, '#c8b890');
+  R(nx - 1, y + 1, 3, 3, PAL.out); R(nx - 1, y + 1, 2, 2, PAL.metal);
+  // Tafel mit Rahmen in Stufenfarbe
+  R(px0 + 3, py0 + 3, pw, ph, 'rgba(0,0,0,0.3)');
+  ob(px0, py0, pw, ph, T.c); R(px0, py0, pw, 1, T.hi); R(px0 + 2, py0 + 2, pw - 4, ph - 4, bg);
+  if (lv >= 4) { R(px0 + 2, py0 + 2, pw - 4, 1, 'rgba(255,240,160,0.25)'); }
+  drawText(u.short, nx + sw, py0 + 4, 1, '#fff', PAL.out, 'center');
+  drawUpIcon(u.id, nx + sw, Math.round(py0 + 14 + (ph - 34) / 2), lv, bg);
+  // Stufen
+  const by = py0 + ph - 19;
+  for (let k = 0; k < umax(u); k++) { const bx = nx + sw - 14 + k * 7; R(bx, by, 6, 6, PAL.out); R(bx + 1, by + 1, 4, 4, k < lv ? TIER[k + 1].c : '#4a3a2a'); if (k < lv) R(bx + 1, by + 1, 4, 1, TIER[k + 1].hi); }
+  drawText(max ? 'MAX' : cost + ' €', nx + sw, py0 + ph - 11, 1, max ? TIER[4].hi : afford ? PAL.y1 : '#c06050', PAL.out, 'center');
+  if (fl) R(px0 + 2, py0 + 2, pw - 4, ph - 4, fl.ok ? 'rgba(255,255,255,0.3)' : 'rgba(255,60,40,0.3)');
+}
+function drawMerchantBig(mx, my) {
+  mx = Math.round(mx); my = Math.round(my);
+  const S = (x, y, w, h, c) => R(mx + x * 2, my + y * 2, w * 2, h * 2, c);
+  const happy = ui.flash && ui.flash.ok && t - ui.flash.t < 0.8;
+  const wave = Math.round(Math.sin(t * 3) * 1.5);
+  // Arme
+  S(-12, -1 + (happy ? -4 : 0), 4, 10, PAL.out); S(-11, 0 + (happy ? -4 : 0), 2, 8, '#f0f0e0'); S(-11, -1 + (happy ? -4 : 0), 2, 2, PAL.skin);
+  S(9, -4 + wave, 4, 10, PAL.out); S(10, -3 + wave, 2, 8, '#f0f0e0'); S(10, -5 + wave, 2, 3, PAL.skin); S(9, -6 + wave, 4, 2, PAL.out);
+  // Körper
+  S(-9, -2, 19, 20, PAL.out); S(-8, -1, 17, 19, '#f0f0e0'); S(-6, 2, 13, 16, '#3a8a4a'); S(-5, 3, 11, 1, '#5cc24e');
+  // Kopf
+  S(-6, -14, 13, 13, PAL.out); S(-5, -13, 11, 11, PAL.skin); S(-5, -13, 11, 1, '#f8d8b0');
+  S(-6, -16, 13, 4, PAL.out); S(-5, -15, 11, 3, '#3a6a3a'); S(-8, -13, 17, 2, '#2a5a2a');
+  if (t % 3.5 > 0.12) { S(-3, -9, 1, 2, PAL.out); S(3, -9, 1, 2, PAL.out); } else { S(-3, -8, 1, 1, PAL.out); S(3, -8, 1, 1, PAL.out); }
+  S(-3, -6, 7, 2, '#6a4020');
+  if (happy) { S(-2, -4, 5, 2, '#a04030'); S(-1, -4, 3, 1, '#fff'); } else S(-1, -4, 3, 1, '#a04030');
 }
 function drawShop() {
   R(0, 0, LW, LH, '#2a1c10');
-  const w = Math.min(LW - 10, 260), x0 = Math.round((LW - w) / 2);
-  let y = safeT + 6;
-  const showScene = LH >= 420;
-  if (showScene) { drawMerchantScene(x0, y, w, 64); y += 68; }
-  drawText('HÄNDLER', LW / 2, y + 2, 2, PAL.y1, PAL.out, 'center');
-  drawText('KONTO: ' + save.money + ' €', LW / 2, y + 20, 1, '#fff', PAL.out, 'center');
-  y += 32;
+  const btnH = 28, btnY = LH - safeB - btnH - 6, ctrY = btnY - 24, wallY = safeT + 22;
+  // Bretterwand
+  R(0, wallY, LW, ctrY - wallY, '#7a4e2a');
+  for (let y = wallY, row = 0; y < ctrY; y += 9, row++) {
+    R(0, y, LW, 1, '#5a3618'); R(0, y + 1, LW, 1, '#8a5c34');
+    for (let x = (row % 2) * 37 + 12; x < LW; x += 74) R(x, y + 1, 1, 8, '#5a3618');
+  }
+  R(0, wallY, LW, 4, PAL.woodDk); R(0, wallY + 4, LW, 1, PAL.out);
+  // Kopfzeile
+  drawText('HÄNDLER', 6, safeT + 4, 2, PAL.y1, PAL.out);
+  drawText(save.money + ' €', LW - 6, safeT + 4, 2, '#fff', PAL.out, 'right');
+  // Upgrade-Tafeln an der Wand (3 x 3)
+  const cw = (LW - 8) / 3, gy0 = wallY + 8, gy1 = ctrY - 44, chh = Math.min(100, Math.floor((gy1 - gy0) / 3));
   ui.rows = [];
-  const rh = Math.min(30, Math.floor((LH - y - safeB - 46) / UPG.length));
   UPG.forEach((u, i) => {
-    const lv = save.up[u.id], max = lv >= umax(u), cost = max ? 0 : COST[lv], afford = !max && save.money >= cost;
-    const ry = y + i * rh;
-    const flash = ui.flash && ui.flash.i === i && t - ui.flash.t < 0.4;
-    panel(x0, ry, w, rh - 3);
-    if (flash) R(x0 + 2, ry + 2, w - 4, rh - 7, ui.flash.ok ? 'rgba(120,255,120,0.35)' : 'rgba(255,80,60,0.4)');
-    drawText(u.name, x0 + 6, ry + 4, 1, '#fff');
-    if (rh >= 26) drawText(u.desc, x0 + 6, ry + 14, 1, '#a8d8a0');
-    for (let k = 0; k < umax(u); k++) { const bx = x0 + w - 6 - (umax(u) - k) * 11; R(bx, ry + 3, 9, 9, PAL.out); R(bx + 1, ry + 4, 7, 7, k < lv ? PAL.y1 : '#3a5e3a'); if (k < lv) R(bx + 1, ry + 4, 7, 1, '#fff0a0'); }
-    drawText(max ? 'MAX' : cost + ' €', x0 + w - 6, ry + (rh >= 26 ? 15 : 4), 1, max ? '#9fe08a' : afford ? PAL.y1 : '#c06050', null, 'right');
-    ui.rows.push({ x: x0, y: ry, w, h: rh - 3, i });
+    const x = Math.round(4 + (i % 3) * cw), y = gy0 + ((i / 3) | 0) * chh, w = Math.round(4 + (i % 3 + 1) * cw) - x;
+    drawPlaque(u, i, x, y, w, chh);
+    ui.rows.push({ x, y, w, h: chh, i });
   });
-  { const lbl = 'WEITER', bw = textW(lbl, 2) + 32, bh = 28, bx = Math.round((LW - bw) / 2), by = Math.round(Math.min(LH - safeB - bh - 6, y + UPG.length * rh + 8));
-    panel(bx, by, bw, bh); drawText(lbl, LW / 2, by + 7, 2, '#9fe08a', PAL.out, 'center'); ui.done = { x: bx - 8, y: by - 6, w: bw + 16, h: bh + 12 }; }
+  // Händler hinter der Theke
+  drawMerchantBig(LW / 2, ctrY - 8);
+  R(0, ctrY, LW, 2, PAL.out); R(0, ctrY + 2, LW, 14, PAL.wood); R(0, ctrY + 2, LW, 2, PAL.woodHi);
+  for (let x = 10; x < LW; x += 22) R(x, ctrY + 5, 1, 11, PAL.woodDk);
+  R(0, ctrY + 16, LW, 2, PAL.out); R(0, ctrY + 18, LW, LH - ctrY - 18, '#2a1c10');
+  // Kasse auf der Theke
+  const kx = Math.round(LW / 2 + 36); ob(kx, ctrY - 9, 16, 9, '#4a4e54'); R(kx, ctrY - 9, 16, 2, PAL.metal); R(kx + 3, ctrY - 6, 10, 2, '#9fe08a');
+  for (let k = 0; k < 3; k++) { ob(LW / 2 - 50 + k * 2, ctrY - 3 - k * 3, 8, 2, PAL.y1); }
+  // Weiter
+  const lbl = 'WEITER', bw = textW(lbl, 2) + 32, bx = Math.round((LW - bw) / 2);
+  panel(bx, btnY, bw, btnH); drawText(lbl, LW / 2, btnY + 7, 2, '#9fe08a', PAL.out, 'center');
+  ui.done = { x: bx - 8, y: btnY - 6, w: bw + 16, h: btnH + 12 };
 }
 function shopTap(lx, ly) {
   if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; save.stones = wk.stones.map(o => ({ x: Math.round(o.x), y: Math.round(o.y), big: o.big })); storeSave(); state = 'weekend'; overAt = t; ui = {}; Snd.fanfare(); return; }
