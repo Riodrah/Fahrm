@@ -1655,7 +1655,7 @@ function drawMenu() {
   const sc = Math.max(2, Math.min(compact ? 6 : 7, Math.floor((LW - 24) / 29)));
   let y = compact ? safeT + 8 : Math.max(safeT + 10, Math.round(LH * 0.1));
   drawTitle('FAHRM', LW / 2, y + Math.round(Math.sin(t * 2.5) * 2), sc);
-  y += 7 * sc + 14;
+  y += 7 * sc + (compact ? 14 : 30);
   const pw = Math.min(LW - 12, 150), ph = 31;
   panel((LW - pw) / 2, y, pw, ph);
   drawText('WOCHE ' + save.week, LW / 2, y + 6, 1, '#fff', PAL.out, 'center');
