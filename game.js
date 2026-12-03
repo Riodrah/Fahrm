@@ -1716,7 +1716,7 @@ function drawIntro() {
 function summaryLines() {
   const m = mode(), tot = COLS * ROWS;
   if (m === 'plow') return [endReason === 'done' ? 'ALLES GEPFLÜGT!' : 'FEIERABEND!', [['GEPFLÜGT: ' + Math.floor(100 * cellCount(PLOWED) / tot) + '%', '#fff'], ['STEINE: ' + wk.stonesCollected, '#fff'], ['SAMEN: ' + wk.seeds, '#9fe08a']]];
-  if (m === 'sow') { const pl = cellCount(PLOWED) + cellCount(SPROUT); return [endReason === 'noseed' ? 'KEINE SAAT MEHR!' : 'GESÄT!', [['BEPFLANZT: ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, pl)) + '%', '#9fe08a'], ['VOM ACKER', '#bbb'], ['SAMEN ÜBRIG: ' + wk.seeds, '#fff']]]; }
+  if (m === 'sow') { const pl = cellCount(PLOWED) + cellCount(SPROUT); return [endReason === 'noseed' ? 'KEINE SAAT MEHR!' : 'GESÄT!', [['BEPFLANZT: ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, pl)) + '%', '#9fe08a'], ['SAMEN ÜBRIG: ' + wk.seeds, '#fff']]]; }
   if (m === 'bale') return [endReason === 'done' ? 'ALLES GEPRESST!' : 'FEIERABEND!', [['BALLEN: ' + wk.balesDelivered, PAL.y1], ['BONUS: ' + wk.balesDelivered * BALE_BONUS + ' €', '#9fe08a']]];
   if (m === 'harvest') return [endReason === 'broken' ? 'KAPUTT!' : endReason === 'done' ? 'FELD FERTIG!' : endReason === 'full' ? 'HÄNGER VOLL!' : 'FEIERABEND!', [['KORN: ' + Math.floor(wk.harvest), PAL.y1], ['IM TANK VERLOREN: ' + Math.floor(cb.tank), '#bbb']]];
   return ['ANGEKOMMEN!', [['HÄNGER: ' + drv.trailers + ' / ' + wk.trailersStart, drv.trailers ? '#fff' : PAL.redHi], ['KORN: ' + Math.round(wk.harvest * drv.trailers / wk.trailersStart), PAL.y1]]];
@@ -1724,10 +1724,10 @@ function summaryLines() {
 function drawDayEnd() {
   R(0, 0, LW, LH, 'rgba(8,16,4,0.5)');
   const [title, lines] = summaryLines();
-  const pw = Math.min(LW - 16, 190), ph = 44 + lines.length * 13;
+  const pw = Math.min(LW - 8, Math.max(190, textW(title, 2) + 16)), ph = 44 + lines.length * 13, ts = textW(title, 2) <= pw - 10 ? 2 : 1;
   const x = Math.round((LW - pw) / 2), y = Math.round(Math.max(safeT + 30, (LH - ph) / 2 - 10));
   panel(x, y, pw, ph);
-  drawText(title, LW / 2, y + 8, 2, '#ffb347', PAL.out, 'center');
+  drawText(title, LW / 2, y + (ts === 2 ? 8 : 11), ts, '#ffb347', PAL.out, 'center');
   lines.forEach(([s, c], i) => drawText(s, LW / 2, y + 30 + i * 13, 1, c, PAL.out, 'center'));
   if (t - overAt > 1 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = WEITER', LW / 2, y + ph + 8, 1, '#fff', PAL.out, 'center');
 }
