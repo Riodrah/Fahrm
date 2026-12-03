@@ -17,7 +17,7 @@ const UNLOAD_RATE = 420, UNLOAD_DIST = 58;
 const LIVES = 3;
 const PLOW_SKEW = 0.2;                               // Schräglage des Pflugs
 const BALE_CELLS = 28, BALE_TIME = 70, BALE_BONUS = 10;   // Freitag: Stroh pressen
-const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 75;
+const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 55;
 const KORN_PER_EURO = 4;
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
 const TRAILER_CAP = 1000;                            // Korn pro Hänger
@@ -62,7 +62,7 @@ const speedMul = () => 0.7 + 0.12 * save.up.tempo;
 const tankMax = () => 400 + 120 * save.up.tank;
 const headerHalf = () => 13 + 3 * save.up.maehwerk;
 const plowHalf = () => 15 + 3 * save.up.grubber;
-const seedsPerStone = () => 1 + save.up.samen;
+const seedsPerStone = () => (1 + save.up.samen) / 3;
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * TRAILER_CAP;
 const curTrailer = () => trailers[Math.min(trailers.length - 1, Math.floor(wk.harvest / TRAILER_CAP))];
@@ -468,7 +468,7 @@ function newWeek() {
     .map(o => ({ x: o.x, y: o.y, big: !!o.big }));
   const fresh = makeStones(Math.round(COLS * ROWS / 45) + Math.min(10, (save.week - 1) * 2)).filter(n => !old.some(o => Math.hypot(o.x - n.x, o.y - n.y) < 24));
   wk = { cells: new Uint8Array(COLS * ROWS), stones: old.concat(fresh),
-         seeds: 6, stonesCollected: 0, harvest: 0, delivered: 0, trailersLeft: trailerCount(), trailersStart: trailerCount(), earned: 0 };
+         seeds: 2, seedFrac: 0, stonesCollected: 0, harvest: 0, delivered: 0, trailersLeft: trailerCount(), trailersStart: trailerCount(), earned: 0 };
 }
 function demoWeek() { setFieldSize(save.up.feld); wk = { cells: new Uint8Array(COLS * ROWS).fill(WHEAT), stones: [], seeds: 0, harvest: 0 }; }
 const cellCount = st => wk.cells.reduce((a, v) => a + (v === st ? 1 : 0), 0);
@@ -838,11 +838,11 @@ function plowWork(dt, fx, fy, rx, ry, playing) {
     if (Math.abs(lx) > w + 4 || bk < 9 || bk > 27) continue;
     wk.stones.splice(i, 1);
     if (!playing) continue;
-    const got = seedsPerStone();
+    wk.seedFrac = (wk.seedFrac || 0) + seedsPerStone() + 1e-6;
+    const got = Math.floor(wk.seedFrac); wk.seedFrac -= got;
     wk.seeds += got; wk.stonesCollected++;
-    addFloat(s.x, s.y - 10, '+' + got + ' SAMEN', '#9fe08a');
-    burst(s.x, s.y, 12, [PAL.stone, PAL.stoneHi, '#9fe08a', '#5cc24e']);
-    Snd.pling();
+    if (got) { addFloat(s.x, s.y - 10, '+' + got + ' SAMEN', '#9fe08a'); burst(s.x, s.y, 12, [PAL.stone, PAL.stoneHi, '#9fe08a', '#5cc24e']); Snd.pling(); }
+    else { burst(s.x, s.y, 10, [PAL.stone, PAL.stoneHi, PAL.stoneDk]); Snd.click(); }
   }
 }
 function harvestWork(dt, fx, fy, rx, ry, playing) {
