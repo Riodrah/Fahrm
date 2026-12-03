@@ -41,11 +41,11 @@ const UPG = [
   { id: 'wecker', short: 'WECKER', name: 'WECKER', desc: 'FRÜHER AUFSTEHEN' },
   { id: 'haenger', short: 'HÄNGER', name: 'HÄNGER', desc: '+1 HÄNGER (300 KORN)' },
   { id: 'tank', short: 'TANK', name: 'KORNTANK', desc: 'MEHR PLATZ IM TANK' },
+  { id: 'maehwerk', short: 'MÄHWERK', name: 'MÄHWERK', desc: 'BREITER ERNTEN' },
   { id: 'tempo', short: 'TEMPO', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
-  { id: 'samen', short: 'SAAT', name: 'SAAT', desc: 'GRÖSSERER SÄRADIUS' },
   { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
   { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' },
-  { id: 'maehwerk', short: 'MÄHWERK', name: 'MÄHWERK', desc: 'BREITER ERNTEN' },
+  { id: 'samen', short: 'SAAT', name: 'SAAT', desc: 'GRÖSSERER SÄRADIUS' },
   { id: 'ballen', short: 'BALLEN', name: 'BALLENHÄNGER', desc: '+1 BALLENHÄNGER (4 BALLEN)' },
   { id: 'leer2', short: '', name: '', desc: '', empty: true }    // freier Platz
 ];
