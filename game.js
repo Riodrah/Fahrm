@@ -1853,12 +1853,12 @@ function spawnCar(lane, wy, sp) {
   const c = { type: 'car', lane, to: lane, x: laneX(lane), wy, s: sp, base: sp, vx: 0, dir: lane < 2 ? -1 : 1, col: pick(CAR_COLS), blink: 0, cool: rnd(1, 3) };
   drv.obs.push(c); return c;
 }
-// ab und zu blinkt ein Auto auf der äußeren Spur aus dem Nichts rechts und hält am Bordstein
+// in der Stadt blinkt ab und zu ein Auto auf der äußeren Spur aus dem Nichts rechts und hält am Bordstein
 function maybePark(o, dt) {
   if (o.truck || o.bike || o.exit || o.cutIn != null || o.lane == null || o.to !== o.lane || !(o.lane === 3 || o.lane === 0)) return false;
   const rel = o.wy - drv.dist;
-  if (rel < 70 || rel > 260 || drv.dist < ruralEnd() + RTAPER || o.wy > drv.D - 140) return false;
-  if (Math.random() > dt * 0.035) return false;
+  if (rel < 70 || rel > 260 || o.wy < cityAt() + 20 || o.wy > drv.D - 140) return false;   // nur in der Stadt
+  if (Math.random() > dt * 0.07) return false;
   o.park = { ph: 'blink', t: rnd(0.7, 1.2), side: o.dir > 0 ? 1 : -1 };
   return true;
 }
