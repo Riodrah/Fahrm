@@ -21,7 +21,7 @@ const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 20;
 const KORN_PER_EURO = 2;
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
 const TRAILER_CAP = 300;                             // Korn pro Hänger
-const ROT_STEPS = 32, SPR = 96, RSPR = 136;
+const ROT_STEPS = 32, SPR = 128, RSPR = 182;
 const EARTH = 0, PLOWED = 1, SPROUT = 2, WHEAT = 3, STUBBLE = 4, BALED = 5;
 
 const DAYS = [
@@ -44,7 +44,7 @@ const UPG = [
   { id: 'grubber', short: 'PFLUG', name: 'PFLUG', desc: 'BREITER PFLÜGEN' },
   { id: 'samen', short: 'SAAT', name: 'SAAT', desc: 'GRÖSSERER SÄRADIUS' },
   { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
-  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' },
+  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+15 ROAD RAGE' },
   { id: 'wecker', short: 'WECKER', name: 'WECKER', desc: 'FRÜHER AUFSTEHEN' },
   { id: 'ballen', short: 'BALLEN', name: 'BALLENHÄNGER', desc: '+1 BALLENHÄNGER (4 BALLEN)' },
   { id: 'leer2', short: '', name: '', desc: '', empty: true }    // freier Platz
@@ -66,15 +66,15 @@ const storeSave = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
 const HS_KEY = 'fahrm_highscore';
 const getHigh = () => parseInt(localStorage.getItem(HS_KEY) || '0', 10) || 0;
 const newGame = () => ({ week: 1, money: 0, up: defUp(), stones: [], finaleDone: false });
-const speedMul = () => 0.7 + 0.12 * save.up.tempo;
-const tankMax = () => 100 + 100 * save.up.tank;
-const headerHalf = () => 13 + 3 * save.up.maehwerk;
-const plowHalf = () => 15 + 3 * save.up.grubber;
+const speedMul = () => 0.7 + 0.2 * save.up.tempo;
+const tankMax = () => 100 + 125 * save.up.tank;
+const headerHalf = () => 13 + 6 * save.up.maehwerk;
+const plowHalf = () => 15 + 6 * save.up.grubber;
 const stoneSz = o => o.sz || (o.big ? 2 : 1);
-const sowUnits = () => 6 + save.up.samen;              // Säreihen der Maschine: jede Saat-Stufe +1 Reihe
+const sowUnits = () => 6 + 2 * save.up.samen;          // Säreihen der Maschine: jede Saat-Stufe +2 Reihen
 const laneGap = () => sowUnits() * CELL;               // Arbeitsbreite = Spurabstand
 const seedR = () => laneGap() / 2;
-const plowPull = () => 1 - 0.15 * save.up.spur;
+const plowPull = () => 1 - 0.2 * save.up.spur;
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * TRAILER_CAP;
 // nächster Hänger, in den noch Korn passt
@@ -84,7 +84,7 @@ const baleCells = () => COLS * ROWS * 0.9 / maxBales();    // so viele Stoppelfe
 const freeBaleTrailer = () => { let best = null, bd = 1e9; for (const tr of trailers) { if (tr.bales >= BALES_PER_TRAILER) continue; const d = Math.hypot(tr.x - cb.x, tr.y - cb.y); if (d < bd) { bd = d; best = tr; } } return best; };
 const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
 const hitDamage = () => 25.01;                       // 4 Treffer = 1 Hänger weg
-const rageMax = () => 10 + 10 * save.up.panzer;
+const rageMax = () => 10 + 15 * save.up.panzer;
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
 const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
 const baleEur = () => BALE_BONUS;
@@ -728,7 +728,7 @@ function rotFine(key, build, a) {
   if (r) { ROTC.delete(k); ROTC.set(k, r); return r; }
   let b = BASES[key]; if (!b) { const c = build(); b = BASES[key] = c.getContext('2d').getImageData(0, 0, SPR, SPR).data; }
   r = rotateSprite(null, i * Math.PI * 2 / ROT_FINE, b);
-  ROTC.set(k, r); if (ROTC.size > 160) ROTC.delete(ROTC.keys().next().value);
+  ROTC.set(k, r); if (ROTC.size > 110) ROTC.delete(ROTC.keys().next().value);
   return r;
 }
 // Lenkeinschlag fürs Bild aus der tatsächlichen Drehung ableiten (geglättet)
@@ -2263,7 +2263,7 @@ function drawHUD() {
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
     { // Road Rage – ganz unten im Bild, groß mit großer Flamme
-      const H = 24, mx = rageMax(), X = 30, bw = Math.round((LW - X - 6) * mx / (10 + 10 * MAXLV)), y = LH - safeB - H - 6, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+      const H = 24, mx = rageMax(), X = 30, bw = Math.round((LW - X - 6) * mx / (10 + 15 * MAXLV)), y = LH - safeB - H - 6, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       drawFlame(3, y + H - 30 - (Math.floor(t * 8) % 2) * 2, 3);
       R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
       const fw = Math.round(bw * f);
