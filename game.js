@@ -1363,7 +1363,9 @@ function updateSow(dt) {
   if (!sow.leave && wk.seeds <= 0) { sowLeave('noseed'); Snd.buzz(); }
   if (sow.leave) {
     const L = sow.leave; L.t += dt;
-    if (driveHome(L, dt, Math.max(sow.speed, 60) * 1.5, 3.5)) { Snd.engineOff(); endDay(L.reason); return; }
+    // erst in der Scheune wird die Zeit vorgespult
+    if (L.inBarn) { L.inBarn.t += dt; if (L.inBarn.t >= 2) endDay(L.reason); return; }
+    if (driveHome(L, dt, BASE_SPEED, 3.5)) { Snd.engineOff(); const p0 = dayPlay(); L.inBarn = { t: 0, p0 }; return; }
     cb.x = L.x; cb.y = L.y; cb.a = L.a;
     return;
   }
@@ -1782,7 +1784,9 @@ function dayProgress() {
 function dayPlay() {
   const m = mode();
   if (state === 'intro') return m === 'drive' ? 0.02 : 0;
-  if (m === 'sow') return sow.leave ? sow.leave.p0 + (1 - sow.leave.p0) * clamp(1 - homeLeft(sow.leave) / sow.leave.d0, 0, 1) : clamp(sow.d / (sow.len || 1), 0, 1) * 0.88;
+  if (m === 'sow') { const L = sow.leave; if (!L) return clamp(sow.d / (sow.len || 1), 0, 1) * 0.8;
+    if (L.inBarn) return L.inBarn.p0 + (1 - L.inBarn.p0) * Math.min(1, L.inBarn.t / 1.8);
+    return L.p0 + (0.96 - L.p0) * (1 - Math.exp(-L.t / 5)); }   // Heimfahrt: Zeit läuft weiter, Vorspulen erst in der Scheune
   if (m === 'bale') return baler.home ? baler.home.p0 + (1 - baler.home.p0) * clamp(1 - homeLeft(baler) / baler.home.d0, 0, 1) : clamp(baler.d / (sow.len || 1), 0, 1) * 0.88;
   if (m === 'drive') return drv.turn ? drv.turn.p0 + (1 - drv.turn.p0) * Math.min(1, drv.turn.t / 2) : (drv.outro ? 13 / 16 + 3 / 16 * clamp((drv.dist - drv.D) / FAB_OFF, 0, 1) : clamp(drv.dist / drv.D, 0, 1) * 13 / 16);
   if (cb.home && (m === 'plow' || m === 'harvest')) return cb.home.p0 + (1 - cb.home.p0) * Math.min(1, cb.home.t / 1.8);
