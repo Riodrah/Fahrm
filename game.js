@@ -1118,7 +1118,9 @@ const drv = { dist: 0, D: 6000, v: 75, px: 0, vx: 0, hist: [], trailers: 4, dmg:
               nCar: 0, nDeer: 0, nPed: 0, nZebra: 0, nWalk: 0, cityTold: false };
 const CAR_COLS = ['#d23c3c', '#3c6ed2', '#e0e0e0', '#3a3a3a', '#e8c03a', '#3ca050', '#a050c0', '#e07a2a'];
 const SHIRTS = ['#d23c3c', '#3c6ed2', '#e8c03a', '#3ca050', '#a050c0', '#f0f0f0', '#e07a2a'];
-const cityAt = () => drv.D * (12 - DAY_START) / 13;
+const ruralEnd = () => drv.D / 3;          // bis hier Feldweg über die Wiese
+const RTAPER = 90;                           // Übergang Feldweg -> Landstraße
+const cityAt = () => drv.D * 2 / 3;          // ab hier Stadt
 const PY = () => Math.round(LH * 0.62);
 const scrY = wy => PY() - (wy - drv.dist);
 function roadGeom() { const RW = Math.min(156, LW - 36); return { x0: Math.round(LW / 2), RW, L: Math.round(LW / 2 - RW / 2), R: Math.round(LW / 2 + RW / 2) }; }
@@ -1137,8 +1139,10 @@ function resetDrive() {
   const { x0, RW } = roadGeom();
   Object.assign(drv, { th: 0, st: 0, lat: 0, tr: Array.from({ length: wk.trailersStart }, () => ({ phi: 0, w: 0 })), tp: [] });
   Object.assign(drv, { dist: 0, px: x0 + RW * 0.125, vx: 0, splats: [], hist: [], trailers: wk.trailersStart, rage: rageMax(), turn: null, outro: null, v: 75, th: 0, st: 0, lat: 0, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
-                       nCar: 120, nDeer: 400, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, cityTold: false });
+                       nCar: 120, nDeer: 400, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, nHare: 160, nTree: 60, cityTold: false });
   trainPos();
+  // Wiese am Anfang gleich mit ein paar Bäumen
+  for (let wy = 140; wy < spawnAhead(); wy += rnd(60, 120)) spawnTree(wy);
 }
 // Hänger hängen an der Kupplung des Vordermanns: Deichsellänge 16, Hänger bis zur nächsten Kupplung 12
 const HITCH_T = 13, BAR = 16, TAIL = 12;
@@ -1154,6 +1158,20 @@ function trainPos() {
 const trailerWy = i => drv.tp[i] ? drv.tp[i].wy : drv.dist - 30 * (i + 1);
 const trailerX = i => drv.tp[i] ? drv.tp[i].x : drv.px;
 function spawnAhead() { return drv.dist + PY() + 40; }
+function spawnTree(wy) {
+  const { x0, L, R: Rr } = roadGeom();
+  let x = rnd(L + 12, Rr - 12);
+  if (Math.abs(x - x0) < 22 && Math.random() < 0.6) x = x0 + (x < x0 ? -1 : 1) * rnd(26, 50);   // seltener mitten auf dem Weg
+  drv.obs.push({ type: 'tree', x: clamp(x, L + 12, Rr - 12), wy, s: 0, vx: 0, r: 5 + ((Math.random() * 3) | 0) });
+}
+// Hase: hoppelt in kleinen Sprüngen schräg übers Feld
+function hareAI(o, dt) {
+  o.ph = (o.ph || 0) + dt;
+  if (Math.random() < dt * 0.4) { o.hx = -o.hx; o.dir = Math.sign(o.hx); }
+  const c = o.ph % 0.55, jump = c < 0.3;
+  o.vx = jump ? o.hx : 0; o.s = jump ? o.hs : 0;
+  o.hop = jump ? Math.sin(c / 0.3 * Math.PI) * 4 : 0;
+}
 // Woche 1–2 etwas weniger los, ab Woche 3 wie bisher, danach jede Woche mehr
 function trafficLevel() {
   const w = save.week, f = w <= 3 ? 0.7 + 0.15 * (w - 1) : Math.min(2.6, 1 + 0.15 * (w - 3));
@@ -1197,7 +1215,17 @@ function updateDrive(dt) {
   if (city && !drv.cityTold) { drv.cityTold = true; addFloat(drv.px, drv.dist + 40, 'STADT!', '#fff', true); }
   const step = drv.v * dt;
   const ahead = spawnAhead();
-  if (ahead < drv.D - 40) {
+  const RE = ruralEnd(), roadOK = drv.dist > RE + RTAPER + (LH - PY()) + 60;
+  if (ahead < RE - 10) {
+    // Feldweg: Bäume und Hasen
+    if ((drv.nTree -= step) <= 0) { drv.nTree = rnd(55, 115) / Math.sqrt(diff); spawnTree(ahead + rnd(0, 30)); }
+    if ((drv.nHare -= step) <= 0) {
+      drv.nHare = rnd(150, 260) / diff;
+      const n = Math.random() < 0.3 ? 2 : 1;
+      for (let k = 0; k < n; k++) { const d = Math.random() < 0.5 ? -1 : 1; drv.obs.push({ type: 'hare', x: rnd(L + 14, Rr - 14), wy: ahead + rnd(0, 40) + k * 14, s: 0, vx: 0, hx: d * rnd(20, 34), hs: rnd(-34, 14), dir: d, ph: rnd(0, 0.5) }); }
+    }
+  }
+  if (ahead < drv.D - 40 && roadOK) {
     // Autos
     if ((drv.nCar -= step) <= 0) {
       drv.nCar = (city ? rnd(70, 130) : rnd(110, 200)) / diff;
@@ -1210,7 +1238,7 @@ function updateDrive(dt) {
       const free = [2, 3].filter(k => !trainInLane(k));
       if (free.length) { const c = spawnCar(pick(free), drv.dist - (LH - PY()) - 20, drv.v * rnd(1.5, 1.8)); if (c) c.cutIn = rnd(40, 70); }
     }
-    if (!city && (drv.nDeer -= step) <= 0) {
+    if (!city && ahead > RE + RTAPER && (drv.nDeer -= step) <= 0) {
       drv.nDeer = rnd(450, 850) / diff;
       const fromL = Math.random() < 0.5, dir = fromL ? 1 : -1, wy = ahead + rnd(30, 90), trig = rnd(185, 235);
       const herd = Math.random() < 0.35 ? 2 : 1;
@@ -1238,6 +1266,7 @@ function updateDrive(dt) {
   for (let i = drv.obs.length - 1; i >= 0; i--) {
     const o = drv.obs[i];
     if (o.type === 'deer' && !o.hit) deerAI(o, dt);
+    if (o.type === 'hare' && !o.hit) hareAI(o, dt);
     if (isCar(o) && o.lane != null) carAI(o, dt);
     if (o.wait > 0) { if (scrY(o.wy) > -20) o.wait -= dt; }
     else { o.x += o.vx * dt; o.wy += o.s * dt; }
@@ -1246,7 +1275,7 @@ function updateDrive(dt) {
     const sy = scrY(o.wy);
     if (sy > LH + 60 || sy < -400 || o.x < -60 || o.x > LW + 60) { drv.obs.splice(i, 1); continue; }
     if (o.type === 'walker' || o.hit) continue;
-    const hw = o.type === 'car' ? 7 : o.type === 'deer' ? 6 : 2, hh = o.type === 'car' ? 12 : o.type === 'deer' ? 4 : 3;
+    const hw = o.type === 'car' ? 7 : o.type === 'deer' ? 6 : o.type === 'tree' ? o.r - 1 : 2, hh = o.type === 'car' ? 12 : o.type === 'deer' ? 4 : o.type === 'tree' ? o.r - 1 : 3;
     let trHit = false;
     for (let k = 0; k < drv.trailers && !trHit; k++) trHit = Math.abs(o.x - trailerX(k)) < hw + 8 && Math.abs(o.wy - trailerWy(k)) < hh + 10;
     const tHit = !trHit && Math.abs(o.x - drv.px) < hw + 7 && Math.abs(o.wy - drv.dist) < hh + 12;
@@ -1363,9 +1392,9 @@ function drawSplat(x, sy, sd) {
 }
 function rageSmash(o) {
   drv.rage--; o.dead = true;
-  const car = o.type === 'car', sy = scrY(o.wy);
-  drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0, car: car ? o.col : null });
-  const cols = car ? [o.col, PAL.metal, '#ffb030', '#ff6020', PAL.glassHi] : ['#b41c1c', '#e04848', '#6a0c0c', '#ff9a30'];
+  const car = o.type === 'car', tree = o.type === 'tree', sy = scrY(o.wy);
+  drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0, car: car ? o.col : null, tree });
+  const cols = car ? [o.col, PAL.metal, '#ffb030', '#ff6020', PAL.glassHi] : tree ? ['#2f7a2a', '#4fa040', '#1e4a1a', '#8a5a2a'] : ['#b41c1c', '#e04848', '#6a0c0c', '#ff9a30'];
   for (let j = 0; j < (car ? 26 : 16); j++) parts.push({ x: o.x + rnd(-4, 4), y: sy + rnd(-4, 4), vx: rnd(-60, 60), vy: rnd(-60, 60), life: rnd(0.3, 0.8), col: pick(cols), screen: true });
   if (car) { Snd.crash(); shake = 0.35; vibrate([40, 30, 60]); } else { shake = 0.15; vibrate(50); }
   Snd.splat();
@@ -1395,6 +1424,8 @@ function driveHit(o) {
   const away = o.x < drv.px ? -1 : 1;
   if (o.type === 'car') { o.vx = away * 60; o.spin = 0.01; o.s = o.s * 0.3; }
   else if (o.type === 'deer') { o.vx = away * 120; }
+  else if (o.type === 'tree') { o.vx = 0; o.shake = 0.5; burst(o.x, scrY(o.wy), 10, ['#2f7a2a', '#4fa040', '#1e4a1a']); parts.forEach(q => { if (q.x === o.x) q.screen = true; }); }
+  else if (o.type === 'hare') { o.vx = away * 90; o.s = 0; }
   else { o.vx = away * 70; addFloat(o.x, o.wy + 10, 'HEY!', '#fff'); }
   if (drv.inv > 0) return;
   drv.inv = 1.0; shake = 0.4; Snd.crash(); vibrate(120);
@@ -1675,6 +1706,22 @@ function drawCar(x, sy, col, dir, spin, o) {
     R(bx, sy - 12, 2, 2, '#ffa020'); R(bx, sy + 10, 2, 2, '#ffa020');
   }
 }
+function drawHare(x, sy, dir, hop) {
+  x = Math.round(x); sy = Math.round(sy);
+  const y = sy - Math.round(hop);
+  R(x - 3, sy + 2, 7, 2, 'rgba(0,0,0,0.25)');                       // Schatten bleibt am Boden
+  R(x - 4, y - 2, 8, 5, PAL.out); R(x - 3, y - 1, 6, 3, '#9a8468'); R(x - 3, y + 1, 6, 1, '#c8b494');
+  const hx = dir > 0 ? x + 3 : x - 5;
+  R(hx - 1, y - 3, 4, 4, PAL.out); R(hx, y - 2, 2, 2, '#9a8468'); R(hx + (dir > 0 ? 1 : 0), y - 2, 1, 1, PAL.out);
+  R(hx + (dir > 0 ? 0 : 1), y - 7, 1, 4, PAL.out); R(hx + (dir > 0 ? 1 : 0) + (dir > 0 ? 0 : 0), y - 6, 1, 3, '#b8a080');   // Ohren
+  R(dir > 0 ? x - 5 : x + 4, y - 1, 2, 2, '#fff');                     // Puschel
+  if (!hop) { R(x - 2, y + 2, 1, 1, PAL.out); R(x + 2, y + 2, 1, 1, PAL.out); }
+}
+function drawStump(x, sy, sd) {
+  x = Math.round(x); sy = Math.round(sy);
+  for (let k = 0; k < 8; k++) { const a = hash(sd, k) * 6.283, d = 4 + hash(k, sd) * 8; R(Math.round(x + Math.cos(a) * d), Math.round(sy + Math.sin(a) * d * 0.8), 2, 2, k % 3 ? '#2f7a2a' : '#4fa040'); }
+  R(x - 3, sy - 2, 7, 5, PAL.out); R(x - 2, sy - 1, 5, 3, '#8a5a2a'); R(x - 1, sy, 3, 1, '#c8955a');
+}
 function drawDeer(x, sy, dir, anim) {
   x = Math.round(x); sy = Math.round(sy);
   const leg = Math.floor(anim * 10) % 2;
@@ -1762,6 +1809,28 @@ function drawFactory(x, by) {
     g.fillStyle = 'rgba(220,220,225,' + (0.75 * (1 - ph)).toFixed(2) + ')'; g.fillRect(px - rr, py - rr, rr * 2, rr * 2);
   }
 }
+// Feldweg über die Wiese und Übergang zur Landstraße (Bildschirm rY..LH)
+function drawRural(rY, off) {
+  const P = pats(), { x0, RW } = roadGeom(), RE = ruralEnd();
+  for (let y = rY; y < LH; y++) {
+    const wy = drv.dist + PY() - y;
+    if (wy >= RE) {   // Übergang: Weg wird zur Straße
+      const u = clamp((wy - RE) / RTAPER, 0, 1), k = u * u * (3 - 2 * u), hw = 15 + (RW / 2 - 15) * k;
+      const l = Math.round(x0 - hw), w = Math.round(hw * 2);
+      R(l - 2, y, w + 4, 1, '#7a6038'); R(l - 1, y, 1, 1, PAL.out); R(l + w, y, 1, 1, PAL.out);
+      fillPat(P.road, l, y, w, 1, off);
+      if (u < 0.35) for (let x = l; x < l + w; x += 2) if (hash(x, Math.floor(wy)) > u / 0.35) R(x, y, 2, 1, (x + Math.floor(wy)) % 5 ? '#a08050' : '#8a6a40');   // Erde geht in Asphalt über
+      if (u > 0.3) { R(l + 1, y, 1, 1, '#f0f0e0'); R(l + w - 2, y, 1, 1, '#f0f0e0'); R(x0 - 3, y, 2, 1, '#f0e070'); R(x0 + 1, y, 2, 1, '#f0e070'); }
+    } else {          // Feldweg: zwei Fahrspuren, Gras in der Mitte
+      const l = x0 - 14, iw = Math.floor(wy);
+      R(l - 2, y, 32, 1, '#7a6038');
+      R(l, y, 28, 1, '#a08050');
+      R(x0 - 11, y, 6, 1, '#8a6a40'); R(x0 + 5, y, 6, 1, '#8a6a40');
+      R(x0 - 3, y, 6, 1, hash(iw, 3) < 0.3 ? '#4a8a30' : '#5a9a3a');
+      if (hash(iw, 11) < 0.25) R(Math.round(l + hash(iw, 5) * 26), y, 1, 1, '#c8b088');   // Steinchen
+    }
+  }
+}
 function drawDriveWorld() {
   const P = pats(), { x0, RW, L, R: Rr } = roadGeom();
   let sh = 0; if (shake > 0) sh = Math.round(rnd(-3, 3) * shake * 2.5);
@@ -1774,19 +1843,20 @@ function drawDriveWorld() {
   // Gehwege in der Stadt
   fillPat(P.walk, L - 14, cityTop, 14, cityBot, off); fillPat(P.walk, Rr, cityTop, 14, cityBot, off);
   // Straße
-  const endY = clamp(Math.round(scrY(drv.D)), 0, LH);
-  fillPat(P.road, L, endY, RW, LH - endY, off);
-  R(L, cityBot, 1, LH - cityBot, '#f0f0e0'); R(Rr - 1, cityBot, 1, LH - cityBot, '#f0f0e0');
+  const endY = clamp(Math.round(scrY(drv.D)), 0, LH), rY = clamp(Math.round(scrY(ruralEnd() + RTAPER)), endY, LH);
+  fillPat(P.road, L, endY, RW, rY - endY, off);
+  R(L, cityBot, 1, Math.max(0, rY - cityBot), '#f0f0e0'); R(Rr - 1, cityBot, 1, Math.max(0, rY - cityBot), '#f0f0e0');
+  if (rY < LH) drawRural(rY, off);
   R(L - 1, endY, 1, Math.max(0, cityBot - endY), PAL.out); R(Rr, endY, 1, Math.max(0, cityBot - endY), PAL.out);
   if (endY > 0) drawCountry(endY, off);
   const wTop = drv.dist + PY() + 40, wBot = drv.dist - (LH - PY()) - 40;
   for (let k = Math.floor(wBot / 24); k <= Math.ceil(wTop / 24); k++) {
     const sy = Math.round(scrY(k * 24));
-    if (k * 24 < drv.D) { R(L + Math.round(RW / 4) - 1, sy, 2, 12, '#f0f0e0'); R(L + Math.round(RW * 3 / 4) - 1, sy, 2, 12, '#f0f0e0'); }
+    if (k * 24 < drv.D && k * 24 >= ruralEnd() + RTAPER + 12) { R(L + Math.round(RW / 4) - 1, sy, 2, 12, '#f0f0e0'); R(L + Math.round(RW * 3 / 4) - 1, sy, 2, 12, '#f0f0e0'); }
   }
-  { const ey = clamp(Math.round(scrY(drv.D)), 0, LH); R(x0 - 3, ey, 2, LH - ey, '#f0e070'); R(x0 + 1, ey, 2, LH - ey, '#f0e070'); }
+  { const ey = clamp(Math.round(scrY(drv.D)), 0, LH); R(x0 - 3, ey, 2, rY - ey, '#f0e070'); R(x0 + 1, ey, 2, rY - ey, '#f0e070'); }
   // rote Pfützen von Überfahrenem
-  for (const sp of drv.splats) { const sy = scrY(sp.wy); if (sy > -20 && sy < LH + 20) { if (sp.car) drawWreck(sp.x, sy, sp.seed, sp.car); else drawSplat(sp.x, sy, sp.seed); } }
+  for (const sp of drv.splats) { const sy = scrY(sp.wy); if (sy > -20 && sy < LH + 20) { if (sp.car) drawWreck(sp.x, sy, sp.seed, sp.car); else if (sp.tree) drawStump(sp.x, sy, sp.seed); else drawSplat(sp.x, sy, sp.seed); } }
   // Zebrastreifen
   for (const z of drv.zebras) { const sy = Math.round(scrY(z)); if (sy < -20 || sy > LH + 20) continue; for (let x = L + 3; x < Rr - 3; x += 7) R(x, sy - 7, 4, 14, '#f0f0e0'); }
   // Deko am Rand
@@ -1803,9 +1873,14 @@ function drawDriveWorld() {
       }
       if (k % 4 === 0) { R(L - 12, sy, 2, 2, PAL.out); R(Rr + 10, sy, 2, 2, PAL.out); R(L - 12, sy, 1, 1, '#fff6b0'); R(Rr + 10, sy, 1, 1, '#fff6b0'); }
     } else {
-      // Zaun
-      R(L - 7, sy, 1, 24, PAL.woodDk); R(Rr + 6, sy, 1, 24, PAL.woodDk);
-      R(L - 8, sy, 3, 3, PAL.wood); R(Rr + 5, sy, 3, 3, PAL.wood);
+      if (wy >= ruralEnd() + RTAPER) {   // Zaun an der Landstraße
+        R(L - 7, sy, 1, 24, PAL.woodDk); R(Rr + 6, sy, 1, 24, PAL.woodDk);
+        R(L - 8, sy, 3, 3, PAL.wood); R(Rr + 5, sy, 3, 3, PAL.wood);
+      } else for (let f = 0; f < 4; f++) {   // Blumen auf der Wiese
+        const fx = Math.round(hash(k, f + 20) * LW), fy = sy + Math.round(hash(f, k + 7) * 22);
+        if (Math.abs(fx - x0) < 18) continue;
+        R(fx, fy, 2, 2, ['#f0f0f0', '#ffe060', '#e07ab0', '#a0c0ff'][(hash(k, f) * 4) | 0]); R(fx, fy + 2, 1, 1, '#2f7a2a');
+      }
       for (const side of [0, 1]) {
         const h1 = hash(k * 2 + side, 77);
         if (h1 < 0.45) {
@@ -1830,6 +1905,8 @@ function drawDriveWorld() {
     const sy = scrY(o.wy);
     if (o.type === 'car') drawCar(o.x, sy, o.col, o.dir, o.spin, o);
     else if (o.type === 'deer') drawDeer(o.x, sy, o.vx ? (o.vx > 0 ? 1 : -1) : (o.dir || 1), o.anim);
+    else if (o.type === 'tree') { o.shake = Math.max(0, (o.shake || 0) - 1 / 60); drawTree(Math.round(o.x + (o.shake > 0 ? Math.sin(t * 50) * 2 : 0)), Math.round(sy), o.r); }
+    else if (o.type === 'hare') drawHare(o.x, sy, o.dir || 1, o.hop || 0);
     else drawPed(o.x, sy, o.col, o.anim, o.type === 'walker' && o.s === 0);
   }
   // Zug: Hänger + Trecker
