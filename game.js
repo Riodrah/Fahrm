@@ -790,6 +790,14 @@ function autopilot(dt) {
   d = Math.atan2(Math.sin(d), Math.cos(d));
   return clamp(d * 2, -1, 1);
 }
+// große Rauchwolke in alle Richtungen
+function smokePuff(n, spd = 40) {
+  for (let k = 0; k < n; k++) {
+    const a = rnd(0, Math.PI * 2), v = rnd(spd * 0.35, spd), life = rnd(0.9, 1.9);
+    parts.push({ x: cb.x + rnd(-6, 6), y: cb.y + rnd(-6, 6), vx: Math.cos(a) * v, vy: Math.sin(a) * v - 6, life, max: life, smoke: true, big: true,
+      col: pick(['rgba(60,60,60,0.85)', 'rgba(140,140,140,0.8)', 'rgba(200,200,200,0.75)', 'rgba(100,100,100,0.8)']) });
+  }
+}
 function smoke(rate, dt) {
   if (Math.random() > rate * dt * 30) return;
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx, life = rnd(0.8, 1.7);
@@ -883,12 +891,13 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
     s.cool = t + 4;
     { const dx = cb.x - s.x, dy = cb.y - s.y, d = Math.hypot(dx, dy) || 1; cb.x += dx / d * 10 - fx * 6; cb.y += dy / d * 10 - fy * 6; }
     burst(s.x, s.y, 16, [PAL.stone, PAL.stoneHi, PAL.stoneDk, '#fff']);
-    shake = 0.45; Snd.stone(); vibrate(150);
-    cb.stall = 3; for (let k = 0; k < 12; k++) smoke(1, 1);
+    shake = 0.6; Snd.stone(); vibrate([90, 40, 90, 40, 140]);
+    cb.stall = 1; smokePuff(34, 85);
+    if (time > 1) time = Math.max(1, time - 12);   // ein Stück Tageszeit ist weg
     addFloat(s.x, s.y - 12, 'STEIN! MOTOR AUS', PAL.redHi);
   }
   if (cb.stall > 0) {
-    smoke(0.9, dt);
+    smoke(0.9, dt); if (Math.random() < dt * 25) smokePuff(1, 45);
     cb.stall -= dt;
     if (cb.stall <= 0) { cb.stall = 0; Snd.ignition(); addFloat(cb.x, cb.y - 34, 'WEITER GEHTS!', '#9fe08a'); }
   }
@@ -1380,7 +1389,7 @@ function drawLights(k) {
 function drawParts(offX = 0, offY = 0) {
   for (const p of parts) {
     if (p.coin) { bitmap(COIN, Math.round(p.x), Math.round(p.y), ch => ch === 'y' ? PAL.y1 : PAL.y2); continue; }
-    const sz = p.smoke ? 2 + Math.floor((1 - p.life / p.max) * 4) : 1;
+    const sz = p.smoke ? (p.big ? 4 + Math.floor((1 - p.life / p.max) * 9) : 2 + Math.floor((1 - p.life / p.max) * 4)) : 1;
     R(Math.round(p.x - sz / 2) + (p.screen ? 0 : offX), Math.round(p.y - sz / 2) + (p.screen ? 0 : offY), sz, sz, p.col);
   }
 }
