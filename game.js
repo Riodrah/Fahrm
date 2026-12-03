@@ -2284,24 +2284,46 @@ function truckPixels(R, x, y, col, dir) {
   Q(-8, 23, 3, 1, '#e03030'); Q(5, 23, 3, 1, '#e03030');
 }
 // Sattelzug mit Holz: Zugmaschine vorne, langer Auflieger mit Rungen und Baumstämmen
-function semiPixels(R, x, y, col, dir) {
-  const Q = (dx, dy, w, h, c) => R(x + dx, dir > 0 ? y + dy : y - dy - h, w, h, c);
-  for (const wy of [-32, -24, 18, 24, 30]) { Q(-11, wy, 2, 5, PAL.out); Q(9, wy, 2, 5, PAL.out); }   // Räder
-  Q(-9, -36, 18, 15, PAL.out); Q(-8, -35, 16, 13, col); Q(-8, -35, 1, 13, 'rgba(255,255,255,0.35)');   // Zugmaschine
-  Q(-7, -33, 14, 3, PAL.glass); Q(-7, -33, 4, 1, PAL.glassHi);
-  Q(-6, -28, 12, 5, 'rgba(0,0,0,0.18)'); Q(-9, -27, 1, 3, PAL.metal); Q(8, -27, 1, 3, PAL.metal);   // Spiegel/Auspuff
-  Q(-8, -36, 3, 1, '#fff6b0'); Q(5, -36, 3, 1, '#fff6b0');
-  Q(-3, -22, 6, 4, PAL.out); Q(-2, -21, 4, 2, '#555');                                              // Sattelkupplung
-  Q(-10, -19, 20, 55, PAL.out); Q(-9, -18, 18, 53, '#4a4a50');                                       // Auflieger
-  for (let i = 0; i < 4; i++) {                                                                       // Baumstämme längs
+// Sattelzug in zwei Teilen, Ursprung jeweils am Königszapfen (Knickpunkt): part 'cab' = Zugmaschine, 'trl' = Auflieger
+function semiPixels(R, x, y, col, dir, part) {
+  const Q = (dx, dy, w, h, c) => { dy += 20; R(x + dx, dir > 0 ? y + dy : y - dy - h, w, h, c); };
+  if (part === 'cab') {
+    for (const wy of [-32, -24]) { Q(-11, wy, 2, 5, PAL.out); Q(9, wy, 2, 5, PAL.out); }
+    Q(-3, -22, 6, 4, PAL.out); Q(-2, -21, 4, 2, '#555');                                              // Sattelkupplung
+    Q(-9, -36, 18, 15, PAL.out); Q(-8, -35, 16, 13, col); Q(-8, -35, 1, 13, 'rgba(255,255,255,0.35)');
+    Q(-7, -33, 14, 3, PAL.glass); Q(-7, -33, 4, 1, PAL.glassHi);
+    Q(-6, -28, 12, 5, 'rgba(0,0,0,0.18)'); Q(-9, -27, 1, 3, PAL.metal); Q(8, -27, 1, 3, PAL.metal);
+    Q(-8, -36, 3, 1, '#fff6b0'); Q(5, -36, 3, 1, '#fff6b0');
+    return;
+  }
+  for (const wy of [18, 24, 30]) { Q(-11, wy, 2, 5, PAL.out); Q(9, wy, 2, 5, PAL.out); }
+  Q(-10, -19, 20, 55, PAL.out); Q(-9, -18, 18, 53, '#4a4a50');
+  for (let i = 0; i < 4; i++) {
     const lx = -8 + i * 4, L0 = -17 + (i & 1), L1 = 33 - ((i * 3) % 4);
     Q(lx, L0, 4, L1 - L0, '#6a4020'); Q(lx + 1, L0, 1, L1 - L0, '#8e5c30'); Q(lx + 3, L0, 1, L1 - L0, '#4a2c14');
-    for (let k = L0 + 4; k < L1 - 2; k += 7) Q(lx + 2, k, 1, 2, '#4a2c14');                          // Rinde
-    Q(lx, L1, 4, 3, PAL.out); Q(lx + 1, L1, 2, 2, '#e8c890'); Q(lx + 1, L1, 1, 1, '#c89a60');          // Schnittfläche hinten
+    for (let k = L0 + 4; k < L1 - 2; k += 7) Q(lx + 2, k, 1, 2, '#4a2c14');
+    Q(lx, L1, 4, 3, PAL.out); Q(lx + 1, L1, 2, 2, '#e8c890'); Q(lx + 1, L1, 1, 1, '#c89a60');
   }
-  for (const ry of [-16, -2, 12, 26]) { Q(-11, ry, 2, 3, '#2a2a2a'); Q(9, ry, 2, 3, '#2a2a2a'); }      // Rungen
-  for (const sy2 of [-6, 18]) Q(-9, sy2, 18, 1, '#e0b020');                                           // Spanngurte
+  for (const ry of [-16, -2, 12, 26]) { Q(-11, ry, 2, 3, '#2a2a2a'); Q(9, ry, 2, 3, '#2a2a2a'); }
+  for (const sy2 of [-6, 18]) Q(-9, sy2, 18, 1, '#e0b020');
   Q(-9, 35, 3, 1, '#e03030'); Q(6, 35, 3, 1, '#e03030');
+}
+// Zugmaschine lenkt (cA), der Auflieger läuft je nach gefahrener Strecke hinterher -> der Zug knickt
+function drawSemi(o, sy, cA) {
+  if (o.tA == null) o.tA = cA;
+  const sp = Math.abs(o.exit ? o.exitSp : o.s || 0);
+  o.tA += (cA - o.tA) * Math.min(1, sp * dtLast / 34);
+  const k = o.dir > 0 ? -20 : 20, px = o.x - k * Math.sin(o.tA), py = sy + k * Math.cos(o.tA);
+  if (Math.abs(cA) < 0.02 && Math.abs(o.tA) < 0.02) {
+    R(Math.round(o.x) - 8, Math.round(sy) - 33, 20, 72, 'rgba(0,0,0,0.25)');
+    for (const part of ['cab', 'trl']) semiPixels(R, Math.round(px), Math.round(py), o.col, o.dir, part);
+    return;
+  }
+  const X = Math.round(px) - RSPR / 2, Y = Math.round(py) - RSPR / 2;
+  const rc = rotFine('semiC' + o.col + o.dir, () => sprCanvas(Rr => semiPixels(Rr, 0, 0, o.col, o.dir, 'cab')), cA - Math.PI / 2);
+  const rt = rotFine('semiT' + o.dir, () => sprCanvas(Rr => semiPixels(Rr, 0, 0, o.col, o.dir, 'trl')), o.tA - Math.PI / 2);
+  g.drawImage(rt.sh, X + 2, Y + 3); g.drawImage(rc.sh, X + 2, Y + 3);
+  g.drawImage(rc.spr, X, Y); g.drawImage(rt.spr, X, Y);
 }
 function drawTruck(o, sy) {
   drawTruckBody(o, sy);
@@ -2312,17 +2334,16 @@ function drawTruck(o, sy) {
 }
 function drawTruckBody(o, sy) {
   const vx = (o.x - (o.lx ?? o.x)) / Math.max(0.001, dtLast); o.lx = o.x;
-  const want = clamp(Math.atan2(vx, Math.max(25, Math.abs(o.s || 0) + 25)), -0.4, 0.4) * (o.dir > 0 ? 1 : -1);
+  const want = clamp(Math.atan2(vx * (o.semi ? 1.6 : 1), Math.max(25, Math.abs(o.s || 0) + 25)), -0.45, 0.45) * (o.dir > 0 ? 1 : -1);
   o.tilt = (o.tilt || 0) + (want - (o.tilt || 0)) * Math.min(1, dtLast * 6);
   const ang = o.exit ? o.exitAng : o.tilt;
+  if (o.semi) { drawSemi(o, sy, ang); return; }
   if (Math.abs(ang) > 0.02) {
-    const pix = o.semi ? semiPixels : truckPixels;
-    const r = rotFine((o.semi ? 'semi' : 'truck') + o.col + o.dir, () => sprCanvas(Rr => pix(Rr, 0, 0, o.col, o.dir)), ang - Math.PI / 2);
+    const r = rotFine('truck' + o.col + o.dir, () => sprCanvas(Rr => truckPixels(Rr, 0, 0, o.col, o.dir)), ang - Math.PI / 2);
     g.drawImage(r.sh, Math.round(o.x) - RSPR / 2 + 2, Math.round(sy) - RSPR / 2 + 3);
     g.drawImage(r.spr, Math.round(o.x) - RSPR / 2, Math.round(sy) - RSPR / 2);
     return;
   }
-  if (o.semi) { R(Math.round(o.x) - 8, Math.round(sy) - 33, 20, 72, 'rgba(0,0,0,0.25)'); semiPixels(R, Math.round(o.x), Math.round(sy), o.col, o.dir); return; }
   R(Math.round(o.x) - 8, Math.round(sy) - 21, 20, 48, 'rgba(0,0,0,0.25)');
   truckPixels(R, Math.round(o.x), Math.round(sy), o.col, o.dir);
 }
