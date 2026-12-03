@@ -65,6 +65,11 @@ const storeSave = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
 // Highscore: bleibt auch bei einem neuen Spiel erhalten
 const HS_KEY = 'fahrm_highscore';
 const getHigh = () => parseInt(localStorage.getItem(HS_KEY) || '0', 10) || 0;
+// frisch installierte App (erster Start als App): Highscore beginnt bei 0
+try {
+  const asApp = matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (asApp && !localStorage.getItem('fahrm_app_init')) { localStorage.removeItem(HS_KEY); localStorage.setItem('fahrm_app_init', '1'); }
+} catch (e) {}
 const newGame = () => ({ week: 1, money: 0, up: defUp(), stones: [], finaleDone: false });
 const speedMul = () => 0.7 + 0.2 * save.up.tempo;
 const tankMax = () => 100 + 100 * save.up.tank;
@@ -2693,11 +2698,11 @@ function drawSunBar() {
   const p = dayProgress(), sx = Math.round(p * (LW - 11)) + 5;
   R(0, 0, sx, h, 'rgba(0,0,0,0.25)');
   R(0, h - 3, LW, 2, '#3f7a28'); R(0, h - 1, LW, 1, PAL.out);
-  const sy = safeT + Math.round((BAR_H - 3 - 7) / 2);
+  const k = clamp(Math.floor((h - 5) / 8), 1, 3), sz = 7 * k, sy = Math.round((h - 3 - sz) / 2), x0 = Math.round(sx - sz / 2);
   const low = p < 0.12 || p > 0.86, col = low ? '#ff8a3a' : '#ffe46a', glow = low ? '#ffb070' : '#fff6b0';
-  if (Math.floor(t * 3) % 2 === 0) for (const [dx, dy] of [[-2, 3], [8, 3], [3, -2], [3, 8]]) R(sx - 3 + dx, sy + dy, 1, 1, glow);
-  for (let r = 0; r < 7; r++) for (let b = 0; b < 7; b++) if ((SUN[r] >> (6 - b)) & 1) R(sx - 2 + b, sy + r + 1, 1, 1, PAL.out);
-  for (let r = 0; r < 7; r++) for (let b = 0; b < 7; b++) if ((SUN[r] >> (6 - b)) & 1) R(sx - 3 + b, sy + r, 1, 1, r < 2 && b < 4 ? glow : col);
+  if (Math.floor(t * 3) % 2 === 0) for (const [dx, dy] of [[-2, 3], [8, 3], [3, -2], [3, 8]]) R(x0 + Math.round((dx + 0.5) * k), sy + Math.round((dy + 0.5) * k), k, k, glow);
+  for (let r = 0; r < 7; r++) for (let b = 0; b < 7; b++) if ((SUN[r] >> (6 - b)) & 1) R(x0 + b * k + 1, sy + r * k + 1, k, k, PAL.out);
+  for (let r = 0; r < 7; r++) for (let b = 0; b < 7; b++) if ((SUN[r] >> (6 - b)) & 1) R(x0 + b * k, sy + r * k, k, k, r < 2 && b < 4 ? glow : col);
 }
 // Korntank: Kugel, die mit jedem Tank-Upgrade zur breiteren Pille wird (ext = halbe Länge des geraden Mittelteils)
 function drawTankGauge(cx, cy, r, level, full, ext = 0) {
@@ -2749,7 +2754,7 @@ function drawHUD() {
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
     { // Road Rage – ganz unten im Bild, groß mit großer Flamme
-      const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / (10 + 10 * MAXLV)), y = LH - safeB - H - 6, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+      const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / (10 + 10 * MAXLV)), y = LH - safeB - H - 26, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       const fy0 = y + H - 40, fcx = 17;
       drawRageFlame(3, fy0, 4); drawRageFace(fcx, fy0);
       R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
@@ -2782,6 +2787,7 @@ function drawMenu() {
   drawTitle('FAHRM', LW / 2, y + Math.round(Math.sin(t * 2.5) * 2), sc);
   y += 7 * sc + (compact ? 14 : 30);
   const hs = getHigh(), pw = Math.min(LW - 12, 150), ph = hs ? 43 : 31;
+  { const bh0 = 28, by0 = LH - safeB - bh0 - 8, above = App.offer ? by0 - bh0 - 8 : by0; y = Math.max(y, above - 10 - ph); }   // unten über den Knöpfen
   panel((LW - pw) / 2, y, pw, ph);
   drawText('WOCHE ' + save.week, LW / 2, y + 6, 1, '#fff', PAL.out, 'center');
   drawText('KONTO: ' + save.money + ' €', LW / 2, y + 18, 1, PAL.y1, PAL.out, 'center');
