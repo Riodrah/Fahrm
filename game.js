@@ -1643,7 +1643,7 @@ function drawHUD() {
       R(49, y - 1, 52, 9, PAL.out); R(50, y, 50, 7, PAL.blue4); R(50, y, Math.round(50 * drv.dmg / 100), 7, drv.dmg > 60 ? PAL.redHi : '#ffb347');
     }
   }
-  if (!cb.moving && (m === 'plow' || m === 'harvest' || m === 'bale') && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM LOSFAHREN', LW / 2, LH * 0.38, LW >= 260 ? 2 : 1, '#fff', PAL.out, 'center');
+  if (!cb.moving && (m === 'plow' || m === 'harvest' || m === 'bale') && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM LOSFAHREN', LW / 2, LH - safeB - (LW >= 260 ? 22 : 14), LW >= 260 ? 2 : 1, '#fff', PAL.out, 'center');
 }
 
 // ---------- Bildschirme ----------
