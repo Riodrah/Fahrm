@@ -1863,7 +1863,7 @@ function drawShop() {
     if (flash) R(x0 + 2, ry + 2, w - 4, rh - 7, ui.flash.ok ? 'rgba(120,255,120,0.35)' : 'rgba(255,80,60,0.4)');
     drawText(u.name, x0 + 6, ry + 4, 1, '#fff');
     if (rh >= 26) drawText(u.desc, x0 + 6, ry + 14, 1, '#a8d8a0');
-    for (let k = 0; k < umax(u); k++) { R(x0 + w - 74 + k * 7, ry + 5, 5, 5, PAL.out); R(x0 + w - 73 + k * 7, ry + 6, 3, 3, k < lv ? PAL.y1 : '#3a5e3a'); }
+    for (let k = 0; k < umax(u); k++) { const bx = x0 + w - 6 - (umax(u) - k) * 11; R(bx, ry + 3, 9, 9, PAL.out); R(bx + 1, ry + 4, 7, 7, k < lv ? PAL.y1 : '#3a5e3a'); if (k < lv) R(bx + 1, ry + 4, 7, 1, '#fff0a0'); }
     drawText(max ? 'MAX' : cost + ' €', x0 + w - 6, ry + (rh >= 26 ? 15 : 4), 1, max ? '#9fe08a' : afford ? PAL.y1 : '#c06050', null, 'right');
     ui.rows.push({ x: x0, y: ry, w, h: rh - 3, i });
   });
