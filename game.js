@@ -2564,8 +2564,18 @@ function drawHUD() {
       R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
       const fw = Math.round(bw * f);
       if (fw > 0) {
-        R(X, y, fw, H, fl ? '#fff' : '#e04020'); R(X, y, fw, H >> 1, fl ? '#fff' : '#ff9a30'); R(X, y, fw, 3, '#ffe060');
-        for (let k = 0; k < fw; k += 4) { const hgt = 3 + Math.round((Math.sin(t * 12 + k * 1.7) + 1) * 3); R(X + k, y - hgt, 3, hgt, k % 8 ? '#ff9a30' : '#ffe060'); }
+        // ein einziges Flammenband: jede Pixelspalte steigt über den Balken hinaus, die Kante wogt nach rechts weiter
+        for (let k = 0; k < fw; k++) {
+          const wave = (Math.sin(t * 9 - k * 0.42) + 1) * 2.6 + (Math.sin(t * 5.3 + k * 0.19) + 1) * 1.8 + (Math.sin(t * 17 - k * 1.1) + 1) * 0.8;
+          const taper = Math.min(1, (fw - k) / 8, (k + 4) / 6);
+          const hgt = Math.round((2 + wave) * taper), top = y - hgt, body = y + H - top;
+          R(X + k, top - 1, 1, 1, PAL.out);                                                        // dunkle Kante oben
+          const yl = Math.max(2, Math.round(body * 0.16)), og = Math.round(body * 0.55);
+          R(X + k, top, 1, body, fl ? '#fff' : '#e04020');
+          R(X + k, top, 1, og, fl ? '#fff' : '#ff9a30');
+          R(X + k, top, 1, yl, fl ? '#fff' : (Math.sin(t * 23 + k * 2.3) > 0.85 ? '#fff6c0' : '#ffe060'));
+        }
+        if (fw > 2) R(X + fw - 1, y - 1, 1, H + 1, PAL.out);
       }
       for (let k = 1; k < mx / 10; k++) R(X + Math.round(bw * k * 10 / mx), y, 1, H, PAL.out);
     }
