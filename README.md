@@ -8,19 +8,19 @@ Du pflügst, säst, erntest, lieferst das Korn aus und rüstest mit dem Geld dei
 Online: https://riodrah.github.io/Fahrm/
 
 - **Linke / rechte Bildschirmhälfte halten**: nach links / rechts lenken. Am PC gehen auch die Pfeiltasten oder A / D. Die Leertaste startet, M schaltet den Ton.
-- Jeder Feldtag läuft von **5 Uhr morgens bis 21 Uhr**. Morgens startest du in der Scheune.
+- Jeder Feldtag geht bis **21 Uhr**. Ohne Wecker stehst du erst **mittags** auf – mit dem Wecker-Upgrade (4 Stufen) immer früher, auf voller Stufe um **5 Uhr**. Morgens startest du in der Scheune.
 
 | Tag | Was passiert |
 |-----|--------------|
-| **MO – Pflügen** | Das Feld ist nur Erde voller Steine. Der Pflug hängt schräg hinter dem Trecker und zieht ihn immer wieder nach links oder rechts. Steine mit dem Pflug hinter dem Trecker einsammeln. Jeder Stein gibt **Samen**. |
+| **MO – Pflügen** | Das Feld ist nur Erde voller Steine. Der Pflug hängt schräg hinter dem Trecker und zieht ihn immer wieder nach links oder rechts. Steine mit dem Pflug hinter dem Trecker einsammeln. Kleine Steine geben **1 Samen**, große **2** und riesige **3**. |
 | **DI – Säen** | Der Trecker mit Sämaschine fährt allein über das Feld. **Tippen** sät einen Setzling, und ein runder Bereich wird grün. |
-| **MI – Ernten** | Mit dem Mähdrescher ernten und das Korn zu den Hängern links am Feld bringen. Jeder Hänger fasst **1000 Korn**. Über Nacht kommen neue Steine aufs Feld. Triffst du einen, qualmt der Motor und der Mähdrescher steht 3 Sekunden still. |
+| **MI – Ernten** | Mit dem Mähdrescher ernten und das Korn zu den Hängern links am Feld bringen. Jeder Hänger fasst **300 Korn**. Über Nacht kommen neue Steine aufs Feld. Triffst du einen, qualmt der Motor und der Mähdrescher steht 3 Sekunden still. |
 | **DO – Liefern** | Mit dem Trecker und deinen Hängern zur Scheune fahren. Vormittags geht es über die Landstraße mit Autos und Rehen. Ab Nachmittag kommt die Stadt mit vielen Autos und Menschen. Der Trecker darf Menschen und Tiere überfahren, nur die Hänger dürfen nichts berühren. Zu viel Schaden an den Hängern kostet Hänger und deren Korn. |
-| **FR – Stroh pressen** | Ein Trecker mit Ballenpresse fährt allein über das abgeerntete Feld und lässt Strohballen fallen. Du fährst den Trecker mit Frontlader, spießt immer einen Ballen auf und bringst ihn zum Ballenhänger links. Jeder Ballen bringt **10 € Bonus**. |
-| **SA – Zahltag** | Das angekommene Korn wird zu Geld (**4 Korn = 1 €**). Dazu kommt der Ballen-Bonus vom Freitag. Die Münzen klimpern ins Portemonnaie, und der Kontostand zählt hoch. |
-| **SO – Händler** | Upgrades kaufen: Feldgröße, Tempo, Mähwerk, Hänger (bis 5), Korntank, Grubber, Samen, Spurhalter (Pflug zieht weniger), Road Rage (+10 Sachen plattfahren ohne Schaden). „WEITER“ speichert, danach startet „WEITER“ die nächste Woche. |
+| **FR – Stroh pressen** | Ein Trecker mit Ballenpresse fährt allein über das abgeerntete Feld und lässt Strohballen fallen. Du fährst den Trecker mit Frontlader, spießt immer einen Ballen auf und bringst ihn zum Ballenhänger links. Jeder Ballen bringt **20 € Bonus**. |
+| **SA – Zahltag** | Das angekommene Korn wird zu Geld (**2 Korn = 1 €**). Dazu kommt der Ballen-Bonus vom Freitag. Die Münzen klimpern ins Portemonnaie, und der Kontostand zählt hoch. |
+| **SO – Händler** | Upgrades kaufen: Feldgröße, Tempo, Mähwerk, Hänger (bis 5), Korntank, Grubber, Samen, Spurhalter (Pflug zieht weniger), Road Rage (+10 Sachen plattfahren ohne Schaden), Wecker (früher aufstehen), Marktpreis (+15 % Geld für Korn und Ballen). Jedes Upgrade hat 4 Stufen (80 / 160 / 320 / 640 €). „WEITER“ speichert, danach startet „WEITER“ die nächste Woche. |
 
-Am Anfang hast du ein ganz kleines Feld, einen langsamen Mähdrescher, nur 2 Samen für 5 Steine und nur 1 Hänger.
+Am Anfang hast du ein ganz kleines Feld, einen langsamen Mähdrescher, nur so viele Samen, wie die Steine groß sind und nur 1 Hänger.
 
 ## Installieren (Handy und PC)
 

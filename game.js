@@ -9,18 +9,18 @@
 // ---------- Spielwerte ----------
 const CELL = 8, MARGIN = 96;
 let COLS, ROWS, FW, FH, W, H;                        // hängt vom Upgrade "Feldgröße" ab
-const GAME_TIME = 90;                                // Sekunden pro Feldtag
+const GAME_TIME = 180;                               // Sekunden für einen ganzen Feldtag (05:00 bis 21:00)
 const DAY_START = 5, DAY_END = 21;                   // 05:00 bis 21:00
 const HOUR = GAME_TIME / (DAY_END - DAY_START);
 const BASE_SPEED = 60, TURN = 2.4;
 const UNLOAD_RATE = 420, UNLOAD_DIST = 58;
 const LIVES = 3;
 const PLOW_SKEW = 0.2;                               // Schräglage des Pflugs
-const BALE_CELLS = 28, BALE_TIME = 26, BALE_BONUS = 10;   // Freitag: Stroh pressen
+const BALE_CELLS = 28, BALE_TIME = 26, BALE_BONUS = 20;   // Freitag: Stroh pressen
 const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 24;
-const KORN_PER_EURO = 4;
+const KORN_PER_EURO = 2;
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
-const TRAILER_CAP = 1000;                            // Korn pro Hänger
+const TRAILER_CAP = 300;                             // Korn pro Hänger
 const ROT_STEPS = 32, SPR = 80, RSPR = 114;
 const EARTH = 0, PLOWED = 1, SPROUT = 2, WHEAT = 3, STUBBLE = 4, BALED = 5;
 
@@ -30,7 +30,7 @@ const DAYS = [
   { k: 'MI', name: 'ERNTEN', mode: 'harvest', hint: ['KORN ERNTEN', 'ZUM HÄNGER LINKS BRINGEN', 'STEINEN AUSWEICHEN!'] },
   { k: 'DO', name: 'LIEFERN', mode: 'drive', hint: ['MIT DEN HÄNGERN ZUR SCHEUNE', 'DIE HÄNGER DÜRFEN', 'NICHTS BERÜHREN!'] },
   { k: 'FR', name: 'STROH PRESSEN', mode: 'bale', hint: [] },
-  { k: 'SA', name: 'ZAHLTAG', mode: 'pay', hint: ['4 KORN = 1 €'] },
+  { k: 'SA', name: 'ZAHLTAG', mode: 'pay', hint: ['2 KORN = 1 €'] },
   { k: 'SO', name: 'HÄNDLER', mode: 'shop', hint: ['GELD AUSGEBEN'] }
 ];
 
@@ -39,17 +39,20 @@ const UPG = [
   { id: 'feld', short: 'FELD', name: 'FELDGRÖSSE', desc: 'GRÖSSERES FELD' },
   { id: 'tempo', short: 'TEMPO', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
   { id: 'maehwerk', short: 'MÄHWERK', name: 'MÄHWERK', desc: 'BREITER ERNTEN' },
-  { id: 'haenger', short: 'HÄNGER', name: 'HÄNGER', desc: '+1 HÄNGER (1000 KORN)' },
+  { id: 'haenger', short: 'HÄNGER', name: 'HÄNGER', desc: '+1 HÄNGER (300 KORN)' },
   { id: 'tank', short: 'TANK', name: 'KORNTANK', desc: 'MEHR PLATZ IM TANK' },
   { id: 'grubber', short: 'GRUBBER', name: 'GRUBBER', desc: 'BREITER PFLÜGEN' },
   { id: 'samen', short: 'SAMEN', name: 'SAMEN', desc: 'MEHR SAMEN PRO STEIN' },
   { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
-  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' }
+  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' },
+  { id: 'wecker', short: 'WECKER', name: 'WECKER', desc: 'FRÜHER AUFSTEHEN' },
+  { id: 'leer', short: '', name: '', desc: '', empty: true },   // freier Platz für ein späteres Upgrade
+  { id: 'preis', short: 'PREIS', name: 'MARKTPREIS', desc: '+15% GELD FÜR KORN + BALLEN' }
 ];
 const MAXLV = 4, COST = [80, 160, 320, 640];
 const umax = u => u.max || MAXLV;
 const SAVE_KEY = 'fahrm_save';
-const defUp = () => Object.fromEntries(UPG.map(u => [u.id, 0]));
+const defUp = () => Object.fromEntries(UPG.filter(u => !u.empty).map(u => [u.id, 0]));
 function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
@@ -63,13 +66,19 @@ const speedMul = () => 0.7 + 0.12 * save.up.tempo;
 const tankMax = () => 100 + 100 * save.up.tank;
 const headerHalf = () => 13 + 3 * save.up.maehwerk;
 const plowHalf = () => 15 + 3 * save.up.grubber;
-const seedsPerStone = () => (1 + save.up.samen) * 0.4;
+const stoneSz = o => o.sz || (o.big ? 2 : 1);
+const seedBonus = () => 0.25 * save.up.samen;          // Samen-Upgrade: Extra-Samen pro Größenstufe
 const plowPull = () => 1 - 0.15 * save.up.spur;
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * TRAILER_CAP;
 const curTrailer = () => trailers[Math.min(trailers.length - 1, Math.floor(wk.harvest / TRAILER_CAP))];
 const hitDamage = () => 25.01;                       // 4 Treffer = 1 Hänger weg
-const rageMax = () => 10 + 10 * save.up.panzer;       // Road Rage: so viele Sachen darf man plattfahren
+const rageMax = () => 10 + 10 * save.up.panzer;
+// Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
+const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
+const priceMul = () => 1 + 0.15 * save.up.preis;
+const baleEur = () => Math.round(BALE_BONUS * priceMul());
+const dayLen = () => GAME_TIME * (DAY_END - startHour()) / (DAY_END - DAY_START);       // Road Rage: so viele Sachen darf man plattfahren
 
 // ---------- 16-Bit-Palette ----------
 const PAL = {
@@ -466,7 +475,8 @@ let wk = null;   // aktuelle Woche: Feldzustand, Steine, Samen, Ernte …
 function makeStones(n) {
   const out = []; let tries = 0;
   while (out.length < n && tries++ < 3000) {
-    const s = { x: rnd(MARGIN + 14, MARGIN + FW - 14), y: rnd(MARGIN + 14, MARGIN + FH - 14), big: Math.random() < 0.4 };
+    const s = { x: rnd(MARGIN + 14, MARGIN + FW - 14), y: rnd(MARGIN + 14, MARGIN + FH - 14), sz: 0 };
+    const r = Math.random(); s.sz = r < 0.5 ? 1 : r < 0.85 ? 2 : 3;
     if (Math.abs(s.x - BARN.x) < 30 && s.y > MARGIN + FH - 70) continue;
     if (out.some(o => Math.hypot(o.x - s.x, o.y - s.y) < 30)) continue;
     out.push(s);
@@ -476,7 +486,7 @@ function makeStones(n) {
 function newWeek() {
   setFieldSize(save.up.feld);
   const old = (save.stones || []).filter(o => o.x > MARGIN + 6 && o.x < MARGIN + FW - 6 && o.y > MARGIN + 6 && o.y < MARGIN + FH - 6 && !(Math.abs(o.x - BARN.x) < 30 && o.y > MARGIN + FH - 70))
-    .map(o => ({ x: o.x, y: o.y, big: !!o.big }));
+    .map(o => ({ x: o.x, y: o.y, sz: stoneSz(o) }));
   const fresh = makeStones(Math.round(COLS * ROWS / 45) + Math.min(10, (save.week - 1) * 2)).filter(n => !old.some(o => Math.hypot(o.x - n.x, o.y - n.y) < 24));
   wk = { cells: new Uint8Array(COLS * ROWS), stones: old.concat(fresh),
          seeds: 3, seedFrac: 0, stonesCollected: 0, harvest: 0, delivered: 0, trailersLeft: trailerCount(), trailersStart: trailerCount(), earned: 0 };
@@ -563,9 +573,9 @@ function buildTractor(impl, w, wf = 0) {
       // lange Ballenspieße
       for (const x of [-6, 5]) { R(x - 1, -45, 3, 15, PAL.out); R(x, -44, 1, 14, PAL.metal); R(x, -45, 1, 1, '#fff'); }
       if (impl === 'loaderBale') {   // aufgespießter Ballen, fest vorne am Frontlader
-        R(-8, -45, 16, 13, PAL.out); R(-7, -44, 14, 11, '#e8c860');
-        R(-7, -44, 14, 1, '#fff0a0'); R(-7, -40, 14, 1, '#c9a040'); R(-7, -36, 14, 1, '#c9a040'); R(5, -44, 1, 11, '#c9a040');
-        R(-6, -33, 1, 2, PAL.metal); R(5, -33, 1, 2, PAL.metal);
+        R(-6, -44, 12, 10, PAL.out); R(-5, -43, 10, 8, '#e8c860');
+        R(-5, -43, 10, 1, '#fff0a0'); R(-5, -40, 10, 1, '#c9a040'); R(-5, -37, 10, 1, '#c9a040'); R(4, -43, 1, 8, '#c9a040');
+        R(-6, -34, 1, 3, PAL.metal); R(5, -34, 1, 3, PAL.metal);
       }
     } else if (impl === 'seeder') {
       R(-1, 7, 2, 6, PAL.out);
@@ -629,7 +639,7 @@ const sow = { path: [], len: 0, d: 0, cool: 0, speed: 70 };
 let ui = {};   // Tipp-Bereiche (Knöpfe)
 const mode = () => DAYS[dayIdx].mode;
 
-function addFloat(x, y, txt, col, big) { if (txt[0] !== '+') return; floats.push({ x, y, txt, col, life: 1.4, big }); }
+function addFloat(x, y, txt, col, big, icon) { if (txt[0] !== '+') return; floats.push({ x, y, txt, col, life: 1.4, big, icon }); }
 function burst(x, y, n, cols, spd = 40) {
   for (let i = 0; i < n; i++) {
     const a = rnd(0, Math.PI * 2), v = rnd(spd * 0.3, spd);
@@ -673,7 +683,7 @@ function sowPos(d) {
 function setupDay(i) {
   dayIdx = i; parts = []; floats = []; shake = 0; ui = {}; if (wk) { wk.fastFrom = 0; wk.plowAll = false; }
   const m = mode();
-  time = GAME_TIME; lastSec = 99;
+  time = dayLen(); lastSec = 99;
   if (m === 'plow') { drawField(); placeVehicle('plow', true); }
   else if (m === 'sow') { drawField(); buildSowPath(); sow.leave = null; const p = sowPos(0); Object.assign(cb, { kind: 'seeder', x: p.x, y: p.y, a: p.a, moving: true, started: true }); door = 1; cam.x = p.x; cam.y = p.y; }
   else if (m === 'harvest') {
@@ -696,8 +706,8 @@ function setupDay(i) {
   }
   else if (m === 'pay') {
     wk.delivered = Math.round(wk.harvest * wk.trailersLeft / wk.trailersStart);
-    wk.kornEur = Math.floor(wk.delivered / KORN_PER_EURO);
-    wk.baleBonus = (wk.balesDelivered || 0) * BALE_BONUS;
+    wk.kornEur = Math.floor(wk.delivered / KORN_PER_EURO * priceMul());
+    wk.baleBonus = (wk.balesDelivered || 0) * baleEur();
     wk.earned = wk.kornEur + wk.baleBonus;
     startPay(save.money, wk.earned);
     save.money += wk.earned; storeSave();
@@ -846,7 +856,7 @@ function updateField(dt, playing) {
   }
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
   // zurück in der Scheune: Tag ist schnell vorbei
-  if (playing && cb.started && !cb.home && cb.y > BARN.top + 14 && Math.abs(cb.x - BARN.x) < BARN.w / 2) { cb.home = { t: 0, p0: dayProgress() }; Snd.unloadDone(); if (cb.autoHome) cb.moving = false; }
+  if (playing && cb.started && !cb.home && cb.y > BARN.top + 14 && Math.abs(cb.x - BARN.x) < BARN.w / 2) { cb.home = { t: 0, p0: dayPlay() }; Snd.unloadDone(); if (cb.autoHome) cb.moving = false; }
   if (cb.home && playing) { cb.home.t += dt; if (cb.home.t >= 2) { endDay(mode() === 'plow' && wk.plowAll ? 'done' : 'home'); return; } }
   if (playing && !cb.started && cb.y < BARN.top - 20) {
     cb.started = true; Snd.rooster();
@@ -878,10 +888,12 @@ function plowWork(dt, fx, fy, rx, ry, playing) {
     if (Math.abs(lx) > w + 4 || bk < 9 || bk > 27) continue;
     wk.stones.splice(i, 1);
     if (!playing) continue;
-    wk.seedFrac = (wk.seedFrac || 0) + seedsPerStone() + 1e-6;
-    const got = Math.floor(wk.seedFrac); wk.seedFrac -= got;
+    const sz = stoneSz(s);
+    wk.seedFrac = (wk.seedFrac || 0) + seedBonus() * sz + 1e-6;
+    const extra = Math.floor(wk.seedFrac); wk.seedFrac -= extra;
+    const got = sz + extra;                                // klein 1, groß 2, riesig 3 Samen
     wk.seeds += got; wk.stonesCollected++;
-    if (got) { addFloat(s.x, s.y - 10, '+' + got + ' SAMEN', '#9fe08a'); burst(s.x, s.y, 12, [PAL.stone, PAL.stoneHi, '#9fe08a', '#5cc24e']); Snd.pling(); }
+    if (got) { addFloat(s.x, s.y - 10, '+' + got, '#9fe08a', false, 'sprout'); burst(s.x, s.y, 12, [PAL.stone, PAL.stoneHi, '#9fe08a', '#5cc24e']); Snd.pling(); }
     else { burst(s.x, s.y, 10, [PAL.stone, PAL.stoneHi, PAL.stoneDk]); Snd.click(); }
   }
 }
@@ -901,7 +913,7 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
   if (!playing) return;
   // Steine
   for (let i = wk.stones.length - 1; i >= 0; i--) {
-    const s = wk.stones[i], rad = s.big ? 6 : 4;
+    const s = wk.stones[i], rad = [0, 4, 6, 8][stoneSz(s)];
     let hit = Math.hypot(s.x - cb.x, s.y - cb.y) < rad + 10;
     for (let lx = -hh; lx <= hh && !hit; lx += 5) hit = Math.hypot(s.x - (cb.x + rx * lx + fx * 23), s.y - (cb.y + ry * lx + fy * 23)) < rad + 4;
     if (!hit || (s.cool && t < s.cool)) continue;
@@ -989,7 +1001,7 @@ function loaderWork(fx, fy, playing) {
     if (Math.hypot(tr.x - cb.x, tr.y - cb.y) < UNLOAD_DIST) {
       cb.carry = false; tr.bales++; wk.balesDelivered++;
       Snd.baleDrop(); Snd.coin(); vibrate(30);
-      addFloat(tr.x, tr.y - 52, '+' + BALE_BONUS + ' €', '#9fe08a', true);
+      addFloat(tr.x, tr.y - 52, '+' + baleEur() + ' €', '#9fe08a', true);
       burst(tr.x, tr.y - 10, 10, ['#e8c860', '#fff0a0', '#c9a040'], 35);
     }
   }
@@ -1106,7 +1118,7 @@ function trafficLevel() {
 }
 function updateDrive(dt) {
   const { x0, RW, L, R: Rr } = roadGeom();
-  if (drv.trailers === 0 && !drv.turn) { drv.turn = { t: 0, v0: drv.v, p0: dayProgress() }; Snd.buzz(); }
+  if (drv.trailers === 0 && !drv.turn) { drv.turn = { t: 0, v0: drv.v, p0: dayPlay() }; Snd.buzz(); }
   if (drv.turn) {
     const T = drv.turn; T.t += dt;
     drv.v = T.t < 0.6 ? T.v0 * (1 - T.t / 0.6) : 14;                     // anhalten …
@@ -1253,17 +1265,24 @@ function carAI(c, dt) {
   // auch hinter deinem Zug bremsen, statt aufzufahren
   if (c.dir > 0 && trainInLane(c.lane)) {
     const rear = drv.tp.length ? drv.tp[drv.tp.length - 1].wy - 14 : drv.dist - 14, d = rear - c.wy;
-    if (d > 0 && d < gap) { gap = d; lead = { s: drv.v * 0.98, wy: rear + 2 }; }
+    if (d > 0 && d < gap) { gap = d; lead = { s: drv.v * 0.98, wy: rear, train: true }; }
   }
-  // hängt hinter deinem Zug fest: hin und wieder Lichthupe
-  const stuck = c.dir > 0 && lead && lead.s === drv.v * 0.98 && gap < 70;
+  // Lichthupe nur, wenn ein schnelles Auto von hinten kam und vom Trecker ausgebremst wurde
+  const fast = c.dir > 0 && c.base > drv.v * 1.15;
+  const braked = fast && lead && lead.train && gap < 60;
   c.flash = Math.max(0, (c.flash || 0) - dt);
-  c.flashCool = (c.flashCool == null ? rnd(1, 3) : c.flashCool) - dt;
-  if (stuck && c.flashCool <= 0) { c.flash = 0.75; c.flashCool = rnd(3, 7); }
+  if (braked) {
+    c.stuckT = (c.stuckT || 0) + dt;
+    if (c.flashCool == null) c.flashCool = rnd(0.4, 0.9);   // kurz nach dem Ausbremsen …
+    c.flashCool -= dt;
+    if (c.flashCool <= 0) { c.flash = 0.75; c.flashCool = rnd(12, 20); }   // … danach lange nicht mehr
+  } else c.stuckT = 0;
   let want = c.base;
-  if (lead && gap < 46) want = c.dir > 0 ? Math.min(c.base, lead.s) : Math.max(c.base, lead.s);
-  c.s += (want - c.s) * Math.min(1, dt * 4);
-  if (lead && gap < 26) c.wy = lead.wy - c.dir * 26;
+  if (lead && lead.train && gap < 80) want = Math.min(c.base, lead.s + (c.base - lead.s) * clamp((gap - 16) / 64, 0, 1));
+  else if (lead && gap < 46) want = c.dir > 0 ? Math.min(c.base, lead.s) : Math.max(c.base, lead.s);
+  c.s += (want - c.s) * Math.min(1, dt * (lead && lead.train ? 8 : 4));
+  const minGap = lead && lead.train ? 14 : 26;
+  if (lead && gap < minGap) { c.wy = lead.wy - c.dir * minGap; if (lead.train) c.s = Math.min(c.s, lead.s); }
   // Spurwechsel (nur auf die andere Spur derselben Fahrtrichtung)
   c.cool -= dt;
   if (c.to === c.lane && c.cool <= 0) {
@@ -1378,14 +1397,19 @@ function update(dt) {
 // ---------- Tageszeit ----------
 const SKY = [[0, 70, 72, 150], [0.07, 225, 140, 130], [0.16, 255, 222, 185], [0.28, 255, 255, 255],
              [0.72, 255, 255, 255], [0.84, 255, 205, 150], [0.93, 215, 125, 120], [1, 55, 58, 118]];
+// Anteil des gespielten Tages (0 = Aufstehen, 1 = 21 Uhr) -> auf die Uhr ab Aufstehzeit umgerechnet
 function dayProgress() {
   if (state === 'menu') return 0.2;
+  const s0 = (startHour() - DAY_START) / (DAY_END - DAY_START);
+  return s0 + (1 - s0) * dayPlay();
+}
+function dayPlay() {
   const m = mode();
   if (state === 'intro') return m === 'drive' ? 0.02 : 0;
   if (m === 'sow') return sow.leave ? sow.leave.p0 + (1 - sow.leave.p0) * Math.min(1, sow.leave.t / 2.2) : clamp(sow.d / (sow.len || 1), 0, 1);
   if (m === 'drive') return drv.turn ? drv.turn.p0 + (1 - drv.turn.p0) * Math.min(1, drv.turn.t / 2) : (drv.outro ? 13 / 16 + 3 / 16 * clamp((drv.dist - drv.D) / FAB_OFF, 0, 1) : clamp(drv.dist / drv.D, 0, 1) * 13 / 16);
   if (cb.home && (m === 'plow' || m === 'harvest' || m === 'bale')) return cb.home.p0 + (1 - cb.home.p0) * Math.min(1, cb.home.t / 1.8);
-  if (m === 'plow' || m === 'harvest') return clamp(1 - time / GAME_TIME, 0, 1);
+  if (m === 'plow' || m === 'harvest') return clamp(1 - time / dayLen(), 0, 1);
   return 0.4;
 }
 function skyColor(p) {
@@ -1439,7 +1463,14 @@ function drawZone(tr) {
 }
 function drawStone(s) {
   const x = Math.round(s.x), y = Math.round(s.y);
-  if (s.big) {
+  const sz = stoneSz(s);
+  if (sz === 3) {
+    R(x - 8, y + 4, 18, 4, 'rgba(0,0,0,0.3)');
+    R(x - 9, y - 5, 18, 11, PAL.out); R(x - 7, y - 7, 14, 15, PAL.out); R(x - 8, y - 6, 16, 13, PAL.out);
+    R(x - 8, y - 5, 16, 10, PAL.stone); R(x - 6, y - 6, 12, 12, PAL.stone);
+    R(x - 6, y - 6, 7, 2, PAL.stoneHi); R(x - 7, y - 4, 3, 2, PAL.stoneHi);
+    R(x + 1, y + 3, 6, 2, PAL.stoneDk); R(x + 5, y - 1, 2, 4, PAL.stoneDk); R(x - 2, y - 1, 3, 1, PAL.stoneDk); R(x - 1, y, 1, 2, PAL.stoneDk);
+  } else if (sz === 2) {
     R(x - 6, y + 2, 13, 3, 'rgba(0,0,0,0.3)');
     R(x - 6, y - 4, 12, 8, PAL.out); R(x - 5, y - 5, 10, 10, PAL.out);
     R(x - 5, y - 4, 10, 7, PAL.stone); R(x - 4, y - 4, 5, 2, PAL.stoneHi); R(x, y + 1, 5, 2, PAL.stoneDk);
@@ -1524,7 +1555,10 @@ function drawFieldWorld() {
   if (playing && m === 'harvest' && cb.tank >= tankMax() && !cb.unloading && trailers[0] && wk.harvest < harvestCap()) drawArrowTo(curTrailer());
   const dark = applyLight();
   if (dark > 0.2) drawLights(Math.min(1, (dark - 0.2) * 2.2));
-  for (const f of floats) drawText(f.txt, f.x, f.y, f.big ? 2 : 1, f.col, PAL.out, 'center');
+  for (const f of floats) {
+    if (f.icon) { const tw = textW(f.txt, 1), x = Math.round(f.x - (tw + 9) / 2); drawText(f.txt, x, f.y, 1, f.col, PAL.out); drawSprout(x + tw + 2, Math.round(f.y) - 1); }
+    else drawText(f.txt, f.x, f.y, f.big ? 2 : 1, f.col, PAL.out, 'center');
+  }
   g.setTransform(1, 0, 0, 1, 0, 0);
 }
 function drawArrowTo(tr) {
@@ -1924,7 +1958,7 @@ function summaryLines() {
   const m = mode(), tot = COLS * ROWS;
   if (m === 'plow') return [endReason === 'done' ? 'ALLES GEPFLÜGT!' : 'FEIERABEND!', [['GEPFLÜGT: ' + Math.floor(100 * cellCount(PLOWED) / tot) + '%', '#fff'], ['STEINE: ' + wk.stonesCollected, '#fff'], ['SAMEN: ' + wk.seeds, '#9fe08a']]];
   if (m === 'sow') { const pl = cellCount(PLOWED) + cellCount(SPROUT); return [endReason === 'noseed' ? 'KEINE SAAT MEHR!' : 'GESÄT!', [['BEPFLANZT: ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, pl)) + '%', '#9fe08a'], ['SAMEN ÜBRIG: ' + wk.seeds, '#fff']]]; }
-  if (m === 'bale') return [endReason === 'done' ? 'ALLES GEPRESST!' : 'FEIERABEND!', [['BALLEN: ' + wk.balesDelivered, PAL.y1], ['BONUS: ' + wk.balesDelivered * BALE_BONUS + ' €', '#9fe08a']]];
+  if (m === 'bale') return [endReason === 'done' ? 'ALLES GEPRESST!' : 'FEIERABEND!', [['BALLEN: ' + wk.balesDelivered, PAL.y1], ['BONUS: ' + wk.balesDelivered * baleEur() + ' €', '#9fe08a']]];
   if (m === 'harvest') return [endReason === 'broken' ? 'KAPUTT!' : endReason === 'done' ? 'FELD FERTIG!' : endReason === 'full' ? 'HÄNGER VOLL!' : 'FEIERABEND!', [['KORN: ' + Math.floor(wk.harvest), PAL.y1], ['IM TANK VERLOREN: ' + Math.floor(cb.tank), '#bbb']]];
   return [endReason === 'turned' ? 'ALLE HÄNGER WEG!' : 'ANGEKOMMEN!', [['HÄNGER: ' + drv.trailers + ' / ' + wk.trailersStart, drv.trailers ? '#fff' : PAL.redHi], ['KORN: ' + Math.round(wk.harvest * drv.trailers / wk.trailersStart), PAL.y1]]];
 }
@@ -2224,6 +2258,26 @@ function drawUpIcon(id, cx, cy, lv, bg) {
     }
     disc(cx, cy, 3, PAL.out); disc(cx, cy, 2, T.hi);
     for (let k = -3; k <= 3; k++) R(Math.round(cx + k * r / 5), Math.round(cy - Math.sqrt(Math.max(0, r * r - (k * r / 5) ** 2)) + 1), 1, 1, T.hi);
+  } else if (id === 'preis') {
+    // Münzstapel, wächst mit jeder Stufe
+    const n = 2 + lv * 2, cw = 14 + lv * 2;
+    for (let k = 0; k < n; k++) {
+      const yy = cy + 8 - k * 3, x = cx - (cw >> 1) + ((k % 2) ? 1 : 0);
+      R(x - 1, yy - 1, cw + 2, 5, PAL.out); R(x, yy, cw, 3, k === n - 1 ? T.hi : T.c); R(x, yy + 2, cw, 1, T.dk);
+    }
+    const ty = cy + 8 - (n - 1) * 3;
+    drawText('€', cx, ty - 9, 1, PAL.y1, PAL.out, 'center');
+  } else if (id === 'wecker') {
+    const r = 8 + lv * 2, ring = lv >= 1 && Math.floor(t * 10) % 2, sh = ring ? (Math.floor(t * 20) % 2 ? 1 : -1) : 0, x = cx + sh, y = cy + 2;
+    for (const sd of [-1, 1]) { const bx = Math.round(x + sd * r * 0.62), by = Math.round(y - r * 0.82); disc(bx, by, Math.round(r * 0.38) + 1, PAL.out); disc(bx, by, Math.round(r * 0.38), T.hi); }
+    R(x - Math.round(r * 0.6), y + r - 1, 3, 4, PAL.out); R(x + Math.round(r * 0.6) - 3, y + r - 1, 3, 4, PAL.out);
+    disc(x, y, r + 1, PAL.out); disc(x, y, r, T.c); disc(x, y, r - 2, '#f4ecd8');
+    for (let k = 0; k < 12; k += 3) { const a = k / 12 * Math.PI * 2; R(Math.round(x + Math.cos(a) * (r - 4)), Math.round(y + Math.sin(a) * (r - 4)), 1, 1, PAL.out); }
+    const hr = [-Math.PI / 2 + 0.5, -Math.PI / 2 - 0.9, -Math.PI / 2 - 1.6, -Math.PI / 2 - 2.0, -Math.PI / 2 - 2.36][lv];   // frühere Uhrzeit je Stufe
+    for (let d = 0; d < r - 5; d++) R(Math.round(x + Math.cos(hr) * d), Math.round(y + Math.sin(hr) * d), 1, 1, PAL.out);
+    for (let d = 0; d < r - 3; d++) R(x, y - d, 1, 1, '#c03030');
+    R(x - 1, y - 1, 2, 2, PAL.out);
+    if (ring) for (const sd of [-1, 1]) { R(Math.round(x + sd * (r + 4)), y - r, 1, 3, '#fff'); R(Math.round(x + sd * (r + 6)), y - r + 4, 1, 2, '#fff'); }
   } else if (id === 'panzer') {
     const sc = [2, 2, 3, 3, 4][lv], fw = 7 * sc, fh = 10 * sc;
     const c = lv === 0 ? ['#e04020', '#ff9a30', '#ffe060'] : [T.c, T.hi, '#fff'];
@@ -2240,6 +2294,14 @@ function drawUpIcon(id, cx, cy, lv, bg) {
   }
 }
 function drawPlaque(u, i, x, y, w, h) {
+  if (u.empty) {   // leere Tafel
+    const nx = x + (w >> 1), px0 = x + 3, py0 = y + 9, pw = w - 6, ph = h - 11;
+    line(nx, y + 2, px0 + 6, py0, '#c8b890'); line(nx, y + 2, px0 + pw - 7, py0, '#c8b890');
+    R(nx - 1, y + 1, 3, 3, PAL.out); R(nx - 1, y + 1, 2, 2, PAL.metal);
+    R(px0 + 3, py0 + 3, pw, ph, 'rgba(0,0,0,0.3)');
+    ob(px0, py0, pw, ph, TIER[0].c); R(px0, py0, pw, 1, TIER[0].hi); R(px0 + 2, py0 + 2, pw - 4, ph - 4, '#2c1c10');
+    return;
+  }
   const lv = save.up[u.id], T = TIER[lv], max = lv >= umax(u), cost = max ? 0 : COST[lv], afford = !max && save.money >= cost;
   const fl = ui.flash && ui.flash.i === i && t - ui.flash.t < 0.45 ? ui.flash : null;
   const sw = fl && fl.ok ? Math.round(Math.sin((t - fl.t) * 30) * 3 * (1 - (t - fl.t) / 0.45)) : fl ? Math.round(Math.sin((t - fl.t) * 60) * 2) : 0;
@@ -2290,10 +2352,11 @@ function drawShop() {
   drawText('HÄNDLER', 6, safeT + 4, 2, PAL.y1, PAL.out);
   drawText(save.money + ' €', LW - 6, safeT + 4, 2, '#fff', PAL.out, 'right');
   // Upgrade-Tafeln an der Wand (3 x 3)
-  const cw = (LW - 8) / 3, gy0 = wallY + 8, gy1 = ctrY - 44, chh = Math.min(100, Math.floor((gy1 - gy0) / 3));
+  const nr = Math.ceil(UPG.length / 3), cw = (LW - 8) / 3, gy0 = wallY + 8, gy1 = ctrY - 44, chh = Math.min(100, Math.floor((gy1 - gy0) / nr));
   ui.rows = [];
   UPG.forEach((u, i) => {
-    const x = Math.round(4 + (i % 3) * cw), y = gy0 + ((i / 3) | 0) * chh, w = Math.round(4 + (i % 3 + 1) * cw) - x;
+    const row = (i / 3) | 0, inRow = Math.min(3, UPG.length - row * 3), col = i % 3 + (3 - inRow) / 2;
+    const x = Math.round(4 + col * cw), y = gy0 + row * chh, w = Math.round(4 + (col + 1) * cw) - x;
     drawPlaque(u, i, x, y, w, chh);
     ui.rows.push({ x, y, w, h: chh, i });
   });
@@ -2311,10 +2374,11 @@ function drawShop() {
   ui.done = { x: bx - 8, y: btnY - 6, w: bw + 16, h: btnH + 12 };
 }
 function shopTap(lx, ly) {
-  if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; save.stones = wk.stones.map(o => ({ x: Math.round(o.x), y: Math.round(o.y), big: o.big })); if (save.week === 11 && !save.finaleDone) { save.finaleDone = true; storeSave(); startFinale(); return; }
+  if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; save.stones = wk.stones.map(o => ({ x: Math.round(o.x), y: Math.round(o.y), sz: stoneSz(o) })); if (save.week === 11 && !save.finaleDone) { save.finaleDone = true; storeSave(); startFinale(); return; }
     storeSave(); state = 'weekend'; overAt = t; ui = {}; Snd.fanfare(); return; }
   for (const r of ui.rows || []) if (inRect(r, lx, ly)) {
-    const u = UPG[r.i], lv = save.up[u.id];
+    const u = UPG[r.i]; if (u.empty) continue;
+    const lv = save.up[u.id];
     if (lv < umax(u) && save.money >= COST[lv]) {
       save.money -= COST[lv]; save.up[u.id]++; Snd.buy(); ui.flash = { i: r.i, t, ok: true };
     } else { Snd.buzz(); ui.flash = { i: r.i, t, ok: false }; }
