@@ -2482,11 +2482,12 @@ function drawSunBar() {
   for (let r = 0; r < 7; r++) for (let b = 0; b < 7; b++) if ((SUN[r] >> (6 - b)) & 1) R(sx - 2 + b, sy + r + 1, 1, 1, PAL.out);
   for (let r = 0; r < 7; r++) for (let b = 0; b < 7; b++) if ((SUN[r] >> (6 - b)) & 1) R(sx - 3 + b, sy + r, 1, 1, r < 2 && b < 4 ? glow : col);
 }
-function drawTankGauge(cx, cy, r, level, full) {
+// Korntank: Kugel, die mit jedem Tank-Upgrade zur breiteren Pille wird (ext = halbe Länge des geraden Mittelteils)
+function drawTankGauge(cx, cy, r, level, full, ext = 0) {
   const fillY = cy + (r - 2) - level * (2 * (r - 2) + 1);
   const blink = full && Math.floor(t * 6) % 2;
-  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
-    const d = Math.hypot(x, y);
+  for (let y = -r; y <= r; y++) for (let x = -r - ext; x <= r + ext; x++) {
+    const d = Math.hypot(Math.max(0, Math.abs(x) - ext), y);
     if (d > r + 0.4) continue;
     const py = cy + y;
     let c;
@@ -2499,7 +2500,8 @@ function drawTankGauge(cx, cy, r, level, full) {
     R(cx + x, py, 1, 1, c);
   }
   // Glanz als kleiner Bogen oben links
-  for (let a = 3.5; a < 4.4; a += 0.08) R(Math.round(cx + Math.cos(a) * (r - 4)), Math.round(cy + Math.sin(a) * (r - 4)), 1, 1, 'rgba(255,255,255,0.55)');
+  for (let a = 3.5; a < 4.4; a += 0.08) R(Math.round(cx - ext + Math.cos(a) * (r - 4)), Math.round(cy + Math.sin(a) * (r - 4)), 1, 1, 'rgba(255,255,255,0.55)');
+  if (ext > 0) R(cx - ext, cy - r + 4, ext * 2, 1, 'rgba(255,255,255,0.35)');
 }
 function hudBox(x, y, icon, txt, alignRight) {
   const iw = icon === 'sprout' ? 7 : icon === 'bale' ? 7 : icon ? 5 : 0, tx = icon ? 5 + iw + 4 : 5;
@@ -2524,9 +2526,9 @@ function drawHUD() {
     drawText('IM FELD: ' + wk.bales.length, 6, top + 29, 1, '#fff');
   } else if (m === 'harvest') {
     hudBox(4, top, 'ear', String(Math.floor(wk.harvest)), 'center');
-    const full = cb.tank >= tankMax(), gr = 19;
-    drawTankGauge(4 + gr + 1, top + 29 + gr, gr, cb.tank / tankMax(), full);
-    if (full && Math.floor(t * 3) % 2 === 0) drawText('TANK VOLL! AB ZUM TRECKER', LW / 2, top + 72, 1, PAL.y1, PAL.out, 'center');
+    const full = cb.tank >= tankMax(), gr = 19, ext = Math.min(12 * (save.up.tank || 0), Math.floor(LW / 2) - gr - 8);
+    drawTankGauge(Math.round(LW / 2), top + 30 + gr, gr, cb.tank / tankMax(), full, ext);   // oben mittig unter dem Kornzähler
+    if (full && Math.floor(t * 3) % 2 === 0) drawText('TANK VOLL! AB ZUM TRECKER', LW / 2, top + 74, 1, PAL.y1, PAL.out, 'center');
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
     { // Road Rage – ganz unten im Bild, groß mit großer Flamme
