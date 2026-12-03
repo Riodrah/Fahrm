@@ -781,17 +781,27 @@ function smoke(rate, dt) {
   parts.push({ x: cb.x + rx * 5 - fx * 8, y: cb.y + ry * 5 - fy * 8, vx: rnd(-6, 6) - fx * 8 + 4, vy: rnd(-6, 6) - fy * 8 - 8,
     life, max: life, smoke: true, col: pick(['rgba(70,70,70,0.85)', 'rgba(150,150,150,0.8)', 'rgba(205,205,205,0.75)', 'rgba(110,110,110,0.8)']) });
 }
+// Scheune: Wände links, rechts und hinten – nur vorne (oben) ist das Tor offen
+function barnWalls(px0, py0) {
+  const r = 12, L = BARN.x - BARN.w / 2, Rr = BARN.x + BARN.w / 2, T = BARN.top, B = BARN.top + BARN.h;
+  let hit = false;
+  for (const wx of [L, Rr]) if (cb.y > T - 4 && cb.y < B + r && Math.abs(cb.x - wx) < r) { cb.x = px0 < wx ? wx - r : wx + r; hit = true; }
+  if (cb.x > L - r && cb.x < Rr + r && Math.abs(cb.y - B) < r) { cb.y = py0 > B ? B + r : B - r; hit = true; }
+  if (hit && state === 'play' && cb.started && t - (cb.bonkT || 0) > 0.5) { cb.bonkT = t; shake = 0.2; Snd.baleDrop(); vibrate(40); }
+}
 function updateField(dt, playing) {
   if (cb.moving && door < 1) door = Math.min(1, door + dt * 2.5);
   const canDrive = cb.moving && door >= 1 && !(cb.stall > 0);
   const steer = !playing ? autopilot(dt) : cb.started ? steerInput() : 0;
   const spd = BASE_SPEED * (playing ? speedMul() : 1);
+  const px0 = cb.x, py0 = cb.y;
   if (canDrive) {
     cb.a += steer * TURN * dt;
     // der schräge Pflug zerrt den Trecker mal nach links, mal nach rechts
     if (playing && cb.kind === 'plow' && cb.started) cb.a += (0.55 * Math.sin(t * 0.85) + 0.25 * Math.sin(t * 2.3 + 1.3) + 0.15) * dt;
     cb.x = clamp(cb.x + Math.cos(cb.a) * spd * dt, 18, W - 18);
     cb.y = clamp(cb.y + Math.sin(cb.a) * spd * dt, 18, H - 18);
+    barnWalls(px0, py0);
     cb.reelT += dt; if (cb.reelT > 0.12) { cb.reelT = 0; cb.reel ^= 1; }
   }
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
