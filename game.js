@@ -536,6 +536,7 @@ const Snd = (() => {
       noise(0.12, { vol: 0.25, freq: 2600, type: 'bandpass', q: 3, when: 0.16 });
     },
     crash() { noise(0.4, { vol: 0.7, freq: 900, type: 'lowpass' }); tone(180, 0.25, { vol: 0.2, slide: 50 }); },
+    bikeBy() { tone(140, 0.9, { type: 'sawtooth', slide: 320, vol: 0.05 }); tone(70, 0.9, { type: 'square', slide: 160, vol: 0.04 }); },
     carHorn() { tone(330, 0.18, { vol: 0.08, hold: true }); tone(415, 0.18, { vol: 0.08, hold: true }); },
     boom() { noise(0.9, { vol: 0.9, freq: 500, type: 'lowpass' }); tone(160, 0.8, { vol: 0.3, slide: 30 }); },
     pick() { noise(0.05, { vol: 0.3, freq: 2400, type: 'bandpass', q: 2 }); tone(520, 0.08, { type: 'square', vol: 0.08, slide: 780 }); },
@@ -1428,11 +1429,18 @@ function sRoadHalf(wy) {
   const { RW } = roadGeom(), u = clamp((wy - drv.D) / TAPER, 0, 1), k = u * u * (3 - 2 * u);
   return RW / 2 + (15 - RW / 2) * k;
 }
+// seitliche Grenzen des Trecker-Mittelpunkts: in der Stadt bis an die Häuser (über den Gehweg),
+// an der Landstraße bis an den Zaun, auf dem Feldweg genauso weit wie in der Stadt
+function driveLims(wy) {
+  const { L, R: Rr } = roadGeom(), RE = ruralEnd();
+  const ext = wy >= cityAt() || wy < RE + RTAPER ? 16 : 8;
+  return [L + 9 - ext, Rr - 9 + ext];
+}
 function resetDrive() {
   const { x0, RW } = roadGeom();
   Object.assign(drv, { th: 0, st: 0, lat: 0, tr: Array.from({ length: wk.trailersStart }, () => ({ phi: 0, w: 0 })), tp: [] });
   Object.assign(drv, { dist: 0, px: x0 + RW * 0.125, vx: 0, splats: [], hist: [], trailers: wk.trailersStart, rage: rageMax(), turn: null, outro: null, v: 75, th: 0, st: 0, lat: 0, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
-                       nCar: 0, nDeer: 120, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, nHare: 160, nTree: 60, cityTold: false });
+                       nCar: 0, nDeer: 120, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, nBike: rnd(900, 2200), nHare: 160, nTree: 60, cityTold: false });
   trainPos();
   // Wiese am Anfang gleich mit ein paar Bäumen
   for (let wy = 60; wy < spawnAhead(); wy += rnd(40, 80)) spawnTree(wy, wy < SAFE_START);
@@ -1472,8 +1480,13 @@ function trackX(wy) {
 function hareAI(o, dt) {
   o.ph = (o.ph || 0) + dt;
   if (Math.random() < dt * 0.4) { o.hx = -o.hx; o.dir = Math.sign(o.hx); }
-  const c = o.ph % 0.75, jump = c < 0.42;
-  o.vx = jump ? o.hx : 0; o.s = jump ? o.hs : 0;
+  const c = o.ph % 0.75, jump = c < 0.42, n = Math.floor(o.ph / 0.75);
+  if (jump && o.jn !== n) {   // neuer Sprung: oft schräg nach vorn oder hinten
+    o.jn = n;
+    const sp = Math.hypot(o.hx, 30) * rnd(0.9, 1.2), a = Math.random() < 0.65 ? rnd(0.45, 1.0) * (Math.random() < 0.5 ? 1 : -1) : rnd(-0.15, 0.15);
+    o.jx = Math.sign(o.hx) * sp * Math.cos(a); o.js = sp * Math.sin(a) + (o.hs < 0 ? o.hs * 0.4 : 0);
+  }
+  o.vx = jump ? (o.jx ?? o.hx) : 0; o.s = jump ? (o.js ?? o.hs) : 0;
   o.hop = jump ? Math.sin(c / 0.42 * Math.PI) * 7 : 0;
 }
 // Woche 1–2 etwas weniger los, ab Woche 3 wie bisher, danach jede Woche mehr
@@ -1488,7 +1501,7 @@ function updateDrive(dt) {
     const T = drv.turn; T.t += dt;
     drv.v = T.t < 0.6 ? T.v0 * (1 - T.t / 0.6) : 14;                     // anhalten …
     if (T.t >= 0.6) drv.th = Math.min(Math.PI, drv.th + 2.6 * dt);       // … und wenden
-    drv.dist += drv.v * Math.cos(drv.th) * dt; drv.px = clamp(drv.px + drv.v * Math.sin(drv.th) * dt, L + 9, Rr - 9);
+    { const [a, b] = driveLims(drv.dist); drv.dist += drv.v * Math.cos(drv.th) * dt; drv.px = clamp(drv.px + drv.v * Math.sin(drv.th) * dt, a, b); }
     drv.inv = 1; drv.lat = 0;
     for (let i = drv.obs.length - 1; i >= 0; i--) { const o = drv.obs[i]; if (isCar(o) && o.lane != null) carAI(o, dt); if (o.wait > 0) continue; o.wy += (o.s || 0) * dt; o.x += (o.vx || 0) * dt; o.anim = (o.anim || 0) + dt; }
     if (T.t >= 2.2) endDay('turned');
@@ -1505,7 +1518,7 @@ function updateDrive(dt) {
   drv.th += (drv.st - drv.th) * Math.min(1, dt * 2.6 * (1 + 0.15 * sp) / heavy);
   drv.lat += (drv.v * Math.sin(drv.th) - drv.lat) * Math.min(1, dt * 3.5);
   drv.px += drv.lat * dt;
-  if (drv.px < L + 9 || drv.px > Rr - 9) { drv.px = clamp(drv.px, L + 9, Rr - 9); drv.lat *= -0.2; drv.th *= 0.4; drv.st *= 0.5; }
+  { const [a, b] = driveLims(drv.dist); if (drv.px < a || drv.px > b) { drv.px = clamp(drv.px, a, b); drv.lat *= -0.2; drv.th *= 0.4; drv.st *= 0.5; } }
   drv.vx = drv.lat;
   // Hänger folgen der Kupplung mit etwas Trägheit -> leichtes Pendeln/Driften
   drv.tr.slice(0, drv.trailers).forEach((tr, i, arr) => {
@@ -1543,6 +1556,12 @@ function updateDrive(dt) {
       const free = [2, 3].filter(k => !trainInLane(k));
       if (free.length) { const c = spawnCar(pick(free), drv.dist - (LH - PY()) - 20, drv.v * rnd(1.5, 1.8)); if (c) c.cutIn = rnd(40, 70); }
     }
+    if (roadOK && (drv.nBike -= step) <= 0) {
+      drv.nBike = rnd(1500, 2800);
+      drv.obs.push({ type: 'car', bike: true, lane: null, to: null, x: laneX(2) + rnd(-8, 8), wy: drv.dist - (LH - PY()) - 30, s: drv.v * rnd(2.3, 2.7), vx: 0, dir: 1, col: pick(['#e03030', '#2060d0', '#202020', '#f0c020']), gx: null });
+      { const b = drv.obs[drv.obs.length - 1]; bikeAI(b, 0); b.x = b.gx; }   // gleich in der freiesten Lücke starten
+      Snd.bikeBy();
+    }
     if (!city && ahead > RE + RTAPER && (drv.nDeer -= step) <= 0) {
       drv.nDeer = rnd(450, 850) / diff;
       const fromL = Math.random() < 0.5, dir = fromL ? 1 : -1, wy = ahead + rnd(30, 90), trig = rnd(185, 235);
@@ -1572,15 +1591,22 @@ function updateDrive(dt) {
     const o = drv.obs[i];
     if (o.type === 'deer' && !o.hit) deerAI(o, dt);
     if (o.type === 'hare' && !o.hit) hareAI(o, dt);
-    if (!carExit(o, dt) && isCar(o) && o.lane != null) carAI(o, dt);
+    if (!carExit(o, dt) && isCar(o)) { if (o.bike) bikeAI(o, dt); else if (o.lane != null) carAI(o, dt); }
     if (o.wait > 0) { if (scrY(o.wy) > -20) o.wait -= dt; }
     else { o.x += o.vx * dt; o.wy += o.s * dt; }
     o.anim = (o.anim || 0) + dt;
     if (o.spin) o.spin += dt * 8;
     const sy = scrY(o.wy);
     if (sy > LH + 60 || sy < -400 || o.x < -60 || o.x > LW + 60) { drv.obs.splice(i, 1); continue; }
-    if (o.type === 'walker' || o.hit) continue;
-    const hw = o.type === 'car' ? 7 : o.type === 'deer' ? 6 : o.type === 'tree' ? o.r - 1 : 2, hh = o.type === 'car' ? 12 : o.type === 'deer' ? 4 : o.type === 'tree' ? o.r - 1 : 3;
+    if (o.type === 'walker') {
+      const near = Math.abs(o.wy - drv.dist) < 40 && Math.abs(o.x - drv.px) < 14;
+      if (near && !o.dodge) { o.dodge = 1; o.home = o.x; addFloat(o.x, o.wy + 10, 'HEY!', '#fff'); }
+      const want = o.dodge && Math.abs(o.wy - drv.dist) < 50 ? (o.home < LW / 2 ? L - 20 : Rr + 19) : o.home ?? o.x;
+      o.x += clamp(want - o.x, -80 * dt, 80 * dt);
+      continue;
+    }
+    if (o.hit) continue;
+    const hw = o.bike ? 3 : o.type === 'car' ? 7 : o.type === 'deer' ? 6 : o.type === 'tree' ? o.r - 1 : 2, hh = o.type === 'car' ? 12 : o.type === 'deer' ? 4 : o.type === 'tree' ? o.r - 1 : 3;
     let trHit = false;
     for (let k = 0; k < drv.trailers && !trHit; k++) trHit = Math.abs(o.x - trailerX(k)) < hw + 8 && Math.abs(o.wy - trailerWy(k)) < hh + 10;
     const tHit = !trHit && Math.abs(o.x - drv.px) < hw + 7 && Math.abs(o.wy - drv.dist) < hh + 12;
@@ -1630,6 +1656,16 @@ function carExit(o, dt) {
   o.exitAng += (o.exit * Math.PI / 2 - o.exitAng) * Math.min(1, dt * 5);
   o.s = Math.cos(o.exitAng) * o.exitSp; o.vx = Math.sin(o.exitAng) * o.exitSp;
   return true;
+}
+// Motorrad: sucht sich die freieste Lücke (Spurgrenzen, Mittellinie, Fahrbahnrand) und schlängelt durch
+function bikeAI(o, dt) {
+  const { x0, L, R: Rr, RW } = roadGeom();
+  const gaps = [x0 + 1, L + RW * 3 / 4, Rr - 6, L + RW / 4];
+  const blockers = drv.obs.filter(c => c !== o && isCar(c) && !c.bike && c.wy > o.wy - 10 && c.wy < o.wy + 90).map(c => [c.x, c.wy]);
+  blockers.push([drv.px, drv.dist]); drv.tp.forEach(q => blockers.push([q.x, q.wy]));
+  const score = gx => blockers.reduce((m, [bx, by]) => (by > o.wy - 20 && by < o.wy + 110) ? Math.min(m, Math.abs(bx - gx)) : m, 99) - Math.abs(gx - o.x) * 0.05;
+  if (o.gx == null || (o.cool = (o.cool || 0) - dt) <= 0) { o.gx = gaps.reduce((a, b) => score(b) > score(a) ? b : a); o.cool = 0.25; }
+  const d = o.gx - o.x; o.vx = clamp(d * 6, -90, 90);
 }
 const laneX = k => { const { L, RW } = roadGeom(); return L + RW * (k + 0.5) / 4; };
 const laneOf = x => { const { L, RW } = roadGeom(); return clamp(Math.floor((x - L) / (RW / 4)), 0, 3); };
@@ -2045,6 +2081,23 @@ function carPixels(R, x, sy, col, dir, bl) {
   R(x - 6, fy, 2, 1, '#fff6b0'); R(x + 4, fy, 2, 1, '#fff6b0'); R(x - 6, ry, 2, 1, '#e03030'); R(x + 4, ry, 2, 1, '#e03030');
   if (bl) { const bx = bl > 0 ? x + 6 : x - 8; R(bx, sy - 12, 2, 2, '#ffa020'); R(bx, sy + 10, 2, 2, '#ffa020'); }
 }
+function bikePixels(R, x, y, col) {
+  R(x - 2, y - 10, 4, 21, PAL.out);
+  R(x - 1, y - 10, 2, 4, PAL.tire); R(x - 1, y + 7, 2, 4, PAL.tire);       // Reifen
+  R(x - 1, y - 6, 2, 13, col); R(x - 1, y - 6, 1, 13, 'rgba(255,255,255,0.35)');
+  R(x - 4, y - 5, 8, 2, PAL.out); R(x - 4, y - 5, 2, 1, PAL.metal); R(x + 2, y - 5, 2, 1, PAL.metal);   // Lenker
+  R(x - 3, y - 2, 6, 6, PAL.out); R(x - 2, y - 1, 4, 4, '#3a3a48');      // Fahrer
+  R(x - 2, y - 3, 4, 3, PAL.out); R(x - 1, y - 3, 2, 2, col);             // Helm
+  R(x - 1, y - 11, 2, 1, '#fff6b0'); R(x - 1, y + 11, 2, 1, '#e03030');
+}
+function drawBike(o, sy) {
+  const ang = o.exit ? o.exitAng : (o.spin ? o.spin * 0.9 : clamp(Math.atan2(o.vx || 0, Math.max(40, o.s || 0)), -0.5, 0.5));
+  if (Math.abs(ang) > 0.03) {
+    const r = rotFine('bike' + o.col, () => sprCanvas(Rr => bikePixels(Rr, 0, 0, o.col)), ang - Math.PI / 2);
+    g.drawImage(r.sh, Math.round(o.x) - RSPR / 2 + 1, Math.round(sy) - RSPR / 2 + 2);
+    g.drawImage(r.spr, Math.round(o.x) - RSPR / 2, Math.round(sy) - RSPR / 2);
+  } else { R(Math.round(o.x) - 1, Math.round(sy) - 8, 4, 20, 'rgba(0,0,0,0.25)'); bikePixels(R, Math.round(o.x), Math.round(sy), o.col); }
+}
 function drawHare(x, sy, dir, hop) {
   x = Math.round(x); sy = Math.round(sy);
   const y = sy - Math.round(hop);
@@ -2255,7 +2308,8 @@ function drawDriveWorld() {
   // Hindernisse (hinter dem Zug)
   for (const o of drv.obs) {
     const sy = scrY(o.wy);
-    if (o.type === 'car') drawCar(o.x, sy, o.col, o.dir, o.spin, o);
+    if (o.bike) drawBike(o, sy);
+    else if (o.type === 'car') drawCar(o.x, sy, o.col, o.dir, o.spin, o);
     else if (o.type === 'deer') drawDeer(o.x, sy, o.vx ? (o.vx > 0 ? 1 : -1) : (o.dir || 1), o.anim);
     else if (o.type === 'tree') { o.shake = Math.max(0, (o.shake || 0) - 1 / 60); drawTree(Math.round(o.x + (o.shake > 0 ? Math.sin(t * 50) * 2 : 0)), Math.round(sy), o.r); }
     else if (o.type === 'hare') drawHare(o.x, sy, o.dir || 1, o.hop || 0);
