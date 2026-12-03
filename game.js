@@ -1067,10 +1067,21 @@ const cityAt = () => drv.D * (12 - DAY_START) / 13;
 const PY = () => Math.round(LH * 0.62);
 const scrY = wy => PY() - (wy - drv.dist);
 function roadGeom() { const RW = Math.min(156, LW - 36); return { x0: Math.round(LW / 2), RW, L: Math.round(LW / 2 - RW / 2), R: Math.round(LW / 2 + RW / 2) }; }
+// Nach der Stadt: Übergang (TAPER), S-Kurve (S_LEN), gerades Stück, dann Fabriktor bei D + FAB_OFF
+const TAPER = 40, S_LEN = 320, FAB_OFF = TAPER + S_LEN + 70;
+function sRoadX(wy) {
+  const { x0, RW } = roadGeom(), A = Math.min(RW * 0.32, 46);
+  const u = (wy - drv.D - TAPER) / S_LEN;
+  return u <= 0 || u >= 1 ? x0 : x0 + A * Math.sin(u * Math.PI * 2);
+}
+function sRoadHalf(wy) {
+  const { RW } = roadGeom(), u = (wy - drv.D) / TAPER;
+  return u >= 1 ? 15 : RW / 2 + (15 - RW / 2) * Math.max(0, u);
+}
 function resetDrive() {
   const { x0, RW } = roadGeom();
   Object.assign(drv, { th: 0, st: 0, lat: 0, tr: Array.from({ length: wk.trailersStart }, () => ({ phi: 0, w: 0 })), tp: [] });
-  Object.assign(drv, { dist: 0, px: x0 + RW * 0.125, vx: 0, splats: [], hist: [], trailers: wk.trailersStart, rage: rageMax(), turn: null, v: 75, th: 0, st: 0, lat: 0, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
+  Object.assign(drv, { dist: 0, px: x0 + RW * 0.125, vx: 0, splats: [], hist: [], trailers: wk.trailersStart, rage: rageMax(), turn: null, outro: null, v: 75, th: 0, st: 0, lat: 0, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
                        nCar: 120, nDeer: 400, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, cityTold: false });
   trainPos();
 }
@@ -1106,6 +1117,7 @@ function updateDrive(dt) {
     if (T.t >= 2.2) endDay('turned');
     return;
   }
+  if (drv.outro) { updateOutro(dt); return; }
   const diff = trafficLevel();
   drv.dist += drv.v * dt;
   drv.inv = Math.max(0, drv.inv - dt); drv.rageFlash = Math.max(0, (drv.rageFlash || 0) - dt);
@@ -1186,7 +1198,37 @@ function updateDrive(dt) {
     if (trHit || tHit) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }
     if (o.dead) drv.obs.splice(i, 1);
   }
-  if (drv.dist >= drv.D) { drv.dist = drv.D; endDay('arrived'); }
+  if (drv.dist >= drv.D) drv.outro = { t: 0, stop: 0 };
+}
+function updateOutro(dt) {
+  const O = drv.outro; O.t += dt;
+  const gate = drv.D + FAB_OFF;
+  // Autos am Straßenende verschwinden, nichts kann mehr treffen
+  for (let i = drv.obs.length - 1; i >= 0; i--) {
+    const o = drv.obs[i];
+    if (isCar(o) && o.lane != null) carAI(o, dt);
+    if (o.wait > 0) continue;
+    o.wy += (o.s || 0) * dt; o.x += (o.vx || 0) * dt; o.anim = (o.anim || 0) + dt;
+    const sy = scrY(o.wy);
+    if (o.wy > drv.D - 12 || sy > LH + 60) drv.obs.splice(i, 1);
+  }
+  drv.inv = 0; drv.rageFlash = 0;
+  // Trecker lenkt selbst die Kurven entlang
+  const look = 30, want = clamp(Math.atan2(sRoadX(drv.dist + look) - drv.px, look), -0.95, 0.95);
+  drv.st = want; drv.th += (want - drv.th) * Math.min(1, dt * 4);
+  const left = gate - 22 - drv.dist;
+  if (left < 40) drv.v = Math.max(0, Math.min(drv.v, left * 1.9));
+  drv.dist += drv.v * Math.cos(drv.th) * dt;
+  drv.px += drv.v * Math.sin(drv.th) * dt;
+  drv.lat = drv.v * Math.sin(drv.th); drv.vx = drv.lat;
+  drv.tr.slice(0, drv.trailers).forEach((tr, i, arr) => {
+    const lead = i === 0 ? drv.th : arr[i - 1].phi;
+    const w = drv.v / BAR * Math.sin(lead - tr.phi);
+    tr.w += (w - tr.w) * Math.min(1, dt * 6);
+    tr.phi += tr.w * dt;
+  });
+  trainPos();
+  if (drv.v < 3) { O.stop += dt; if (O.stop > 0.7) { drv.outro = null; drv.v = 0; endDay('arrived'); } }
 }
 const laneX = k => { const { L, RW } = roadGeom(); return L + RW * (k + 0.5) / 4; };
 const laneOf = x => { const { L, RW } = roadGeom(); return clamp(Math.floor((x - L) / (RW / 4)), 0, 3); };
@@ -1341,7 +1383,7 @@ function dayProgress() {
   const m = mode();
   if (state === 'intro') return m === 'drive' ? 0.02 : 0;
   if (m === 'sow') return sow.leave ? sow.leave.p0 + (1 - sow.leave.p0) * Math.min(1, sow.leave.t / 2.2) : clamp(sow.d / (sow.len || 1), 0, 1);
-  if (m === 'drive') return drv.turn ? drv.turn.p0 + (1 - drv.turn.p0) * Math.min(1, drv.turn.t / 2) : clamp(drv.dist / drv.D, 0, 1) * 13 / 16;
+  if (m === 'drive') return drv.turn ? drv.turn.p0 + (1 - drv.turn.p0) * Math.min(1, drv.turn.t / 2) : (drv.outro ? 13 / 16 + 3 / 16 * clamp((drv.dist - drv.D) / FAB_OFF, 0, 1) : clamp(drv.dist / drv.D, 0, 1) * 13 / 16);
   if (cb.home && (m === 'plow' || m === 'harvest' || m === 'bale')) return cb.home.p0 + (1 - cb.home.p0) * Math.min(1, cb.home.t / 1.8);
   if (m === 'plow' || m === 'harvest') return clamp(1 - time / GAME_TIME, 0, 1);
   return 0.4;
@@ -1584,6 +1626,64 @@ function drawWagon(x, sy, fill, broken) {
   if (fill) { R(x - 5, sy - 7, 10, 14, PAL.grain); R(x - 3, sy - 5, 3, 2, PAL.grainHi); R(x + 1, sy, 2, 1, PAL.grainHi); R(x - 2, sy + 3, 2, 1, PAL.grainHi); }
   R(x - 1, sy - 13, 2, 3, PAL.out);
 }
+// Wiese hinter der Stadt mit S-förmiger Landstraße (Bildschirm 0..endY)
+function drawCountry(endY, off) {
+  const P = pats();
+  fillPat(P.grass, -4, 0, LW + 8, endY, off);
+  for (let y = 0; y < endY; y++) {
+    const wy = drv.dist + PY() - y, cx = sRoadX(wy), hw = sRoadHalf(wy);
+    if (wy > drv.D + FAB_OFF + 4) continue;
+    const l = Math.round(cx - hw), w = Math.round(hw * 2);
+    R(l - 3, y, w + 6, 1, '#8a6a3a');
+    R(l - 1, y, w + 2, 1, PAL.out);
+    R(l, y, w, 1, (Math.floor(wy / 3) + Math.round(cx)) % 7 ? '#5c5c64' : '#686872');
+    if (hw <= 15.5 && Math.floor(wy / 10) % 2 === 0) R(Math.round(cx) - 1, y, 2, 1, '#e8e0b0');
+  }
+  // Bäume und Büsche neben der Landstraße
+  const wTop = drv.dist + PY() + 40;
+  for (let k = Math.ceil((drv.D + TAPER + 20) / 28); k <= Math.ceil(wTop / 28); k++) {
+    const wy = k * 28, sy = Math.round(scrY(wy));
+    if (sy < -30 || sy > endY + 10 || wy > drv.D + FAB_OFF - 70) continue;
+    for (const side of [-1, 1]) {
+      const h = hash(k * 2 + (side > 0 ? 1 : 0), 41);
+      if (h > 0.55) continue;
+      const x = Math.round(sRoadX(wy) + side * (32 + hash(k, side + 7) * (LW / 2 - 40)));
+      if (x < 4 || x > LW - 4) continue;
+      if (h < 0.35) drawTree(x, sy + 12, 5 + ((hash(k, side + 9) * 4) | 0)); else { R(x - 3, sy + 8, 7, 4, '#2f6a2a'); R(x - 2, sy + 7, 5, 1, '#4fa040'); }
+    }
+  }
+}
+// Kleine Fabrik: Sheddach, Schornstein mit Rauch, Rolltor unten mittig (by = Unterkante)
+function drawFactory(x, by) {
+  const w = 92, h = 56, l = Math.round(x - w / 2), top = by - h;
+  R(Math.round(x) - 22, by, 44, 8, '#7a7a80'); R(Math.round(x) - 22, by + 8, 44, 1, PAL.out);
+  R(l + 4, top + 4, w, h, 'rgba(0,0,0,0.3)');
+  R(l - 1, top - 1, w + 2, h + 2, PAL.out);
+  R(l, top, w, h, '#a8563a');
+  for (let r = 0, yy = top + 20; yy < by; r++, yy += 4) {
+    R(l, yy, w, 1, '#7e3a26');
+    for (let xx = l + (r % 2 ? 3 : 0); xx < l + w; xx += 7) R(xx, yy + 1, 1, 3, '#7e3a26');
+  }
+  for (let k = 0; k < 4; k++) {
+    const sx = l + k * 23;
+    for (let i = 0; i < 20; i++) { const hh = Math.round(i * 0.8); R(sx + i, top + 14 - hh, 1, hh + 6, i < 3 ? '#5a6a7a' : '#7a8a9a'); }
+    R(sx + 20, top, 3, 20, '#a8d8f0'); R(sx + 20, top, 1, 20, '#e8f8ff');
+    R(sx, top + 14, 23, 1, PAL.out);
+  }
+  R(l, top + 19, w, 2, PAL.out);
+  for (const wx of [l + 6, l + 18, l + w - 28, l + w - 16]) { R(wx - 1, top + 25, 10, 9, PAL.out); R(wx, top + 26, 8, 7, '#ffe8a0'); R(wx + 3, top + 26, 1, 7, PAL.out); R(wx, top + 29, 8, 1, PAL.out); }
+  const gx = Math.round(x) - 15;
+  R(gx - 2, by - 26, 34, 26, PAL.out); R(gx, by - 24, 30, 24, '#9aa0a8');
+  for (let yy = by - 22; yy < by; yy += 3) R(gx, yy, 30, 1, '#6a7078');
+  R(gx, by - 24, 30, 2, '#f0c030'); for (let k = 0; k < 30; k += 6) R(gx + k, by - 24, 3, 2, PAL.out);
+  const cx = l + w - 12, cy = top - 26;
+  R(cx - 1, cy - 1, 10, 30, PAL.out); R(cx, cy, 8, 28, '#b85a3a'); R(cx, cy + 4, 8, 2, '#f0f0f0'); R(cx, cy, 8, 2, '#4a2a20');
+  for (let k = 0; k < 5; k++) {
+    const ph = (t * 0.6 + k / 5) % 1, rr = Math.round(3 + ph * 6);
+    const px = Math.round(cx + 4 + ph * 14 + Math.sin(t * 2 + k) * 2), py = Math.round(cy - 2 - ph * 34);
+    g.fillStyle = 'rgba(220,220,225,' + (0.75 * (1 - ph)).toFixed(2) + ')'; g.fillRect(px - rr, py - rr, rr * 2, rr * 2);
+  }
+}
 function drawDriveWorld() {
   const P = pats(), { x0, RW, L, R: Rr } = roadGeom();
   let sh = 0; if (shake > 0) sh = Math.round(rnd(-3, 3) * shake * 2.5);
@@ -1596,9 +1696,11 @@ function drawDriveWorld() {
   // Gehwege in der Stadt
   fillPat(P.walk, L - 14, cityTop, 14, cityBot, off); fillPat(P.walk, Rr, cityTop, 14, cityBot, off);
   // Straße
-  fillPat(P.road, L, 0, RW, LH, off);
+  const endY = clamp(Math.round(scrY(drv.D)), 0, LH);
+  fillPat(P.road, L, endY, RW, LH - endY, off);
   R(L, cityBot, 1, LH - cityBot, '#f0f0e0'); R(Rr - 1, cityBot, 1, LH - cityBot, '#f0f0e0');
-  R(L - 1, 0, 1, cityBot, PAL.out); R(Rr, 0, 1, cityBot, PAL.out);
+  R(L - 1, endY, 1, Math.max(0, cityBot - endY), PAL.out); R(Rr, endY, 1, Math.max(0, cityBot - endY), PAL.out);
+  if (endY > 0) drawCountry(endY, off);
   const wTop = drv.dist + PY() + 40, wBot = drv.dist - (LH - PY()) - 40;
   for (let k = Math.floor(wBot / 24); k <= Math.ceil(wTop / 24); k++) {
     const sy = Math.round(scrY(k * 24));
@@ -1613,7 +1715,7 @@ function drawDriveWorld() {
   const leftW = L - 1, rightX = Rr + 1;
   for (let k = Math.floor(wBot / 24) - 2; k <= Math.ceil(wTop / 24); k++) {
     const wy = k * 24, sy = Math.round(scrY(wy));
-    if (wy >= drv.D + 40) continue;
+    if (wy >= drv.D - 24) continue;
     if (wy >= cityAt()) {
       if (k % 2 === 0) {
         const hi = hash(k, 3), cols = [['#b8452e', '#8e3020'], ['#5a6a8a', '#3a4a6a'], ['#8a7a5a', '#6a5a3a'], ['#a85a3a', '#7a3a22']];
@@ -1640,9 +1742,9 @@ function drawDriveWorld() {
       }
     }
   }
-  // Scheune am Ziel
-  const by = Math.round(scrY(drv.D + 70));
-  if (by > -80) drawBarnAt(x0, by, RW + 30, 56, 1);
+  // Fabrik am Ende der Landstraße
+  const fy = Math.round(scrY(drv.D + FAB_OFF));
+  if (fy > -10 && fy < LH + 90) drawFactory(x0, fy);
   // verlorene Hänger
   for (const l of drv.lost) drawWagon(l.x + l.tilt * 3, scrY(l.wy), false, true);
   // Hindernisse (hinter dem Zug)
@@ -1982,7 +2084,6 @@ function drawFinale() {
     for (const c of F.conf) R(Math.round(c.x), Math.round(c.y), 2, 2, c.c);
     const gy = safeY + 40, bob = Math.round(Math.sin(t * 4) * 2);
     drawText('GLÜCKWUNSCH!', LW / 2, gy + bob, LW >= 200 ? 2 : 1, PAL.y1, PAL.out, 'center');
-    drawText(F.total + ' € IM SAFE', LW / 2, gy + 20, 1, '#fff', PAL.out, 'center');
     if (t - F.t0 - F.eEnd > 0.6) {
       const lbl = 'WEITER', bw = textW(lbl, 2) + 32, bh = 28, bx = Math.round((LW - bw) / 2), by = Math.min(LH - safeB - bh - 6, gy + 40);
       panel(bx, by, bw, bh); drawText(lbl, LW / 2, by + 7, 2, '#9fe08a', PAL.out, 'center');
