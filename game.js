@@ -2246,7 +2246,7 @@ function drawIntro() {
   drawText('WOCHE ' + save.week, LW / 2, Math.max(safeT + 6, y - 30), 2, '#ddd', PAL.out, 'center');
   const pop = Math.min(1, (t - introAt) / 0.25);
   const s2 = Math.max(2, Math.round(sc * (0.6 + 0.4 * pop)));
-  drawTitle(d.k, LW / 2, y + Math.round((sc - s2) * 3.5), s2);
+  drawTitle(d.k, LW / 2, y + Math.round((sc - s2) * 3.5) + Math.round(Math.sin(t * 2.5) * 3), s2);   // schwebt wie der Titel
   y += 9 * sc + 48;  // Name deutlich unter den großen Buchstaben
   drawText(d.name, LW / 2, y, 2, '#fff', PAL.out, 'center');
 }
