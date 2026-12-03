@@ -44,7 +44,7 @@ const UPG = [
   { id: 'brecher', short: 'BRECHER', name: 'BRECHER', desc: '4 STEINE PRO WOCHE ZERSCHLAGEN' },
   { id: 'tempo', short: 'TEMPO', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
   { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
-  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' },
+  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+6 ROAD RAGE' },
   { id: 'haenger', short: 'KORN', name: 'KORNHÄNGER', desc: '+1 HÄNGER (360 KORN)' },
   { id: 'ballen', short: 'BALLEN', name: 'BALLENHÄNGER', desc: '+1 BALLENHÄNGER (4 BALLEN)' },
   { id: 'feld', short: 'FELD', name: 'FELDGRÖSSE', desc: 'GRÖSSERES FELD' }
@@ -87,7 +87,7 @@ const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
 const DMG_MAX = 6;
 const truckHH = o => o.semi ? 35 : 23;   // halbe Länge des LKW (Sattelzug länger)
 const hitDamage = o => o && o.truck ? 3 : o && o.type === 'car' ? 2 : 1;
-const rageMax = () => 10 + 10 * save.up.panzer;
+const rageMax = () => 6 + 6 * save.up.panzer;
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
 const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
 const baleEur = () => BALE_BONUS;
@@ -231,16 +231,32 @@ const SPROUT_IC = ['gg...gg', 'GgG.GgG', '.GgsgG.', '...s...', '..oso..', '.oOoo
 const drawSprout = (x, y) => bitmap(SPROUT_IC, x, y, ch => ch === 'g' ? '#7ee05a' : ch === 'G' ? '#3a9a30' : ch === 's' ? '#4aa040' : ch === 'O' ? '#f4d890' : '#c88a40');
 const FLAME = ['...#...', '..##...', '..###..', '.####.#', '.#####.', '##oo###', '#oyyo##', '#oyyyo#', '.oyyyo.', '..ooo..'];
 // züngelnde Flamme: jede Zeile wackelt seitlich, oben stärker; die Spitzen flackern
-function drawRageFlame(x, y, sc) {
+function drawRageFlame(x, y, sc, cols = ['#e04020', '#ff9a30', '#ffe060']) {
   const wob = r => Math.round(Math.sin(t * 9 + r * 0.8) * (FLAME.length - r) * 0.35);
   const tip = r => r < 3 && Math.sin(t * 13 + r * 2.1) > 0.4;   // obere Zeilen blitzen kurz weg/auf
-  const col = ch => ch === '#' ? '#e04020' : ch === 'o' ? '#ff9a30' : '#ffe060';
+  const col = ch => ch === '#' ? cols[0] : ch === 'o' ? cols[1] : cols[2];
   for (const pass of [0, 1]) FLAME.forEach((row, r) => [...row].forEach((ch, b) => {
     if (ch === '.' || (tip(r) && ch === '#' && r < 2)) return;
     const X = x + b * sc + wob(r), Y = y + r * sc;
     if (pass === 0) R(X + 1, Y + 1, sc, sc, PAL.out); else R(X, Y, sc, sc, col(ch));
   }));
-  if (Math.sin(t * 11) > 0.6) { R(x + 2 * sc + wob(0), y - sc, sc, sc, '#ff9a30'); }   // Funke über der Spitze
+  if (Math.sin(t * 11) > 0.6) { R(x + 2 * sc + wob(0), y - sc, sc, sc, cols[1]); }   // Funke über der Spitze
+}
+// wütendes Gesicht in der großen Flamme (Maßstab 4): Augen schauen böse nach links und rechts, Zähne gefletscht
+function drawRageFace(fcx, fy0) {
+  const K = '#000', fw2 = Math.round(Math.sin(t * 9 + 6 * 0.8) * 3 * 0.35), fx = fcx + fw2;
+  const ph = (t * 0.9) % 4, look = ph < 1.4 ? -1 : ph < 2 ? 0 : ph < 3.4 ? 1 : 0;   // links … Mitte … rechts …
+  const sq = Math.floor(t * 3) % 5 === 0 ? 1 : 0;                                    // ab und zu zusammengekniffen
+  R(fx - 9, fy0 + 16, 3, 2, K); R(fx - 7, fy0 + 17, 3, 2, K); R(fx - 5, fy0 + 18, 3, 2, K);   // linke Braue fällt zur Mitte
+  R(fx + 3, fy0 + 16, 3, 2, K); R(fx + 1, fy0 + 17, 3, 2, K); R(fx - 1, fy0 + 18, 3, 2, K);   // rechte Braue
+  for (const ex of [fx - 8, fx + 1]) {
+    R(ex - 1, fy0 + 20 + sq, 8, 5 - sq, K); R(ex, fy0 + 21 + sq, 6, 3 - sq, '#fff');            // Augenweiß
+    R(ex + 2 + look * 2, fy0 + 21 + sq, 2, 3 - sq, K);                                           // Pupille wandert nach links/rechts
+  }
+  const open = 4 + (Math.sin(t * 7) > 0.3 ? 1 : 0);                                            // fletschen: Maul zuckt auf und zu
+  R(fx - 7, fy0 + 28, 14, open + 2, K);
+  for (let k = 0; k < 6; k++) { R(fx - 6 + k * 2, fy0 + 29, 1, 2, '#fff'); R(fx - 5 + k * 2, fy0 + 28 + open, 1, 2, '#fff'); }   // obere und untere Zähne
+  R(fx - 6, fy0 + 29, 12, 1, '#fff'); R(fx - 6, fy0 + 29 + open, 12, 1, '#fff');
 }
 function drawFlame(x, y, sc = 1, c1 = '#e04020', c2 = '#ff9a30', c3 = '#ffe060') {
   const col = ch => ch === '#' ? c1 : ch === 'o' ? c2 : c3;
@@ -2713,23 +2729,9 @@ function drawHUD() {
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
     { // Road Rage – ganz unten im Bild, groß mit großer Flamme
-      const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / (10 + 10 * MAXLV)), y = LH - safeB - H - 6, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+      const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / (6 + 6 * MAXLV)), y = LH - safeB - H - 6, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       const fy0 = y + H - 40, fcx = 17;
-      drawRageFlame(3, fy0, 4);
-      // wütendes Gesicht: Augen schauen böse nach links und rechts, Zähne gefletscht
-      const K = '#000', fw2 = Math.round(Math.sin(t * 9 + 6 * 0.8) * 3 * 0.35), fx = fcx + fw2;
-      const ph = (t * 0.9) % 4, look = ph < 1.4 ? -1 : ph < 2 ? 0 : ph < 3.4 ? 1 : 0;   // links … Mitte … rechts …
-      const sq = Math.floor(t * 3) % 5 === 0 ? 1 : 0;                                    // ab und zu zusammengekniffen
-      R(fx - 9, fy0 + 16, 3, 2, K); R(fx - 7, fy0 + 17, 3, 2, K); R(fx - 5, fy0 + 18, 3, 2, K);   // linke Braue fällt zur Mitte
-      R(fx + 3, fy0 + 16, 3, 2, K); R(fx + 1, fy0 + 17, 3, 2, K); R(fx - 1, fy0 + 18, 3, 2, K);   // rechte Braue
-      for (const ex of [fx - 8, fx + 1]) {
-        R(ex - 1, fy0 + 20 + sq, 8, 5 - sq, K); R(ex, fy0 + 21 + sq, 6, 3 - sq, '#fff');            // Augenweiß
-        R(ex + 2 + look * 2, fy0 + 21 + sq, 2, 3 - sq, K);                                           // Pupille wandert nach links/rechts
-      }
-      const open = 4 + (Math.sin(t * 7) > 0.3 ? 1 : 0);                                            // fletschen: Maul zuckt auf und zu
-      R(fx - 7, fy0 + 28, 14, open + 2, K);
-      for (let k = 0; k < 6; k++) { R(fx - 6 + k * 2, fy0 + 29, 1, 2, '#fff'); R(fx - 5 + k * 2, fy0 + 28 + open, 1, 2, '#fff'); }   // obere und untere Zähne
-      R(fx - 6, fy0 + 29, 12, 1, '#fff'); R(fx - 6, fy0 + 29 + open, 12, 1, '#fff');
+      drawRageFlame(3, fy0, 4); drawRageFace(fcx, fy0);
       R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
       const fw = Math.round(bw * f);
       if (fw > 0) {
@@ -3146,13 +3148,9 @@ function drawUpIcon(id, cx, cy, lv, bg) {
     for (let d = 0; d < r - 3; d++) R(Math.round(x + Math.cos(sa) * d), Math.round(y + Math.sin(sa) * d), 1, 1, '#c03030');
     R(x - 1, y - 1, 2, 2, PAL.out);
     if (ring) for (const sd of [-1, 1]) { R(Math.round(x + sd * (r + 4)), y - r, 1, 3, '#fff'); R(Math.round(x + sd * (r + 6)), y - r + 4, 1, 2, '#fff'); }
-  } else if (id === 'panzer') {
-    const sc = [2, 2, 3, 3, 4][lv], fw = 7 * sc, fh = 10 * sc;
-    const c = lv === 0 ? ['#e04020', '#ff9a30', '#ffe060'] : [T.c, T.hi, '#fff'];
-    const flick = Math.floor(t * 8) % 2;
-    if (lv >= 1) drawFlame(cx - (fw >> 1) - 9, cy + (fh >> 1) - 10 - flick, 1, ...c);
-    if (lv >= 2) drawFlame(cx + (fw >> 1) + 2, cy + (fh >> 1) - 10 - (1 - flick), 1, ...c);
-    drawFlame(cx - (fw >> 1), cy - (fh >> 1) - flick, sc, ...c);
+  } else if (id === 'panzer') {   // wie im Liefermodus: wütende Flamme mit Gesicht, in der Stufenfarbe
+    drawRageFlame(cx - 14, cy - 21, 4, [T.c, T.hi, '#fff']);
+    drawRageFace(cx, cy - 21);
   }
   // höchste Stufe funkelt
   if (lv >= 4) for (let k = 0; k < 3; k++) {
