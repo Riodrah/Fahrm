@@ -627,7 +627,14 @@ TILES[STUBBLE] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#d6bd78' : '
 
 let field = null, fg = null;
 const BARN_GAP = 70;   // Abstand Scheune – Feld
+// Scheune wächst mit den Breiten-Upgrades (Mähwerk, Pflug, Saat) in vier Stufen, damit die breiteste Maschine gut hineinpasst
+function barnWidth() {
+  const st = Math.max(save.up.maehwerk || 0, save.up.grubber || 0, save.up.samen || 0);
+  if (!st) return 56;
+  return Math.max(2 * (13 + 6 * st), 2 * (15 + 6 * st), (6 + 2 * st) * CELL) + 10;
+}
 function setFieldSize(lv) {
+  BARN.w = barnWidth();
   // Feld wächst deutlich; Höhe = ganze Zahl von Säbahnen, damit die Sämaschine genau passt
   const u = sowUnits(), c = 16 + 10 * lv, r = Math.max(2, Math.round((24 + 14 * lv) / u)) * u;
   if (field && c === COLS && r === ROWS) return;
