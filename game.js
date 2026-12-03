@@ -625,7 +625,7 @@ TILES[BALED] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#b49658' : '#9
 TILES[STUBBLE] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#d6bd78' : '#c2a463') : (n < 0.22 ? '#8c6e3e' : n < 0.7 ? '#ad8f55' : '#b89a5c'));
 
 let field = null, fg = null;
-const BARN_GAP = 40;   // Abstand Scheune – Feld
+const BARN_GAP = 70;   // Abstand Scheune – Feld
 function setFieldSize(lv) {
   // Feld wächst deutlich; Höhe = ganze Zahl von Säbahnen, damit die Sämaschine genau passt
   const u = sowUnits(), c = 16 + 10 * lv, r = Math.max(2, Math.round((24 + 14 * lv) / u)) * u;
@@ -2036,12 +2036,13 @@ function drawCountry(endY, off) {
     if (wy > drv.D + FAB_OFF + 4) continue;
     const l = Math.round(cx - hw), w = Math.round(hw * 2), mx = Math.round(cx);
     const u = clamp((wy - drv.D) / TAPER, 0, 1);
+    if (u >= 1) { dirtRow(y, mx, wy); continue; }
     R(l - 3, y, w + 6, 1, '#8a6a3a'); R(l - 3, y, 1, 1, '#6e5228'); R(l + w + 2, y, 1, 1, '#6e5228');   // Bankett
     R(l - 1, y, w + 2, 1, PAL.out);
     fillPat(P.road, l, y, w, 1, off);                                                         // gleicher Belag wie die Hauptstraße
-    R(l + 1, y, 1, 1, '#f0f0e0'); R(l + w - 2, y, 1, 1, '#f0f0e0');                             // Randlinien laufen weiter
-    if (u < 1) { R(mx - 3, y, 2, 1, '#f0e070'); R(mx + 1, y, 2, 1, '#f0e070'); }                // gelbe Mittellinie läuft im Übergang aus …
-    else if (Math.floor(wy / 10) % 2 === 0) R(mx - 1, y, 2, 1, '#f0f0e0');                      // … und wird zur gestrichelten Linie
+    if (u > 0.6) for (let x = l; x < l + w; x += 2) if (hash(x, Math.floor(wy)) < (u - 0.6) / 0.4) R(x, y, 2, 1, (x + Math.floor(wy)) % 5 ? '#a08050' : '#8a6a40');   // Asphalt geht in Erde über
+    if (u < 0.7) { R(l + 1, y, 1, 1, '#f0f0e0'); R(l + w - 2, y, 1, 1, '#f0f0e0'); }            // Randlinien laufen aus
+    if (u < 0.7) { R(mx - 3, y, 2, 1, '#f0e070'); R(mx + 1, y, 2, 1, '#f0e070'); }             // gelbe Mittellinie läuft im Übergang aus
   }
   // Bäume und Büsche neben der Landstraße
   const wTop = drv.dist + PY() + 40;
@@ -2089,6 +2090,14 @@ function drawFactory(x, by) {
   }
 }
 // Feldweg über die Wiese und Übergang zur Landstraße (Bildschirm rY..LH)
+function dirtRow(y, cx, wy) {
+  const l = cx - 14, iw = Math.floor(wy);
+  R(l - 2, y, 32, 1, '#7a6038');
+  R(l, y, 28, 1, '#a08050');
+  R(cx - 11, y, 6, 1, '#8a6a40'); R(cx + 5, y, 6, 1, '#8a6a40');
+  R(cx - 3, y, 6, 1, hash(iw, 3) < 0.3 ? '#4a8a30' : '#5a9a3a');
+  if (hash(iw, 11) < 0.25) R(Math.round(l + hash(iw, 5) * 26), y, 1, 1, '#c8b088');   // Steinchen
+}
 function drawRural(rY, off) {
   const P = pats(), { x0, RW } = roadGeom(), RE = ruralEnd();
   for (let y = rY; y < LH; y++) {
@@ -2101,12 +2110,7 @@ function drawRural(rY, off) {
       if (u < 0.35) for (let x = l; x < l + w; x += 2) if (hash(x, Math.floor(wy)) > u / 0.35) R(x, y, 2, 1, (x + Math.floor(wy)) % 5 ? '#a08050' : '#8a6a40');   // Erde geht in Asphalt über
       if (u > 0.3) { R(l + 1, y, 1, 1, '#f0f0e0'); R(l + w - 2, y, 1, 1, '#f0f0e0'); R(x0 - 3, y, 2, 1, '#f0e070'); R(x0 + 1, y, 2, 1, '#f0e070'); }
     } else {          // Feldweg: zwei Fahrspuren, Gras in der Mitte
-      const cx = Math.round(trackX(wy)), l = cx - 14, iw = Math.floor(wy);
-      R(l - 2, y, 32, 1, '#7a6038');
-      R(l, y, 28, 1, '#a08050');
-      R(cx - 11, y, 6, 1, '#8a6a40'); R(cx + 5, y, 6, 1, '#8a6a40');
-      R(cx - 3, y, 6, 1, hash(iw, 3) < 0.3 ? '#4a8a30' : '#5a9a3a');
-      if (hash(iw, 11) < 0.25) R(Math.round(l + hash(iw, 5) * 26), y, 1, 1, '#c8b088');   // Steinchen
+      dirtRow(y, Math.round(trackX(wy)), wy);
     }
   }
 }
