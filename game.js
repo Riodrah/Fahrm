@@ -3159,7 +3159,7 @@ function drawUpIcon(id, cx, cy, lv, bg) {
   if (lv >= 4) for (let k = 0; k < 3; k++) {
     const ph = (t * 1.3 + k / 3) % 1; if (ph > 0.35) continue;
     const a = hash(k, Math.floor(t * 1.3 + k / 3)) * 6.283, d = 16 + k * 3, sx = Math.round(cx + Math.cos(a) * d), sy = Math.round(cy + Math.sin(a) * d * 0.8);
-    R(sx - 2, sy, 5, 1, '#fff'); R(sx, sy - 2, 1, 5, '#fff'); R(sx, sy, 1, 1, T.hi);
+    R(sx - 2, sy, 5, 1, T.c); R(sx, sy - 2, 1, 5, T.c); R(sx - 1, sy, 3, 1, T.hi); R(sx, sy - 1, 1, 3, T.hi);   // Glitzer in der Upgrade-Farbe
   }
 }
 function drawPlaque(u, i, x, y, w, h) {
