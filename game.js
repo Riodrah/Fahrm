@@ -1353,7 +1353,7 @@ function drawFieldWorld() {
   cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
   const cx = LW >= W ? W / 2 : clamp(cam.x, LW / 2, W - LW / 2);
   const cy = LH >= H ? H / 2 : clamp(cam.y, LH / 2, H - LH / 2);
-  let ox = Math.round(LW / 2 - cx), oy = Math.round(LH / 2 - cy);
+  let ox = Math.round(LW / 2 - cx), oy = Math.round(LH / 2 - cy); cam.oy = oy;
   if (shake > 0) { ox += Math.round(rnd(-3, 3) * shake * 2.5); oy += Math.round(rnd(-3, 3) * shake * 2.5); }
   g.setTransform(1, 0, 0, 1, ox, oy);
   const x0 = Math.max(0, -ox), y0 = Math.max(0, -oy), x1 = Math.min(W, LW - ox), y1 = Math.min(H, LH - oy);
@@ -1643,7 +1643,7 @@ function drawHUD() {
       R(49, y - 1, 52, 9, PAL.out); R(50, y, 50, 7, PAL.blue4); R(50, y, Math.round(50 * drv.dmg / 100), 7, drv.dmg > 60 ? PAL.redHi : '#ffb347');
     }
   }
-  if (!cb.moving && (m === 'plow' || m === 'harvest' || m === 'bale') && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM LOSFAHREN', LW / 2, LH - safeB - (LW >= 260 ? 22 : 14), LW >= 260 ? 2 : 1, '#fff', PAL.out, 'center');
+  if (!cb.moving && (m === 'plow' || m === 'harvest' || m === 'bale') && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM LOSFAHREN', LW / 2, clamp(BARN.top + (cam.oy || 0) - (LW >= 260 ? 22 : 16), safeT + 60, LH - safeB - 14), LW >= 260 ? 2 : 1, '#fff', PAL.out, 'center');
 }
 
 // ---------- Bildschirme ----------
