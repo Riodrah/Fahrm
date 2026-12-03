@@ -78,7 +78,8 @@ const plowHalf = () => 15 + 6 * save.up.grubber;
 const stoneSz = o => o.sz || (o.big ? 2 : 1);
 const sowUnits = () => 6 + save.up.samen;              // Säreihen der Maschine: jede Saat-Stufe +1 Reihe
 const laneGap = () => sowUnits() * CELL;               // Arbeitsbreite = Spurabstand
-const seedR = () => 24 + 5 * save.up.samen;            // Säkreis: 24 / 29 / 34 / 39 / 44 (jede Stufe bringt spürbar mehr Fläche)
+const SEED_RAD = [24, 30, 38, 48, 62];                // Säkreis je Saat-Stufe: wächst immer stärker, auf Stufe 4 sind 100 % möglich
+const seedR = () => SEED_RAD[save.up.samen] || 24;
 const plowPull = () => 1 - 0.2 * save.up.spur;
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * TRAILER_CAP;
