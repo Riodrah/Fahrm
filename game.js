@@ -52,7 +52,7 @@ const defUp = () => Object.fromEntries(UPG.map(u => [u.id, 0]));
 function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (s && s.up) return { week: s.week || 1, money: s.money || 0, up: Object.assign(defUp(), s.up) };
+    if (s && s.up) return { week: s.week || 1, money: s.money || 0, up: Object.assign(defUp(), s.up), stones: Array.isArray(s.stones) ? s.stones : [] };
   } catch (e) {}
   return { week: 1, money: 0, up: defUp() };
 }
@@ -195,6 +195,8 @@ const EAR = ['..#..', '.#.#.', '.###.', '#.#.#', '.###.', '#.#.#', '.###.', '..s
 const drawEar = (x, y) => bitmap(EAR, x, y, (ch, r, b) => ch === 's' ? PAL.y2 : b < 2 ? PAL.grainHi : PAL.y1);
 const SACK = ['.t.t.', '..t..', '.###.', '#####', '##€##', '#####', '#####', '.###.'];
 const drawSack = (x, y) => bitmap(SACK, x, y, (ch, r, b) => ch === 't' ? PAL.woodDk : ch === '€' ? PAL.g1 : b < 2 ? '#ecd8a8' : '#c8a868');
+const SPROUT_IC = ['gg...gg', 'GgG.GgG', '.GgsgG.', '...s...', '..oso..', '.oOooo.', '.oOooo.', '..ooo..'];
+const drawSprout = (x, y) => bitmap(SPROUT_IC, x, y, ch => ch === 'g' ? '#7ee05a' : ch === 'G' ? '#3a9a30' : ch === 's' ? '#4aa040' : ch === 'O' ? '#f4d890' : '#c88a40');
 const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
 const drawHeart = (x, y, col) => bitmap(HEART, x, y, (ch, r, b) => r === 1 && b === 1 ? '#ffd0c0' : col);
 // Lautsprecher-Knopf (an: Schallwellen, aus: rotes X)
@@ -462,7 +464,10 @@ function makeStones(n) {
 }
 function newWeek() {
   setFieldSize(save.up.feld);
-  wk = { cells: new Uint8Array(COLS * ROWS), stones: makeStones(Math.round(COLS * ROWS / 45) + Math.min(10, (save.week - 1) * 2)),
+  const old = (save.stones || []).filter(o => o.x > MARGIN + 6 && o.x < MARGIN + FW - 6 && o.y > MARGIN + 6 && o.y < MARGIN + FH - 6 && !(Math.abs(o.x - BARN.x) < 30 && o.y > MARGIN + FH - 70))
+    .map(o => ({ x: o.x, y: o.y, big: !!o.big }));
+  const fresh = makeStones(Math.round(COLS * ROWS / 45) + Math.min(10, (save.week - 1) * 2)).filter(n => !old.some(o => Math.hypot(o.x - n.x, o.y - n.y) < 24));
+  wk = { cells: new Uint8Array(COLS * ROWS), stones: old.concat(fresh),
          seeds: 6, stonesCollected: 0, harvest: 0, delivered: 0, trailersLeft: trailerCount(), trailersStart: trailerCount(), earned: 0 };
 }
 function demoWeek() { setFieldSize(save.up.feld); wk = { cells: new Uint8Array(COLS * ROWS).fill(WHEAT), stones: [], seeds: 0, harvest: 0 }; }
@@ -716,7 +721,7 @@ function onTap(lx, ly) {
     if (inRect(ui.sound, lx, ly)) { Snd.toggleMute(); Snd.click(); return; }
     if (ui.help) { ui.help = false; Snd.click(); return; }
     if (inRect(ui.install, lx, ly)) { if (App.offer === 'button') App.requestInstall(); else ui.help = true; Snd.click(); return; }
-    if (inRect(ui.reset, lx, ly)) { if (ui.resetArmed) { save = { week: 1, money: 0, up: defUp() }; storeSave(); ui.resetArmed = false; Snd.buzz(); } else { ui.resetArmed = true; Snd.click(); } return; }
+    if (inRect(ui.reset, lx, ly)) { if (ui.resetArmed) { save = { week: 1, money: 0, up: defUp(), stones: [] }; storeSave(); ui.resetArmed = false; Snd.buzz(); } else { ui.resetArmed = true; Snd.click(); } return; }
     App.requestFullscreen(); startWeek();
   } else if (state === 'intro') {
     if (t - introAt > 0.6) beginDay();
@@ -859,8 +864,9 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
     const s = wk.stones[i], rad = s.big ? 6 : 4;
     let hit = Math.hypot(s.x - cb.x, s.y - cb.y) < rad + 10;
     for (let lx = -hh; lx <= hh && !hit; lx += 5) hit = Math.hypot(s.x - (cb.x + rx * lx + fx * 23), s.y - (cb.y + ry * lx + fy * 23)) < rad + 4;
-    if (!hit) continue;
-    wk.stones.splice(i, 1);
+    if (!hit || (s.cool && t < s.cool)) continue;
+    s.cool = t + 4;
+    { const dx = cb.x - s.x, dy = cb.y - s.y, d = Math.hypot(dx, dy) || 1; cb.x += dx / d * 10 - fx * 6; cb.y += dy / d * 10 - fy * 6; }
     burst(s.x, s.y, 16, [PAL.stone, PAL.stoneHi, PAL.stoneDk, '#fff']);
     shake = 0.45; Snd.stone(); vibrate(150);
     cb.stall = 3; for (let k = 0; k < 12; k++) smoke(1, 1);
@@ -1600,19 +1606,20 @@ function drawTankGauge(cx, cy, r, level, full) {
   R(cx - Math.round(r * 0.55), cy - Math.round(r * 0.4), 1, 2, 'rgba(255,255,255,0.5)');
 }
 function hudBox(x, y, icon, txt, alignRight) {
-  const w = textW(txt, 2) + (icon ? 22 : 10);
+  const iw = icon === 'sprout' ? 7 : icon === 'bale' ? 7 : icon ? 5 : 0, tx = icon ? 5 + iw + 4 : 5;
+  const w = tx + textW(txt, 2) + 8;
   const bx = alignRight ? LW - 4 - w : x;
   panel(bx, y, w, 20);
-  if (icon === 'ear') drawEar(bx + 4, y + 5); else if (icon === 'sack') drawSack(bx + 4, y + 6);
+  if (icon === 'ear') drawEar(bx + 5, y + 5); else if (icon === 'sack') drawSack(bx + 5, y + 6); else if (icon === 'sprout') drawSprout(bx + 5, y + 6);
   else if (icon === 'bale') { R(bx + 3, y + 6, 8, 8, PAL.out); R(bx + 4, y + 7, 6, 6, '#e8c860'); R(bx + 4, y + 7, 6, 1, '#fff0a0'); R(bx + 4, y + 10, 6, 1, '#c9a040'); }
-  drawText(txt, bx + (icon ? 13 : 5), y + 4, 2, '#fff');
+  drawText(txt, bx + tx, y + 4, 2, '#fff');
   return w;
 }
 function drawHUD() {
   drawSunBar();
   const top = safeT + BAR_H + 4, m = mode();
   if (m === 'plow' || m === 'sow') {
-    hudBox(4, top, 'sack', String(wk.seeds));
+    hudBox(4, top, 'sprout', String(wk.seeds));
     const plowed = cellCount(PLOWED) + cellCount(SPROUT), tot = COLS * ROWS;
     const txt = m === 'plow' ? 'ACKER ' + Math.floor(100 * plowed / tot) + '%' : 'GESÄT ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, plowed)) + '%';
     drawText(txt, 6, top + 25, 1, '#fff');
@@ -1685,7 +1692,7 @@ function drawIntro() {
   y += 9 * sc + 20;  // Platz für den Schatten der großen Buchstaben
   drawText(d.name, LW / 2, y, 2, '#fff', PAL.out, 'center');
   y += 40;
-  if (d.mode === 'sow') { drawSack(LW / 2 - 24, y); drawText(String(wk.seeds) + ' SAMEN', LW / 2 - 12, y + 1, 1, '#fff'); y += 18; }
+  if (d.mode === 'sow') { drawSprout(LW / 2 - 26, y); drawText(String(wk.seeds) + ' SAMEN', LW / 2 - 12, y + 1, 1, '#fff'); y += 18; }
   if (d.mode === 'drive') { drawEar(LW / 2 - 24, y); drawText(Math.floor(wk.harvest) + ' KORN', LW / 2 - 12, y + 2, 1, '#fff'); y += 18; }
   if (t - introAt > 0.6 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM STARTEN', LW / 2, y + 6, LW >= 230 ? 2 : 1, '#fff', PAL.out, 'center');
 }
@@ -1861,7 +1868,7 @@ function drawShop() {
   ui.done = button('FERTIG >', LW / 2, Math.min(LH - safeB - 20, y + UPG.length * rh + 6), '#9fe08a');
 }
 function shopTap(lx, ly) {
-  if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; storeSave(); state = 'weekend'; overAt = t; ui = {}; Snd.fanfare(); return; }
+  if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; save.stones = wk.stones.map(o => ({ x: Math.round(o.x), y: Math.round(o.y), big: o.big })); storeSave(); state = 'weekend'; overAt = t; ui = {}; Snd.fanfare(); return; }
   for (const r of ui.rows || []) if (inRect(r, lx, ly)) {
     const u = UPG[r.i], lv = save.up[u.id];
     if (lv < umax(u) && save.money >= COST[lv]) {
