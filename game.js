@@ -62,6 +62,10 @@ function loadSave() {
 }
 let save = loadSave();
 const storeSave = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+// Highscore: bleibt auch bei einem neuen Spiel erhalten
+const HS_KEY = 'fahrm_highscore';
+const getHigh = () => parseInt(localStorage.getItem(HS_KEY) || '0', 10) || 0;
+const newGame = () => ({ week: 1, money: 0, up: defUp(), stones: [], finaleDone: false });
 const speedMul = () => 0.7 + 0.12 * save.up.tempo;
 const tankMax = () => 100 + 100 * save.up.tank;
 const headerHalf = () => 13 + 3 * save.up.maehwerk;
@@ -977,7 +981,7 @@ function onTap(lx, ly) {
     if (inRect(ui.music, lx, ly)) { Snd.toggleMusic(); Snd.click(); return; }
     if (ui.help) { ui.help = false; Snd.click(); return; }
     if (inRect(ui.install, lx, ly)) { if (App.offer === 'button') App.requestInstall(); else ui.help = true; Snd.click(); return; }
-    if (inRect(ui.reset, lx, ly)) { if (ui.resetArmed) { save = { week: 1, money: 0, up: defUp(), stones: [], finaleDone: false }; storeSave(); ui.resetArmed = false; Snd.buzz(); } else { ui.resetArmed = true; Snd.click(); } return; }
+    if (inRect(ui.reset, lx, ly)) { if (ui.resetArmed) { save = newGame(); storeSave(); ui.resetArmed = false; Snd.buzz(); } else { ui.resetArmed = true; Snd.click(); } return; }
     Snd.click(); App.requestFullscreen(); startWeek();
   } else if (state === 'intro') {
     if (t - introAt > 0.6) { Snd.click(); beginDay(); }
@@ -2280,10 +2284,11 @@ function drawMenu() {
   let y = compact ? safeT + 8 : Math.max(safeT + 10, Math.round(LH * 0.1));
   drawTitle('FAHRM', LW / 2, y + Math.round(Math.sin(t * 2.5) * 2), sc);
   y += 7 * sc + (compact ? 14 : 30);
-  const pw = Math.min(LW - 12, 150), ph = 31;
+  const hs = getHigh(), pw = Math.min(LW - 12, 150), ph = hs ? 43 : 31;
   panel((LW - pw) / 2, y, pw, ph);
-  drawText('WOCHE ' + save.week, LW / 2, y + 6, 1, '#fff', PAL.out, 'center');
+  drawText('WOCHE ' + save.week + ' / 10', LW / 2, y + 6, 1, '#fff', PAL.out, 'center');
   drawText('KONTO: ' + save.money + ' €', LW / 2, y + 18, 1, PAL.y1, PAL.out, 'center');
+  if (hs) drawText('HIGHSCORE: ' + hs + ' €', LW / 2, y + 30, 1, '#9fe08a', PAL.out, 'center');
   y += ph + 16;
   // unten nebeneinander: NEUES SPIEL + Lautstärke, groß
   const bh = 28, by = LH - safeB - bh - 8, gap = 5, showReset = save.week > 1 || save.money > 0;
@@ -2374,8 +2379,10 @@ function updatePay(dt) {
 let fin = null;
 function upgradeWorth() { let sum = 0; for (const u of UPG) for (let k = 0; k < save.up[u.id]; k++) sum += COST[k]; return sum; }
 function startFinale() {
-  const up = upgradeWorth(), total = save.money + up, n = clamp(Math.round(total / 150), 3, 36);
-  fin = { t0: t, money: save.money, up, total, n, nC: 24, coinsHit: 0, barsHit: 0, safeHit: 0, closed: false, done: false, conf: [] };
+  const up = upgradeWorth(), money = save.money, total = money + up, n = clamp(Math.round(total / 150), 3, 36);
+  const old = getHigh(); if (total > old) localStorage.setItem(HS_KEY, String(total));
+  save = newGame(); storeSave();   // Spiel vorbei: nächstes Mal geht es von vorn los
+  fin = { t0: t, money, up, total, n, nC: 24, newHS: total > old, coinsHit: 0, barsHit: 0, safeHit: 0, closed: false, done: false, conf: [] };
   // Zeitplan
   fin.eB = 3.4; fin.dB = Math.min(0.14, 2.6 / n);
   fin.eP = fin.eB + n * fin.dB + 0.6;
@@ -2412,7 +2419,7 @@ function updateFinale(dt) {
 function finaleTap(lx, ly) {
   const F = fin; if (!F) return;
   if (!F.done) { Snd.clickSoft(); F.t0 = t - F.eEnd + 0.01; F.coinsHit = F.nC; F.barsHit = F.n; F.safeHit = F.n; F.closed = true; return; }
-  if (t - F.t0 - F.eEnd > 0.6 && inRect(ui.fin, lx, ly)) { Snd.click(); fin = null; startWeek(); }
+  if (t - F.t0 - F.eEnd > 0.6 && inRect(ui.fin, lx, ly)) { Snd.click(); fin = null; ui = {}; goMenu(); }
 }
 function drawBar(x, y) {
   x = Math.round(x); y = Math.round(y);
@@ -2484,8 +2491,9 @@ function drawFinale() {
     for (const c of F.conf) R(Math.round(c.x), Math.round(c.y), 2, 2, c.c);
     const gy = safeY + 40, bob = Math.round(Math.sin(t * 4) * 2);
     drawText('GLÜCKWUNSCH!', LW / 2, gy + bob, LW >= 200 ? 2 : 1, PAL.y1, PAL.out, 'center');
+    drawText(F.newHS ? 'NEUER HIGHSCORE!' : 'HIGHSCORE: ' + getHigh() + ' €', LW / 2, gy + 20, 1, F.newHS && Math.floor(t * 4) % 2 ? '#fff' : '#9fe08a', PAL.out, 'center');
     if (t - F.t0 - F.eEnd > 0.6) {
-      const lbl = 'WEITER', bw = textW(lbl, 2) + 32, bh = 28, bx = Math.round((LW - bw) / 2), by = Math.min(LH - safeB - bh - 6, gy + 40);
+      const lbl = 'ZUM MENÜ', bw = textW(lbl, 2) + 32, bh = 28, bx = Math.round((LW - bw) / 2), by = Math.min(LH - safeB - bh - 6, gy + 44);
       panel(bx, by, bw, bh); drawText(lbl, LW / 2, by + 7, 2, '#9fe08a', PAL.out, 'center');
       ui.fin = { x: bx - 8, y: by - 6, w: bw + 16, h: bh + 12 };
     }
@@ -2744,7 +2752,7 @@ function drawShop() {
   ui.done = { x: bx - 8, y: btnY - 6, w: bw + 16, h: btnH + 12 };
 }
 function shopTap(lx, ly) {
-  if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; save.stones = wk.stones.map(o => ({ x: Math.round(o.x), y: Math.round(o.y), sz: stoneSz(o) })); if (save.week === 11 && !save.finaleDone) { save.finaleDone = true; storeSave(); startFinale(); return; }
+  if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; save.stones = wk.stones.map(o => ({ x: Math.round(o.x), y: Math.round(o.y), sz: stoneSz(o) })); if (save.week >= 11) { startFinale(); return; }
     storeSave(); state = 'weekend'; overAt = t; ui = {}; Snd.fanfare(); return; }
   for (const r of ui.rows || []) if (inRect(r, lx, ly)) {
     const u = UPG[r.i]; if (u.empty) { Snd.clickSoft(); continue; }
