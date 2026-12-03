@@ -564,6 +564,14 @@ const Snd = (() => {
     unloadBlip(p) { tone(300 + p * 900, 0.05, { vol: 0.08 }); },
     unloadDone() { tone(988, 0.07, { vol: 0.16 }); tone(1319, 0.28, { when: 0.07, vol: 0.16 }); },
     full() { [880, 660, 880].forEach((f, i) => tone(f, 0.12, { when: i * 0.15, vol: 0.15 })); },
+    crush() {
+      noise(0.05, { vol: 0.7, freq: 2600, type: 'bandpass', q: 0.7 });
+      tone(150, 0.14, { type: 'triangle', vol: 0.45, slide: 45 });
+      noise(0.12, { vol: 0.45, freq: 500, type: 'lowpass' });
+      let w = 0.05;
+      for (let k = 0; k < 9; k++) { w += rnd(0.025, 0.055); noise(rnd(0.025, 0.06), { when: w, vol: 0.38 * (1 - k / 11), freq: rnd(900, 2800), type: 'bandpass', q: 2.5 }); }
+      noise(0.45, { when: 0.12, vol: 0.1, freq: 4200, type: 'highpass' });
+    },
     stone() { noise(0.35, { vol: 0.6, freq: 700, type: 'lowpass' }); tone(220, 0.3, { vol: 0.25, slide: 40 }); },
     splat() {
       noise(0.07, { vol: 0.5, freq: 1800, type: 'bandpass', q: 2 });
@@ -1244,8 +1252,8 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
     if (!hit || (s.cool && t < s.cool)) continue;
     if (wk.crush > 0) {   // Brecher: Stein wird zerschlagen, der Drescher fährt einfach weiter
       wk.crush--; wk.stones.splice(i, 1);
-      burst(s.x, s.y, 22, [PAL.stone, PAL.stoneHi, PAL.stoneDk, '#fff', '#a8aaa4']);
-      shake = 0.25; Snd.stone(); vibrate(60);
+      crumbleStone(s); burst(s.x, s.y, 8, ['#fff', '#a8aaa4'], 30);
+      shake = 0.3; Snd.crush(); vibrate([40, 20, 25, 20, 15]);
       addFloat(s.x, s.y - 12, 'ZERBROCHEN! NOCH ' + wk.crush, '#ffe060');
       continue;
     }
@@ -2032,6 +2040,7 @@ function update(dt) {
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i];
     p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.97; p.vy *= 0.97; p.life -= dt;
+    if (p.chunk) { p.vz -= 240 * dt; p.z += p.vz * dt; if (p.z <= 0) { p.z = 0; p.vz *= -0.35; p.vx *= 0.45; p.vy *= 0.45; if (p.vz < 8) p.vz = 0; } }
     if (p.life <= 0) parts.splice(i, 1);
   }
   for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i]; f.y -= 18 * dt * (mode() === 'drive' && state !== 'menu' ? -1 : 1); f.life -= dt; if (f.life <= 0) floats.splice(i, 1); }
@@ -2116,6 +2125,17 @@ function drawZone(tr) {
   for (let k = 0; k < w; k += 2) { if ((k / 2 + ph) % 4 < 2) { R(x + k, y, 2, 2, PAL.y1); R(x + w - k - 2, y + h - 2, 2, 2, PAL.y1); } }
   for (let k = 0; k < h; k += 2) { if ((k / 2 + ph) % 4 < 2) { R(x + w - 2, y + k, 2, 2, PAL.y1); R(x, y + h - k - 2, 2, 2, PAL.y1); } }
 }
+function crumbleStone(st) {
+  const sz = stoneSz(st), n = [0, 6, 9, 13][sz], R0 = [0, 3, 5, 7][sz];
+  for (let k = 0; k < n; k++) {
+    const a = rnd(0, Math.PI * 2), v = rnd(18, 55) * (0.7 + sz * 0.15), life = rnd(1.1, 1.7);
+    parts.push({ chunk: true, x: st.x + Math.cos(a) * rnd(0, R0), y: st.y + Math.sin(a) * rnd(0, R0), vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+      z: rnd(0, 3), vz: rnd(25, 70), cs: k < sz * 2 ? 3 : pick([1, 2, 2]), life, max: life, col: pick([PAL.stone, PAL.stone, PAL.stoneHi, PAL.stoneDk]) });
+  }
+  for (let k = 0; k < 10 + sz * 4; k++) { const a = rnd(0, Math.PI * 2), v = rnd(6, 26), life = rnd(0.7, 1.4);
+    parts.push({ x: st.x + rnd(-3, 3), y: st.y + rnd(-3, 3), vx: Math.cos(a) * v, vy: Math.sin(a) * v - 4, life, max: life, smoke: true, big: sz === 3,
+      col: pick(['rgba(170,160,140,0.75)', 'rgba(140,128,108,0.7)', 'rgba(200,192,175,0.65)']) }); }
+}
 function drawStone(s) {
   const x = Math.round(s.x), y = Math.round(s.y), sz = stoneSz(s);
   R(...(sz === 3 ? [x - 8, y + 4, 18, 4] : sz === 2 ? [x - 6, y + 2, 13, 3] : [x - 4, y + 1, 9, 2]), 'rgba(0,0,0,0.3)');
@@ -2175,6 +2195,14 @@ function drawLights(k) {
 function drawParts(offX = 0, offY = 0) {
   for (const p of parts) {
     if (p.coin) { bitmap(COIN, Math.round(p.x), Math.round(p.y), ch => ch === 'y' ? PAL.y1 : PAL.y2); continue; }
+    if (p.chunk) {   // Steinbrocken mit Umriss und Schatten, wird am Ende kleiner
+      const c = p.life < 0.3 ? Math.max(1, p.cs - 1) : p.cs, x = Math.round(p.x - c / 2) + offX, y = Math.round(p.y - c / 2) + offY;
+      if (p.z > 0.5) R(x + 1, y + 1, c, c, 'rgba(0,0,0,0.3)');
+      const yz = y - Math.round(p.z);
+      if (c > 1) R(x - 1, yz - 1, c + 2, c + 2, PAL.out);
+      R(x, yz, c, c, p.col);
+      continue;
+    }
     const sz = p.smoke ? (p.big ? 4 + Math.floor((1 - p.life / p.max) * 9) : 2 + Math.floor((1 - p.life / p.max) * 4)) : 1;
     R(Math.round(p.x - sz / 2) + (p.screen ? 0 : offX), Math.round(p.y - sz / 2) + (p.screen ? 0 : offY), sz, sz, p.col);
   }
@@ -2194,7 +2222,7 @@ function drawFieldWorld() {
   const m = state === 'menu' ? 'harvest' : mode();
   const playing = state === 'play';
   if (m === 'harvest' && state !== 'menu') { if (playing && cb.tank > 0 && wk.harvest < harvestCap()) drawZone(curTrailer()); for (const tr of trailers) drawTrailer(tr); }
-  for (const s of wk.stones) drawStone(s);   // Steine liegen am Boden: alle Fahrzeuge fahren darüber
+  if (m !== 'bale') for (const s of wk.stones) drawStone(s);   // Steine liegen am Boden (beim Strohpressen ist das Feld steinfrei): alle Fahrzeuge fahren darüber
   if (m === 'bale' && state !== 'menu') {
     if (playing && cb.carry) drawZone(freeBaleTrailer());
     for (const tr of trailers) drawBaleTrailer(tr);
