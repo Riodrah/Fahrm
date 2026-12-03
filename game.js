@@ -1273,9 +1273,30 @@ function balerContact(dt) {
   }
 }
 // Presse fertig (oder Hänger voll / Fahrer schon heim): zügig zurück in die Scheune, erst dann ist der Tag vorbei
+// Rückweg der Presse: im Uhrzeigersinn außen ums Feld (oben -> rechts -> unten), dann in die Scheune
+function balerRing() {
+  const off = 28, xl = MARGIN - off, xr = MARGIN + FW + off, ty = MARGIN - off, by = MARGIN + FH + off;
+  const cx = MARGIN + FW / 2, cy = MARGIN + FH / 2, ang = (x, y) => Math.atan2(y - cy, x - cx);
+  const th = ang(baler.x, baler.y), up = a => { while (a <= th + 0.05) a += Math.PI * 2; return a; };
+  const goal = up(ang(BARN.x, by));
+  return [[xl, ty], [xr, ty], [xr, by], [xl, by]].map(p => [p, up(ang(p[0], p[1]))]).filter(q => q[1] < goal).sort((a, b) => a[1] - b[1]).map(q => q[0]).concat([[BARN.x + 26, by]]);   // etwas rechts vom Tor, damit die Kurve hinein mittig endet
+}
+function balerLeft() {
+  const r = baler.ring || []; let d = 0, x = baler.x, y = baler.y;
+  for (const [px, py] of r) { d += Math.hypot(px - x, py - y); x = px; y = py; }
+  return d + (r.length ? homeLeft({ x, y }) : homeLeft(baler));
+}
 function balerHome(dt) {
-  if (!baler.home) baler.home = { p0: dayPlay(), d0: Math.max(1, homeLeft(baler)) };
+  if (!baler.home) { baler.ring = balerRing(); baler.home = { p0: dayPlay(), d0: Math.max(1, balerLeft()) }; }
   const v = 115; baler.odo += v * dt;
+  if (baler.ring.length) {
+    const [tx, ty] = baler.ring[0];
+    let da = Math.atan2(ty - baler.y, tx - baler.x) - baler.a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+    baler.a += clamp(da, -4 * dt, 4 * dt);
+    baler.x += Math.cos(baler.a) * v * dt; baler.y += Math.sin(baler.a) * v * dt;
+    if (Math.hypot(tx - baler.x, ty - baler.y) < 16) baler.ring.shift();
+    return;
+  }
   if (driveHome(baler, dt, v, 4)) { Snd.engineOff(); endDay(wk.baleEnd || 'done'); }
 }
 function updateBaler(dt) {
@@ -1844,7 +1865,7 @@ function dayPlay() {
   if (m === 'sow') { const L = sow.leave; if (!L) return clamp(sow.d / (sow.len || 1), 0, 1) * 0.8;
     if (L.inBarn) return L.inBarn.p0 + (1 - L.inBarn.p0) * Math.min(1, L.inBarn.t / 1.8);
     return L.p0 + (0.96 - L.p0) * (1 - Math.exp(-L.t / 5)); }   // Heimfahrt: Zeit läuft weiter, Vorspulen erst in der Scheune
-  if (m === 'bale') return baler.home ? baler.home.p0 + (1 - baler.home.p0) * clamp(1 - homeLeft(baler) / baler.home.d0, 0, 1) : clamp(baler.d / (sow.len || 1), 0, 1) * 0.88;
+  if (m === 'bale') return baler.home ? baler.home.p0 + (1 - baler.home.p0) * clamp(1 - balerLeft() / baler.home.d0, 0, 1) : clamp(baler.d / (sow.len || 1), 0, 1) * 0.88;
   if (m === 'drive') return drv.turn ? drv.turn.p0 + (1 - drv.turn.p0) * Math.min(1, drv.turn.t / 2) : (drv.outro ? 13 / 16 + 3 / 16 * clamp((drv.dist - drv.D) / FAB_OFF, 0, 1) : clamp(drv.dist / drv.D, 0, 1) * 13 / 16);
   if (cb.home && (m === 'plow' || m === 'harvest')) return cb.home.p0 + (1 - cb.home.p0) * Math.min(1, cb.home.t / 1.8);
   if (m === 'plow' || m === 'harvest') return clamp(1 - time / dayLen(), 0, 1);
