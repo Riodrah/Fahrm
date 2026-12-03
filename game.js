@@ -2299,7 +2299,7 @@ function drawMenu() {
   ui.music = bigMusicButton(xs + sw + gap, by, bh, Snd.musicOff);
   ui.install = null;
   const offer = App.offer;
-  if (offer) ui.install = button('APP INSTALLIEREN', LW / 2, by - 24, PAL.y1);
+  if (offer) { const il = 'APP INSTALLIEREN', iw = textW(il, 2) + 12; ui.install = bigButton(il, Math.round((LW - iw) / 2), by - bh - 8, bh, PAL.y1); }
   if (ui.help) {
     const lines = App.helpLines, pw = Math.min(LW - 12, 180), ph = 34 + lines.length * 11 + 14;
     const x = Math.round((LW - pw) / 2), y2 = Math.round((LH - ph) / 2);
