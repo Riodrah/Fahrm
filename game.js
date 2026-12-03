@@ -1870,9 +1870,8 @@ function drawPay() {
   drawWallet(w.x, w.y, P.bump, P.n ? P.landed / P.n : 0);
   for (const k of P.sparks) R(Math.round(k.x), Math.round(k.y), k.life > 0.3 ? 2 : 1, k.life > 0.3 ? 2 : 1, k.col);
   if (P.done) {
-    const msg = P.earned > 0 ? '+' + P.earned + ' €' : 'KEIN KORN GELIEFERT';
-    drawText(msg, LW / 2, w.y + 82, P.earned > 0 ? 2 : 1, P.earned > 0 ? '#9fe08a' : PAL.redHi, PAL.out, 'center');
-    if (t - P.doneAt > 0.6 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = ZUM HÄNDLER', LW / 2, w.y + 104, 1, '#fff', PAL.out, 'center');
+    if (P.earned <= 0) drawText('KEIN KORN GELIEFERT', LW / 2, w.y + 82, 1, PAL.redHi, PAL.out, 'center');
+    if (t - P.doneAt > 0.6 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = ZUM HÄNDLER', LW / 2, w.y + 98, 1, '#fff', PAL.out, 'center');
   } else if (t - overAt > 1.5) drawText('TIPPEN = SCHNELLER', LW / 2, w.y + 88, 1, '#887050', PAL.out, 'center');
 }
 function drawWeekend() {
