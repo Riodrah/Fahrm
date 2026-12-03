@@ -1608,7 +1608,7 @@ function updateDrive(dt) {
     if (roadOK && (drv.nBike -= step) <= 0) {
       drv.nBike = rnd(1500, 2800);
       drv.obs.push({ type: 'car', bike: true, lane: null, to: null, x: laneX(2) + rnd(-8, 8), wy: drv.dist - (LH - PY()) - 30, s: drv.v * rnd(2.3, 2.7), vx: 0, dir: 1, col: pick(['#e03030', '#2060d0', '#202020', '#f0c020']), gx: null });
-      { const b = drv.obs[drv.obs.length - 1]; bikeAI(b, 0); b.x = b.gx; }   // gleich in der freiesten Lücke starten
+      { const b = drv.obs[drv.obs.length - 1]; b.ln = trainInLane(3) ? 2 : trainInLane(2) ? 3 : pick([2, 3]); b.x = laneX(b.ln); b.mode = 'lane'; }   // startet mitten in einer freien Spur
       Snd.bikeBy();
     }
     if (!city && ahead > RE + RTAPER && (drv.nDeer -= step) <= 0) {
@@ -1664,6 +1664,7 @@ function updateDrive(dt) {
     if (trHit || tHit) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }
     if (o.dead) drv.obs.splice(i, 1);
   }
+  npcRunOver();
   if (drv.dist >= drv.D) drv.outro = { t: 0, stop: 0 };
 }
 function updateOutro(dt) {
@@ -1708,50 +1709,72 @@ function carExit(o, dt) {
   o.s = Math.cos(o.exitAng) * o.exitSp; o.vx = Math.sin(o.exitAng) * o.exitSp;
   return true;
 }
-// Motorrad: sucht sich die freieste Lücke (Spurgrenzen, Mittellinie, Fahrbahnrand) und schlängelt durch
+// Motorrad: fährt normal in seiner Spur. Kommt es dicht hinter ein langsameres Fahrzeug (Auto, LKW, dein Zug),
+// entscheidet es einmal: zwischen den Spuren durchschlängeln, Spur wechseln oder hinterherfahren.
+// Hängt es zu lange hinter deinem Zug, überholt es aggressiv mit Wheelie.
 function bikeAI(o, dt) {
   const { x0, L, R: Rr, RW } = roadGeom();
-  const gaps = [x0 + 6, L + RW * 3 / 4, Rr - 6];   // nur die eigene Fahrseite
-  const blockers = drv.obs.filter(c => c !== o && isCar(c) && !c.bike && c.wy > o.wy - 10 && c.wy < o.wy + 90).map(c => [c.x, c.wy]);
-  blockers.push([drv.px, drv.dist]); drv.tp.forEach(q => blockers.push([q.x, q.wy]));
-  const score = gx => blockers.reduce((m, [bx, by]) => (by > o.wy - 20 && by < o.wy + 110) ? Math.min(m, Math.abs(bx - gx)) : m, 99) - Math.abs(gx - o.x) * 0.05;
-  if (o.gx == null || (o.cool = (o.cool || 0) - dt) <= 0) {   // selten neu wählen, und nur wenn die neue Lücke deutlich besser ist
-    const best = gaps.reduce((a, b) => score(b) > score(a) ? b : a);
-    if (o.gx == null || score(best) > score(o.gx) + 14) o.gx = best;
-    o.cool = 0.8;
-  }
   o.flash = Math.max(0, (o.flash || 0) - dt);
   o.wheelie = Math.max(0, (o.wheelie || 0) - dt);
   if (o.base == null) o.base = o.s;
-  // Zug (Trecker oder Hänger) direkt vor dem Motorrad?
-  const train = [[drv.px, drv.dist]].concat(drv.tp.map(q => [q.x, q.wy]));
-  const tail = drv.tp.length ? drv.tp[drv.tp.length - 1].wy : drv.dist;
+  if (o.ln == null) o.ln = o.x > L + RW * 3 / 4 ? 3 : 2;
+  const train = [[drv.px, drv.dist, drv.v, true]].concat(drv.tp.map(q => [q.x, q.wy, drv.v, true]));
+  const others = drv.obs.filter(c => c !== o && isCar(c) && !c.bike && c.dir > 0).map(c => [c.x, c.wy, c.s, false]);
+  const all = train.concat(others);
+  const steer = (gx, k, max) => { o.vx += (clamp((gx - o.x) * k, -max, max) - (o.vx || 0)) * Math.min(1, dt * 4); };
   if (o.aggr) {   // dicht neben dem Zug vorbei, Vollgas mit Wheelie
-    const { L: l, R: r } = roadGeom();
     const near = train.filter(([, by]) => by > o.wy - 30 && by < o.wy + 40).map(([bx]) => bx);
     const ref = near.length ? (o.aggr < 0 ? Math.min(...near) : Math.max(...near)) : drv.px;
-    o.gx = clamp(ref + o.aggr * 16, roadGeom().x0 + 5, r + 12);
+    o.gx = clamp(ref + o.aggr * 16, x0 + 5, Rr + 12);
     o.vx += (clamp((o.gx - o.x) * 5, -80, 80) - o.vx) * Math.min(1, dt * 6);
     o.s = drv.v * 2.6; o.wheelie = Math.max(o.wheelie, 0.5);
-    if (o.wy > drv.dist + 45) { o.aggr = 0; o.noHit = false; o.blockT = 0; o.cool = 0; o.base = drv.v * 2.3; }
+    if (o.wy > drv.dist + 45) { o.aggr = 0; o.noHit = false; o.blockT = 0; o.mode = 'lane'; o.ln = o.x > L + RW * 3 / 4 ? 3 : 2; o.decided = false; o.base = drv.v * 2.3; }
     return;
   }
-  const blocked = train.some(([bx, by]) => by > o.wy && by < o.wy + 48 && Math.abs(bx - o.x) < 13);
-  if (blocked) {
-    o.s += (Math.min(o.s, drv.v * 0.97) - o.s) * Math.min(1, dt * 10);   // hinter dem Zug abbremsen
-    o.blockT = (o.blockT || 0) + dt;
-    if (!o.flashed && o.blockT > 0.4) { o.flashed = true; if (Math.random() < 0.25) o.flash = 0.75; }   // ganz selten Lichthupe
-    if (o.blockT > 1.3) {   // genug gewartet: aggressiv überholen, auf der Seite mit mehr Platz
-      const { L: l, R: r } = roadGeom();
-      const lx = Math.min(...train.map(q => q[0])) - 16;   // links vorbei nur, wenn das noch auf der eigenen Fahrseite geht
-      o.aggr = lx >= roadGeom().x0 + 5 && drv.px - l > r - drv.px ? -1 : 1; o.noHit = true; o.wheelie = 0.5; Snd.bikeBy();
-      addFloat(o.x, o.wy + 16, 'BRUMM!', '#fff');
+  // freie Lücke (Mittellinie, Spurgrenze, Fahrbahnrand) – nichts auf Höhe des Motorrads in der Nähe
+  const gapFree = gx => !all.some(([bx, by]) => by > o.wy - 16 && by < o.wy + 70 && Math.abs(bx - gx) < 13);
+  if (o.mode === 'filter') {   // zwischen den Spuren durch
+    steer(o.gx, 2.5, 45);
+    o.s += (o.base - o.s) * Math.min(1, dt * 2);
+    o.filterT = (o.filterT || 0) + dt;
+    const stillBeside = all.some(([bx, by]) => by > o.wy - 30 && by < o.wy + 60 && Math.abs(bx - o.x) < 24);
+    if (o.filterT > 0.6 && !stillBeside) {   // vorbei: zurück in die nächste Spur
+      o.mode = 'lane'; o.ln = Math.abs(o.x - laneX(2)) < Math.abs(o.x - laneX(3)) ? 2 : 3; o.decided = false;
+    } else if (!gapFree(o.gx) && o.filterT > 0.3) {   // Lücke geht zu: dahinter einreihen
+      o.mode = 'lane'; o.decided = true;
+    }
+    return;
+  }
+  // normal in der Spur
+  const lx = laneX(o.ln);
+  steer(lx, 2.2, 40);
+  let lead = null, gap = 1e9;
+  for (const b of all) { const d = b[1] - o.wy; if (d > 0 && d < gap && Math.abs(b[0] - lx) < 14) { gap = d; lead = b; } }
+  if (lead && gap < 70 && lead[2] < o.s - 5 && !o.decided) {   // dicht hinter Langsamerem: einmal entscheiden
+    o.decided = true;
+    const other = o.ln === 2 ? 3 : 2;
+    const otherFree = !all.some(([bx, by]) => Math.abs(bx - laneX(other)) < 14 && by > o.wy - 30 && by < o.wy + 90);
+    const gaps = [x0 + 6, L + RW * 3 / 4, Rr - 6].filter(gapFree).sort((a, b) => Math.abs(a - o.x) - Math.abs(b - o.x));
+    const r = Math.random();
+    if (gaps.length && r < 0.6) { o.mode = 'filter'; o.gx = gaps[0]; o.filterT = 0; }
+    else if (otherFree && r < 0.9) o.ln = other;
+  }
+  if (!lead || gap > 90) o.decided = false;
+  if (lead && gap < 46) {   // hinterherfahren
+    o.s += (Math.min(o.s, lead[2] * 0.98) - o.s) * Math.min(1, dt * 8);
+    if (lead[3]) {   // hinter deinem Zug
+      o.blockT = (o.blockT || 0) + dt;
+      if (!o.flashed && o.blockT > 0.4) { o.flashed = true; if (Math.random() < 0.25) o.flash = 0.75; }   // ganz selten Lichthupe
+      if (o.blockT > 1.3) {   // genug gewartet: aggressiv überholen, auf der Seite mit mehr Platz
+        const lxT = Math.min(...train.map(q => q[0])) - 16;
+        o.aggr = lxT >= x0 + 5 && drv.px - L > Rr - drv.px ? -1 : 1; o.noHit = true; o.wheelie = 0.5; Snd.bikeBy();
+        addFloat(o.x, o.wy + 16, 'BRUMM!', '#fff');
+      }
     }
   } else {
     o.blockT = Math.max(0, (o.blockT || 0) - dt * 0.5);
     o.s += (o.base - o.s) * Math.min(1, dt * 2);
   }
-  const d = o.gx - o.x; o.vx += (clamp(d * 2.5, -45, 45) - (o.vx || 0)) * Math.min(1, dt * 4);   // weich hinüberziehen
 }
 const laneX = k => { const { L, RW } = roadGeom(); return L + RW * (k + 0.5) / 4; };
 const laneOf = x => { const { L, RW } = roadGeom(); return clamp(Math.floor((x - L) / (RW / 4)), 0, 3); };
@@ -1841,6 +1864,25 @@ function rageSmash(o) {
   if (car) { Snd.crash(); shake = 0.35; vibrate([40, 30, 60]); } else { shake = 0.15; vibrate(50); }
   Snd.splat();
   drv.rageFlash = 0.4;
+}
+// Autos, LKW und Motorräder überfahren Fußgänger und Tiere, die ihnen vor die Räder laufen -> rote Pfütze
+function npcRunOver() {
+  const cars = drv.obs.filter(c => isCar(c) && !c.exit);
+  for (const v of drv.obs) {
+    if (v.dead || v.hit || !(v.type === 'ped' || v.type === 'hare' || v.type === 'deer')) continue;
+    for (const c of cars) {
+      const hw = c.bike ? 3 : c.truck ? 9 : 7, hh = c.bike ? 9 : c.truck ? 23 : 12;
+      if (Math.abs(c.x - v.x) >= hw + 3 || Math.abs(c.wy - v.wy) >= hh + 3) continue;
+      v.dead = true;
+      drv.splats.push({ x: v.x, wy: v.wy, seed: (Math.random() * 1000) | 0 });
+      const sy = scrY(v.wy);
+      for (let j = 0; j < 12; j++) parts.push({ x: v.x + rnd(-3, 3), y: sy + rnd(-3, 3), vx: rnd(-40, 40), vy: rnd(-40, 40), life: rnd(0.3, 0.6), col: pick(['#b41c1c', '#e04848', '#6a0c0c']), screen: true });
+      if (sy > -20 && sy < LH + 20) Snd.splat();
+      if (c.bike && !c.noHit) { c.wheelie = 0.35; }   // Motorrad hüpft kurz
+      break;
+    }
+  }
+  for (let i = drv.obs.length - 1; i >= 0; i--) if (drv.obs[i].dead) drv.obs.splice(i, 1);
 }
 function runOver(o) {
   const away = o.x < drv.px ? -1 : 1;
@@ -2138,6 +2180,19 @@ function drawFlashes() {
   for (const o of drv.obs) {
     if (o.type !== 'car' || o.hit || !(o.flash > 0) || ((0.75 - o.flash) % 0.4) >= 0.2) continue;
     const x = Math.round(o.x), sy = Math.round(scrY(o.wy)), hl = o.truck ? 24 : o.bike ? 11 + (o.wheelie > 0 ? 5 : 0) : 12, fy = o.dir > 0 ? sy - hl : sy + hl - 1;
+    if (o.bike) {   // Motorrad: Lichtkegel zeigt immer in Fahrtrichtung (auch schräg und beim Abbiegen)
+      const ang = o.exit ? o.exitAng : clamp(Math.atan2(o.vx || 0, Math.max(40, o.s || 0)), -0.5, 0.5);
+      const fx = Math.sin(ang), fyv = -Math.cos(ang), px = -fyv, py = fx, lift = o.wheelie > 0 ? 3 : 0;
+      const hx = x + fx * hl, hy = sy - lift + fyv * hl;
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (let d = 1; d < 30; d += 1.5) {
+        const hw = 2 + d * 0.45; g.fillStyle = 'rgba(255,250,210,' + (0.5 * (1 - d / 30)).toFixed(3) + ')';
+        for (let l = -hw; l <= hw; l += 1.5) g.fillRect(Math.round(hx + fx * d + px * l), Math.round(hy + fyv * d + py * l), 2, 2);
+      }
+      g.restore();
+      R(Math.round(hx) - 1, Math.round(hy) - 1, 3, 3, '#fff');
+      continue;
+    }
     g.save(); g.globalCompositeOperation = 'lighter';
     for (let d = 1; d < 30; d += 2) { const hw = 4 + d * 0.5; g.fillStyle = 'rgba(255,250,210,' + (0.55 * (1 - d / 30)).toFixed(3) + ')'; g.fillRect(Math.round(x - hw), o.dir > 0 ? fy - d - 1 : fy + d, Math.round(hw * 2), 2); }
     g.restore();
