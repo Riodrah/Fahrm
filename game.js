@@ -68,7 +68,7 @@ const plowPull = () => 1 - 0.15 * save.up.spur;
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * TRAILER_CAP;
 const curTrailer = () => trailers[Math.min(trailers.length - 1, Math.floor(wk.harvest / TRAILER_CAP))];
-const hitDamage = () => 34 * (1 - 0.12 * save.up.panzer);   // ohne Panzerung: 3 Treffer = 1 Hänger weg
+const hitDamage = () => 25.01 * (1 - 0.12 * save.up.panzer);   // ohne Panzerung: 4 Treffer = 1 Hänger weg
 
 // ---------- 16-Bit-Palette ----------
 const PAL = {
