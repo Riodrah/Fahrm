@@ -1666,7 +1666,7 @@ function drawIntro() {
   R(0, 0, LW, LH, 'rgba(8,12,24,0.55)');
   const d = DAYS[dayIdx];
   let y = Math.max(safeT + 12, Math.round(LH * 0.16));
-  drawText('WOCHE ' + save.week, LW / 2, y - 12, 1, '#bbb', PAL.out, 'center');
+  drawText('WOCHE ' + save.week, LW / 2, Math.max(safeT + 6, y - 34), 2, '#ddd', PAL.out, 'center');
   y += 14;
   const sc = Math.min(14, Math.floor((LW - 30) / 11));
   const pop = Math.min(1, (t - introAt) / 0.25);
