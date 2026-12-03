@@ -1854,7 +1854,7 @@ function drawShop() {
   drawText('KONTO: ' + save.money + ' €', LW / 2, y + 20, 1, '#fff', PAL.out, 'center');
   y += 32;
   ui.rows = [];
-  const rh = Math.min(30, Math.floor((LH - y - safeB - 40) / UPG.length));
+  const rh = Math.min(30, Math.floor((LH - y - safeB - 46) / UPG.length));
   UPG.forEach((u, i) => {
     const lv = save.up[u.id], max = lv >= umax(u), cost = max ? 0 : COST[lv], afford = !max && save.money >= cost;
     const ry = y + i * rh;
@@ -1867,7 +1867,8 @@ function drawShop() {
     drawText(max ? 'MAX' : cost + ' €', x0 + w - 6, ry + (rh >= 26 ? 15 : 4), 1, max ? '#9fe08a' : afford ? PAL.y1 : '#c06050', null, 'right');
     ui.rows.push({ x: x0, y: ry, w, h: rh - 3, i });
   });
-  ui.done = button('FERTIG >', LW / 2, Math.min(LH - safeB - 20, y + UPG.length * rh + 6), '#9fe08a');
+  { const lbl = 'WEITER', bw = textW(lbl, 2) + 32, bh = 28, bx = Math.round((LW - bw) / 2), by = Math.round(Math.min(LH - safeB - bh - 6, y + UPG.length * rh + 8));
+    panel(bx, by, bw, bh); drawText(lbl, LW / 2, by + 7, 2, '#9fe08a', PAL.out, 'center'); ui.done = { x: bx - 8, y: by - 6, w: bw + 16, h: bh + 12 }; }
 }
 function shopTap(lx, ly) {
   if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; save.stones = wk.stones.map(o => ({ x: Math.round(o.x), y: Math.round(o.y), big: o.big })); storeSave(); state = 'weekend'; overAt = t; ui = {}; Snd.fanfare(); return; }
