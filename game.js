@@ -2286,7 +2286,7 @@ function drawMenu() {
   y += 7 * sc + (compact ? 14 : 30);
   const hs = getHigh(), pw = Math.min(LW - 12, 150), ph = hs ? 43 : 31;
   panel((LW - pw) / 2, y, pw, ph);
-  drawText('WOCHE ' + save.week + ' / 10', LW / 2, y + 6, 1, '#fff', PAL.out, 'center');
+  drawText('WOCHE ' + save.week, LW / 2, y + 6, 1, '#fff', PAL.out, 'center');
   drawText('KONTO: ' + save.money + ' €', LW / 2, y + 18, 1, PAL.y1, PAL.out, 'center');
   if (hs) drawText('HIGHSCORE: ' + hs + ' €', LW / 2, y + 30, 1, '#9fe08a', PAL.out, 'center');
   y += ph + 16;
