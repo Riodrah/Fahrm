@@ -884,7 +884,7 @@ function updateField(dt, playing) {
     cb.x = clamp(cb.x + Math.cos(cb.a) * spd * dt, 18, W - 18);
     cb.y = clamp(cb.y + Math.sin(cb.a) * spd * dt, 18, H - 18);
     barnWalls(px0, py0);
-    if (cb.kind === 'combine' && mode() === 'harvest') trailerWalls();
+    if ((cb.kind === 'combine' && mode() === 'harvest') || (cb.kind === 'loader' && mode() === 'bale')) trailerWalls();
     cb.reelT += dt; if (cb.reelT > 0.12) { cb.reelT = 0; cb.reel ^= 1; }
   }
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
@@ -1030,7 +1030,8 @@ function loaderWork(fx, fy, playing) {
       if (Math.hypot(b.x - Fx, b.y - Fy) < 13) { wk.bales.splice(i, 1); cb.carry = true; Snd.pick(); break; }
     }
   } else {
-    const near = trailers.filter(tr => Math.hypot(tr.x - cb.x, tr.y - cb.y) < UNLOAD_DIST).sort((a, b) => Math.hypot(a.x - cb.x, a.y - cb.y) - Math.hypot(b.x - cb.x, b.y - cb.y));
+    // nur abladen, wenn die Gabel mit dem Ballen über der Ladefläche ist
+    const near = trailers.filter(tr => Fx > tr.x - 16 && Fx < tr.x + 17 && Fy > tr.y - 24 && Fy < tr.y + 27);
     const tr = near[0] && near[0].bales < BALES_PER_TRAILER ? near[0] : null;
     if (near[0] && !tr && t - (cb.fullBuzz || 0) > 1) { cb.fullBuzz = t; Snd.buzz(); }
     if (tr) {
@@ -1929,16 +1930,16 @@ function drawHUD() {
     if (full && Math.floor(t * 3) % 2 === 0) drawText('TANK VOLL! AB ZUM TRECKER', LW / 2, top + 72, 1, PAL.y1, PAL.out, 'center');
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
-    { // Road Rage – ganz unten im Bild
-      const mx = rageMax(), bw = Math.round((LW - 22) * mx / (10 + 10 * MAXLV)), X = 18, y = LH - safeB - 14, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
-      drawFlame(6, y - 3, 1);
-      R(X - 1, y - 1, bw + 2, 10, PAL.out); R(X, y, bw, 8, '#3a1a10');
+    { // Road Rage – ganz unten im Bild, groß mit großer Flamme
+      const H = 16, mx = rageMax(), X = 22, bw = Math.round((LW - X - 6) * mx / (10 + 10 * MAXLV)), y = LH - safeB - H - 6, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+      drawFlame(4, y + H - 20 - (Math.floor(t * 8) % 2), 2);
+      R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
       const fw = Math.round(bw * f);
       if (fw > 0) {
-        R(X, y, fw, 8, fl ? '#fff' : '#e04020'); R(X, y, fw, 4, fl ? '#fff' : '#ff9a30'); R(X, y, fw, 1, '#ffe060');
-        for (let k = 0; k < fw; k += 4) { const hgt = 1 + Math.round((Math.sin(t * 12 + k * 1.7) + 1) * 1.2); R(X + k, y - hgt, 2, hgt, k % 8 ? '#ff9a30' : '#ffe060'); }
+        R(X, y, fw, H, fl ? '#fff' : '#e04020'); R(X, y, fw, H >> 1, fl ? '#fff' : '#ff9a30'); R(X, y, fw, 2, '#ffe060');
+        for (let k = 0; k < fw; k += 4) { const hgt = 2 + Math.round((Math.sin(t * 12 + k * 1.7) + 1) * 2); R(X + k, y - hgt, 3, hgt, k % 8 ? '#ff9a30' : '#ffe060'); }
       }
-      for (let k = 1; k < mx / 10; k++) R(X + Math.round(bw * k * 10 / mx), y, 1, 8, PAL.out);
+      for (let k = 1; k < mx / 10; k++) R(X + Math.round(bw * k * 10 / mx), y, 1, H, PAL.out);
     }
   }
 }
