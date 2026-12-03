@@ -16,12 +16,12 @@ const BASE_SPEED = 60, TURN = 2.4;
 const UNLOAD_RATE = 420, UNLOAD_DIST = 58;
 const LIVES = 3;
 const PLOW_SKEW = 0.2;                               // Schräglage des Pflugs
-const BALE_CELLS = 28, BALE_TIME = 70, BALE_BONUS = 10;   // Freitag: Stroh pressen
+const BALE_CELLS = 28, BALE_TIME = 26, BALE_BONUS = 10;   // Freitag: Stroh pressen
 const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 24;
 const KORN_PER_EURO = 4;
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
 const TRAILER_CAP = 1000;                            // Korn pro Hänger
-const ROT_STEPS = 32, SPR = 64, RSPR = 90;
+const ROT_STEPS = 32, SPR = 80, RSPR = 114;
 const EARTH = 0, PLOWED = 1, SPROUT = 2, WHEAT = 3, STUBBLE = 4, BALED = 5;
 
 const DAYS = [
@@ -499,7 +499,7 @@ function rotateSprite(src, theta) {
   const cs = Math.cos(theta), sn = Math.sin(theta), h = RSPR / 2;
   for (let y = 0; y < RSPR; y++) for (let x = 0; x < RSPR; x++) {
     const dx = x + 0.5 - h, dy = y + 0.5 - h;
-    const sx = Math.floor(cs * dx + sn * dy + 32), sy = Math.floor(-sn * dx + cs * dy + 32);
+    const sx = Math.floor(cs * dx + sn * dy + SPR / 2), sy = Math.floor(-sn * dx + cs * dy + SPR / 2);
     if (sx < 0 || sy < 0 || sx >= SPR || sy >= SPR) continue;
     const si = (sy * SPR + sx) * 4;
     if (sd[si + 3] === 0) continue;
@@ -512,7 +512,7 @@ function rotateSprite(src, theta) {
 const WHEEL_FRAMES = 3;
 const tread = (y, wf) => ((y + wf) % 3 + 3) % 3 === 0 ? PAL.tireHi : PAL.tire;
 const rotSet = base => Array.from({ length: ROT_STEPS }, (_, i) => rotateSprite(base, i * Math.PI * 2 / ROT_STEPS));
-function sprCanvas(draw) { const c = mkCanvas(SPR, SPR), s = c.getContext('2d'); draw((x, y, w, h, col) => { s.fillStyle = col; s.fillRect(x + 32, y + 32, w, h); }); return c; }
+function sprCanvas(draw) { const c = mkCanvas(SPR, SPR), s = c.getContext('2d'); draw((x, y, w, h, col) => { s.fillStyle = col; s.fillRect(x + SPR / 2, y + SPR / 2, w, h); }); return c; }
 
 function buildCombine(reelFrame, augerOut, hh, wf = 0) {
   return sprCanvas(R => {
@@ -550,10 +550,16 @@ function buildTractor(impl, w, wf = 0) {
       R(-10, 11, 20, 18, PAL.out); R(-9, 12, 18, 16, '#3c8a3a'); R(-9, 12, 18, 2, '#5cc24e'); R(8, 12, 1, 16, '#1e5a27');
       R(-6, 16, 12, 9, '#1e5a27'); R(-5, 17, 10, 7, '#e8c860'); R(-5, 19, 10, 1, '#c9a040'); R(-5, 22, 10, 1, '#c9a040');
       for (let x = -9; x < 10; x += 3) R(x, 28, 1, 2, PAL.metalDk);
-    } else if (impl === 'loader') {
+    } else if (impl === 'loader' || impl === 'loaderBale') {
       R(-9, -28, 2, 12, PAL.out); R(7, -28, 2, 12, PAL.out); R(-8, -27, 1, 10, PAL.metal); R(8, -27, 1, 10, PAL.metal);
-      R(-9, -30, 18, 3, PAL.out); R(-8, -29, 16, 1, PAL.metal);
-      for (const x of [-7, -3, 2, 6]) { R(x, -32, 1, 3, PAL.metal); }
+      R(-9, -31, 18, 4, PAL.out); R(-8, -30, 16, 2, PAL.metal); R(-8, -30, 16, 1, '#e0e4e8');
+      // lange Ballenspieße
+      for (const x of [-6, 5]) { R(x - 1, -45, 3, 15, PAL.out); R(x, -44, 1, 14, PAL.metal); R(x, -45, 1, 1, '#fff'); }
+      if (impl === 'loaderBale') {   // aufgespießter Ballen, fest vorne am Frontlader
+        R(-8, -45, 16, 13, PAL.out); R(-7, -44, 14, 11, '#e8c860');
+        R(-7, -44, 14, 1, '#fff0a0'); R(-7, -40, 14, 1, '#c9a040'); R(-7, -36, 14, 1, '#c9a040'); R(5, -44, 1, 11, '#c9a040');
+        R(-6, -33, 1, 2, PAL.metal); R(5, -33, 1, 2, PAL.metal);
+      }
     } else if (impl === 'seeder') {
       R(-1, 7, 2, 6, PAL.out);
       R(-w - 1, 11, 2 * w + 2, 12, PAL.out); R(-w, 12, 2 * w, 10, '#2f5fa0'); R(-w, 12, 2 * w, 1, '#5a8ad0');
@@ -592,13 +598,13 @@ function buildWagon(wf) {
   });
 }
 const wagonSet = (wf = 0) => getSet('w_' + wf, () => buildWagon(wf));
-const loaderSet = (wf = 0) => getSet('l_' + wf, () => buildTractor('loader', 0, wf));
+const loaderSet = (wf = 0, carry = false) => getSet('l_' + wf + (carry ? 'b' : ''), () => buildTractor(carry ? 'loaderBale' : 'loader', 0, wf));
 const balerSet = (wf = 0) => getSet('b_' + wf, () => buildTractor('baler', 0, wf));
 const wheelFrame = dist => Math.floor(dist / 2) % WHEEL_FRAMES;
 function preloadSets(kind) {
   for (let wf = 0; wf < WHEEL_FRAMES; wf++) {
     if (kind === 'combine') { combineSet(0, 0, wf); combineSet(0, 1, wf); combineSet(1, 0, wf); combineSet(1, 1, wf); }
-    else if (kind === 'plow') plowSet(wf); else if (kind === 'seeder') seederSet(wf); else if (kind === 'loader') { loaderSet(wf); balerSet(wf); } else { tractorSet(wf); wagonSet(wf); }
+    else if (kind === 'plow') plowSet(wf); else if (kind === 'seeder') seederSet(wf); else if (kind === 'loader') { loaderSet(wf); loaderSet(wf, true); balerSet(wf); } else { tractorSet(wf); wagonSet(wf); }
   }
 }
 const rotIndex = a => { let i = Math.round((a + Math.PI / 2) / (Math.PI * 2) * ROT_STEPS) % ROT_STEPS; return i < 0 ? i + ROT_STEPS : i; };
@@ -935,7 +941,7 @@ function updateBaler(dt) {
 }
 function loaderWork(fx, fy, playing) {
   if (!playing || !cb.started) return false;
-  const Fx = cb.x + fx * 30, Fy = cb.y + fy * 30;
+  const Fx = cb.x + fx * 38, Fy = cb.y + fy * 38;
   if (!cb.carry) {
     for (let i = wk.bales.length - 1; i >= 0; i--) {
       const b = wk.bales[i];
@@ -1354,7 +1360,7 @@ function drawVehicle() {
   const wf = wheelFrame(cb.odo || 0);
   let set;
   if (cb.kind === 'plow') set = plowSet(wf);
-  else if (cb.kind === 'loader') set = loaderSet(wf);
+  else if (cb.kind === 'loader') set = loaderSet(wf, cb.carry);
   else if (cb.kind === 'seeder') set = seederSet(wf);
   else set = combineSet(cb.reel, cb.unloading ? 1 : 0, wf);
   const s = set[rotIndex(cb.a)];
@@ -1401,7 +1407,6 @@ function drawFieldWorld() {
   }
   for (const s of wk.stones) drawStone(s);
   drawVehicle();
-  if (m === 'bale' && cb.carry && state !== 'menu') drawBale(cb.x + Math.cos(cb.a) * 30, cb.y + Math.sin(cb.a) * 30);
   drawBarnAt(BARN.x, BARN.top, BARN.w, BARN.h, door);
   g.setTransform(1, 0, 0, 1, 0, 0);
   drawParts(ox, oy);
@@ -1811,11 +1816,10 @@ function drawPay() {
   let y = safeT + 12;
   drawText('ZAHLTAG', LW / 2, y, 2, PAL.y1, PAL.out, 'center');
   y += 22;
-  const pw = Math.min(LW - 16, 200), ph = 42, px0 = Math.round((LW - pw) / 2);
+  const pw = Math.min(LW - 16, 200), ph = 30, px0 = Math.round((LW - pw) / 2);
   panel(px0, y, pw, ph);
-  drawText('GELIEFERT: ' + wk.trailersLeft + ' / ' + wk.trailersStart + ' HÄNGER', LW / 2, y + 6, 1, '#fff', PAL.out, 'center');
-  drawText(wk.delivered + ' KORN = ' + wk.kornEur + ' €', LW / 2, y + 18, 1, PAL.y1, PAL.out, 'center');
-  drawText((wk.balesDelivered || 0) + ' BALLEN = ' + wk.baleBonus + ' €', LW / 2, y + 30, 1, '#e8c860', PAL.out, 'center');
+  drawText(wk.delivered + ' KORN = ' + wk.kornEur + ' €', LW / 2, y + 6, 1, PAL.y1, PAL.out, 'center');
+  drawText((wk.balesDelivered || 0) + ' BALLEN = ' + wk.baleBonus + ' €', LW / 2, y + 18, 1, '#e8c860', PAL.out, 'center');
   // Kontostand
   const ky = Math.round((y + ph + w.y - 26) / 2) - 12;
   drawText('KONTO', LW / 2, ky, 1, '#bbb', PAL.out, 'center');
