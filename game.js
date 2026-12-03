@@ -1491,7 +1491,7 @@ function resetDrive() {
   const { x0, RW } = roadGeom();
   Object.assign(drv, { th: 0, st: 0, lat: 0, tr: Array.from({ length: wk.trailersStart }, () => ({ phi: 0, w: 0 })), tp: [] });
   Object.assign(drv, { dist: 0, px: x0 + RW * 0.125, vx: 0, splats: [], hist: [], trailers: wk.trailersStart, rage: rageMax(), turn: null, outro: null, v: 75, th: 0, st: 0, lat: 0, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
-                       nCar: 0, nDeer: 120, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, nBike: rnd(900, 2200), nTruck: rnd(250, 600), nHare: 160, nTree: 60, cityTold: false });
+                       nCar: 0, nDeer: 120, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, nBike: rnd(900, 2200), nTruck: rnd(250, 600), nConvoy: rnd(1400, 2600), nHare: 160, nTree: 60, cityTold: false });
   trainPos();
   // Wiese am Anfang gleich mit ein paar Bäumen
   for (let wy = 60; wy < spawnAhead(); wy += rnd(40, 80)) spawnTree(wy, wy < SAFE_START);
@@ -1620,6 +1620,15 @@ function updateDrive(dt) {
       { const b = drv.obs[drv.obs.length - 1]; b.ln = trainInLane(3) ? 2 : trainInLane(2) ? 3 : pick([2, 3]); b.x = laneX(b.ln); b.mode = 'lane'; }   // startet mitten in einer freien Spur
       Snd.bikeBy();
     }
+    // ganz selten: Motorradkolonne, versetzt in der rechten Spur, so langsam wie ein LKW
+    if (roadOK && (drv.nConvoy -= step) <= 0) {
+      drv.nConvoy = rnd(2200, 3600);
+      const n = 3 + Math.floor(Math.random() * 4), sp = drv.v * rnd(0.26, 0.32), wy0 = ahead + 30;
+      if (laneFree(3, wy0 + n * 9, n * 9 + 50)) for (let k = 0; k < n; k++) {
+        drv.obs.push({ type: 'car', bike: true, convoy: true, lane: 3, to: 3, ln: 3, off: k % 2 ? 4 : -4, x: laneX(3) + (k % 2 ? 4 : -4), wy: wy0 + k * 17, s: sp, base: sp, vx: 0, dir: 1, cool: 1e9, mode: 'lane',
+          col: pick(['#e03030', '#2060d0', '#202020', '#f0c020', '#30a050', '#f07020', '#9040c0', '#e8e8e8']), jc: pick(['#2a2a34', '#6a3a1a', '#1a3a6a', '#7a1a1a', '#3a5a2a', '#c8c8c8']), hc: pick(['#f0f0f0', '#202020', '#e03030', '#f0c020', '#2060d0', '#30c0a0']) });
+      }
+    }
     if (!city && ahead > RE + RTAPER && (drv.nDeer -= step) <= 0) {
       drv.nDeer = rnd(450, 850) / diff;
       const fromL = Math.random() < 0.5, dir = fromL ? 1 : -1, wy = ahead + rnd(30, 90), trig = rnd(185, 235);
@@ -1726,9 +1735,14 @@ function bikeAI(o, dt) {
   o.flash = Math.max(0, (o.flash || 0) - dt);
   o.wheelie = Math.max(0, (o.wheelie || 0) - dt);
   if (o.base == null) o.base = o.s;
+  if (o.convoy) {   // Kolonne: bleibt versetzt in ihrer Spur und fährt gemütlich weiter
+    o.vx += (clamp((laneX(o.ln) + o.off - o.x) * 2.2, -30, 30) - (o.vx || 0)) * Math.min(1, dt * 4);
+    o.s += (o.base - o.s) * Math.min(1, dt * 2);
+    return;
+  }
   if (o.ln == null) o.ln = o.x > L + RW * 3 / 4 ? 3 : 2;
   const train = [[drv.px, drv.dist, drv.v, true]].concat(drv.tp.map(q => [q.x, q.wy, drv.v, true]));
-  const others = drv.obs.filter(c => c !== o && isCar(c) && !c.bike && c.dir > 0).map(c => [c.x, c.wy, c.s, false]);
+  const others = drv.obs.filter(c => c !== o && isCar(c) && (!c.bike || c.convoy) && c.dir > 0).map(c => [c.x, c.wy, c.s, false]);
   const all = train.concat(others);
   const steer = (gx, k, max) => { o.vx += (clamp((gx - o.x) * k, -max, max) - (o.vx || 0)) * Math.min(1, dt * 4); };
   if (o.aggr) {   // dicht neben dem Zug vorbei, Vollgas mit Wheelie
@@ -1770,7 +1784,8 @@ function bikeAI(o, dt) {
     o.retry = rnd(0.8, 1.6);   // klappt nichts (oder will es kurz hinterherfahren), überlegt es gleich nochmal
     const other = otherLn;
     const otherFree = !all.some(([bx, by]) => Math.abs(bx - laneX(other)) < 14 && by > o.wy - 30 && by < o.wy + 90);
-    const gaps = [x0 + 6, L + RW * 3 / 4, Rr - 6].filter(gapFree).sort((a, b) => Math.abs(a - o.x) - Math.abs(b - o.x));
+    const dash = L + RW * 3 / 4;   // am liebsten auf der gestrichelten Linie zwischen den beiden Spuren
+    const gaps = [x0 + 6, dash, Rr - 6].filter(gapFree).sort((a, b) => (a === dash ? -1e3 : Math.abs(a - o.x)) - (b === dash ? -1e3 : Math.abs(b - o.x)));
     const r = Math.random();
     if (gaps.length && r < 0.6) { o.mode = 'filter'; o.gx = gaps[0]; o.filterT = 0; o.decided = true; Snd.bikeRev(); }
     else if (otherFree && r < 0.9) { o.ln = other; o.decided = true; Snd.bikeRev(); }
@@ -2372,36 +2387,47 @@ function drawCountry(endY, off) {
     }
   }
 }
-// Kleine Fabrik: Sheddach, Schornstein mit Rauch, Rolltor unten mittig (by = Unterkante)
+// Große Windmühle am Ende des Feldwegs: weißer Turm, Holzkappe, vier drehende Flügel, Tor unten mittig (by = Unterkante)
 function drawFactory(x, by) {
-  const w = 92, h = 56, l = Math.round(x - w / 2), top = by - h;
-  R(Math.round(x) - 22, by, 44, 8, '#7a7a80'); R(Math.round(x) - 22, by + 8, 44, 1, PAL.out);
-  R(l + 4, top + 4, w, h, 'rgba(0,0,0,0.3)');
-  R(l - 1, top - 1, w + 2, h + 2, PAL.out);
-  R(l, top, w, h, '#a8563a');
-  for (let r = 0, yy = top + 20; yy < by; r++, yy += 4) {
-    R(l, yy, w, 1, '#7e3a26');
-    for (let xx = l + (r % 2 ? 3 : 0); xx < l + w; xx += 7) R(xx, yy + 1, 1, 3, '#7e3a26');
+  x = Math.round(x);
+  const H = 74, wb = 52, wt = 30, top = by - H;
+  R(x - 22, by, 44, 8, '#7a7a80'); R(x - 22, by + 8, 44, 1, PAL.out);                       // Hof vor dem Tor
+  // Schatten
+  for (let y = top; y < by; y++) { const k = (y - top) / H, hw = Math.round((wt + (wb - wt) * k) / 2); R(x - hw + 5, y + 4, hw * 2, 1, 'rgba(0,0,0,0.3)'); }
+  // Turm (verjüngt sich nach oben), weiß getüncht mit Steinfugen
+  for (let y = top; y < by; y++) {
+    const k = (y - top) / H, hw = Math.round((wt + (wb - wt) * k) / 2), l = x - hw;
+    R(l - 1, y, hw * 2 + 2, 1, PAL.out);
+    R(l, y, hw * 2, 1, '#ece4d2'); R(l, y, 3, 1, '#fff8ea'); R(x + hw - 6, y, 6, 1, '#cfc4ae');
+    if ((y - top) % 7 === 0) R(l + 1, y, hw * 2 - 2, 1, '#d8ceb8');
   }
-  for (let k = 0; k < 4; k++) {
-    const sx = l + k * 23;
-    for (let i = 0; i < 20; i++) { const hh = Math.round(i * 0.8); R(sx + i, top + 14 - hh, 1, hh + 6, i < 3 ? '#5a6a7a' : '#7a8a9a'); }
-    R(sx + 20, top, 3, 20, '#a8d8f0'); R(sx + 20, top, 1, 20, '#e8f8ff');
-    R(sx, top + 14, 23, 1, PAL.out);
+  R(x - wb / 2 - 1, by - 1, wb + 2, 2, PAL.out);
+  // Fenster
+  for (const [wx, wy] of [[x - 4, top + 14], [x - 4, top + 32]]) { R(wx - 1, wy - 1, 10, 10, PAL.out); R(wx, wy, 8, 8, '#ffe8a0'); R(wx + 3, wy, 1, 8, PAL.out); R(wx, wy + 3, 8, 1, PAL.out); }
+  // Holztor mit Rundbogen
+  const gx = x - 13;
+  R(gx - 2, by - 26, 30, 26, PAL.out); R(gx, by - 24, 26, 24, '#8a5a2e');
+  for (let k = 3; k < 26; k += 4) R(gx + k, by - 24, 1, 24, '#6a4220');
+  R(gx, by - 24, 26, 2, '#a8743e'); R(gx + 12, by - 24, 2, 24, PAL.out);
+  // Kappe (Holzdach)
+  const capY = top - 16;
+  for (let r = 0; r < 18; r++) { const hw = Math.round(6 + r * 1.15); R(x - hw - 1, capY + r, hw * 2 + 2, 1, PAL.out); R(x - hw, capY + r, hw * 2, 1, r < 3 ? '#7a4a2a' : '#5a3420'); R(x - hw, capY + r, 2, 1, '#8a5a34'); }
+  // Flügel: vier Gitterflügel drehen sich um die Nabe
+  const hx = x, hy = capY + 9, rot = t * 1.4;
+  for (let b = 0; b < 4; b++) {
+    const a = rot + b * Math.PI / 2, dx = Math.cos(a), dy = Math.sin(a), px = -dy, py = dx;
+    for (let pass = 0; pass < 2; pass++) for (let r = 5; r < 52; r++) {
+      const cx = hx + dx * r, cy = hy + dy * r;
+      if (pass === 0) R(Math.round(cx) - 1, Math.round(cy) - 1, 3, 3, PAL.out);
+      else R(Math.round(cx), Math.round(cy), 2, 2, '#6a4a2a');                                    // Rute
+      if (r >= 12) for (let w = 2; w <= 11; w++) {
+        const sx = Math.round(cx + px * w), sy = Math.round(cy + py * w);
+        if (pass === 0) { if (w === 11 || r === 12 || r === 51) R(sx - 1, sy - 1, 2, 2, PAL.out); }
+        else R(sx, sy, 1, 1, (r % 6 === 0 || w % 5 === 1) ? '#8a6a44' : '#efe6cc');                 // Segeltuch mit Latten
+      }
+    }
   }
-  R(l, top + 19, w, 2, PAL.out);
-  for (const wx of [l + 6, l + 18, l + w - 28, l + w - 16]) { R(wx - 1, top + 25, 10, 9, PAL.out); R(wx, top + 26, 8, 7, '#ffe8a0'); R(wx + 3, top + 26, 1, 7, PAL.out); R(wx, top + 29, 8, 1, PAL.out); }
-  const gx = Math.round(x) - 15;
-  R(gx - 2, by - 26, 34, 26, PAL.out); R(gx, by - 24, 30, 24, '#9aa0a8');
-  for (let yy = by - 22; yy < by; yy += 3) R(gx, yy, 30, 1, '#6a7078');
-  R(gx, by - 24, 30, 2, '#f0c030'); for (let k = 0; k < 30; k += 6) R(gx + k, by - 24, 3, 2, PAL.out);
-  const cx = l + w - 12, cy = top - 26;
-  R(cx - 1, cy - 1, 10, 30, PAL.out); R(cx, cy, 8, 28, '#b85a3a'); R(cx, cy + 4, 8, 2, '#f0f0f0'); R(cx, cy, 8, 2, '#4a2a20');
-  for (let k = 0; k < 5; k++) {
-    const ph = (t * 0.6 + k / 5) % 1, rr = Math.round(3 + ph * 6);
-    const px = Math.round(cx + 4 + ph * 14 + Math.sin(t * 2 + k) * 2), py = Math.round(cy - 2 - ph * 34);
-    g.fillStyle = 'rgba(220,220,225,' + (0.75 * (1 - ph)).toFixed(2) + ')'; g.fillRect(px - rr, py - rr, rr * 2, rr * 2);
-  }
+  R(hx - 3, hy - 3, 6, 6, PAL.out); R(hx - 2, hy - 2, 4, 4, '#4a3a2a'); R(hx - 1, hy - 1, 1, 1, '#a08a6a');   // Nabe
 }
 // Feldweg über die Wiese und Übergang zur Landstraße (Bildschirm rY..LH)
 function dirtRow(y, cx, wy) {
@@ -2501,9 +2527,9 @@ function drawDriveWorld() {
       }
     }
   }
-  // Fabrik am Ende der Landstraße
+  // Windmühle am Ende des Feldwegs
   const fy = Math.round(scrY(drv.D + FAB_OFF));
-  if (fy > -10 && fy < LH + 90) drawFactory(x0, fy);
+  if (fy > -10 && fy < LH + 160) drawFactory(x0, fy);
   // verlorene Hänger
   for (const l of drv.lost) drawWagon(l.x + l.tilt * 3, scrY(l.wy), false, true);
   // Hindernisse (hinter dem Zug)
