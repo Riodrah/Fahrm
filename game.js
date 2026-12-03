@@ -18,7 +18,7 @@ const LIVES = 3;
 const PLOW_SKEW = 0.34;                              // Schräglage des Pflugs
 const BALE_TIME = 22, BALE_BONUS = 20, BALES_PER_TRAILER = 4;   // Freitag: Stroh pressen
 const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 20;
-const KORN_PER_EURO = 2;
+const KORN_PER_EURO = 1;
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
 const TRAILER_CAP = 300;                             // Korn pro Hänger
 const ROT_STEPS = 32, SPR = 128, RSPR = 182;
@@ -30,7 +30,7 @@ const DAYS = [
   { k: 'MI', name: 'ERNTEN', mode: 'harvest', hint: ['KORN ERNTEN', 'ZUM HÄNGER LINKS BRINGEN', 'STEINEN AUSWEICHEN!'] },
   { k: 'DO', name: 'LIEFERN', mode: 'drive', hint: ['MIT DEN HÄNGERN ZUR SCHEUNE', 'DIE HÄNGER DÜRFEN', 'NICHTS BERÜHREN!'] },
   { k: 'FR', name: 'STROH PRESSEN', mode: 'bale', hint: [] },
-  { k: 'SA', name: 'ZAHLTAG', mode: 'pay', hint: ['2 KORN = 1 €'] },
+  { k: 'SA', name: 'ZAHLTAG', mode: 'pay', hint: ['1 KORN = 1 €'] },
   { k: 'SO', name: 'HÄNDLER', mode: 'shop', hint: ['GELD AUSGEBEN'] }
 ];
 
@@ -1251,13 +1251,17 @@ function balerContact(dt) {
   const bfx = Math.cos(baler.a), bfy = Math.sin(baler.a), brx = -bfy, bry = bfx, fx = Math.cos(cb.a), fy = Math.sin(cb.a);
   const bw = laneGap() / 2, bc = [[0, 0, 12], [-bfx * 16, -bfy * 16, 12]];
   for (let lx = -bw; lx <= bw; lx += 8) bc.push([-bfx * 29 + brx * lx, -bfy * 29 + bry * lx, 5]);   // Pick-up
-  let hit = false;
+  let hit = false, px = 0, py = 0;
   for (const [bx, by, br] of bc) for (const [ox, oy, r] of [[0, 0, 12], [fx * 20, fy * 20, 10], [-fx * 14, -fy * 14, 10]]) {
     const dx = cb.x + ox - (baler.x + bx), dy = cb.y + oy - (baler.y + by), d = Math.hypot(dx, dy);
     if (d >= br + r) continue;
-    const k = (br + r - d) / (d || 1); cb.x += (d ? dx : 1) * k; cb.y += (d ? dy : 0) * k; hit = true;   // Presse schiebt einfach weg
+    hit = true; px += dx / (d || 1); py += dy / (d || 1);
   }
-  if (hit && !(cb.stall > 0)) {
+  // nur beim ersten Berühren: kurzer Rückstoß, Motor aus – die Presse schiebt danach nicht weiter, sie fährt einfach durch
+  const fresh = hit && !cb.balerTouch;
+  cb.balerTouch = hit;
+  if (fresh && !(cb.stall > 0)) {
+    const pl = Math.hypot(px, py) || 1; cb.x += px / pl * 8; cb.y += py / pl * 8;
     cb.stall = 2; smokePuff(34, 85); shake = 0.6; Snd.stone(); vibrate([90, 40, 140]);
     addFloat(cb.x, cb.y - 34, 'RUMMS! MOTOR AUS', PAL.redHi);
   }
@@ -1496,9 +1500,9 @@ function updateDrive(dt) {
   drv.inv = Math.max(0, drv.inv - dt); drv.rageFlash = Math.max(0, (drv.rageFlash || 0) - dt);
   // Schwerer Zug: Lenkung und Richtung reagieren träge, der Trecker rutscht etwas nach
   const heavy = 1 + 0.18 * drv.trailers;
-  const maxSt = 0.55;
-  drv.st += (steerInput() * maxSt - drv.st) * Math.min(1, dt * 3.2 / heavy);
-  drv.th += (drv.st - drv.th) * Math.min(1, dt * 2.6 / heavy);
+  const sp = save.up.spur || 0, maxSt = 0.55 + 0.06 * sp;   // Spurhalter: stärker einlenken …
+  drv.st += (steerInput() * maxSt - drv.st) * Math.min(1, dt * 3.2 * (1 + 0.15 * sp) / heavy);   // … und schneller reagieren
+  drv.th += (drv.st - drv.th) * Math.min(1, dt * 2.6 * (1 + 0.15 * sp) / heavy);
   drv.lat += (drv.v * Math.sin(drv.th) - drv.lat) * Math.min(1, dt * 3.5);
   drv.px += drv.lat * dt;
   if (drv.px < L + 9 || drv.px > Rr - 9) { drv.px = clamp(drv.px, L + 9, Rr - 9); drv.lat *= -0.2; drv.th *= 0.4; drv.st *= 0.5; }
@@ -1568,7 +1572,7 @@ function updateDrive(dt) {
     const o = drv.obs[i];
     if (o.type === 'deer' && !o.hit) deerAI(o, dt);
     if (o.type === 'hare' && !o.hit) hareAI(o, dt);
-    if (isCar(o) && o.lane != null) carAI(o, dt);
+    if (!carExit(o, dt) && isCar(o) && o.lane != null) carAI(o, dt);
     if (o.wait > 0) { if (scrY(o.wy) > -20) o.wait -= dt; }
     else { o.x += o.vx * dt; o.wy += o.s * dt; }
     o.anim = (o.anim || 0) + dt;
@@ -1591,11 +1595,11 @@ function updateOutro(dt) {
   // Autos am Straßenende verschwinden, nichts kann mehr treffen
   for (let i = drv.obs.length - 1; i >= 0; i--) {
     const o = drv.obs[i];
-    if (isCar(o) && o.lane != null) carAI(o, dt);
+    if (!carExit(o, dt) && isCar(o) && o.lane != null) carAI(o, dt);
     if (o.wait > 0) continue;
     o.wy += (o.s || 0) * dt; o.x += (o.vx || 0) * dt; o.anim = (o.anim || 0) + dt;
     const sy = scrY(o.wy);
-    if (o.wy > drv.D - 12 || sy > LH + 60) drv.obs.splice(i, 1);
+    if ((o.wy > drv.D - 4 && !o.exit) || sy > LH + 60 || o.x < -60 || o.x > LW + 60) drv.obs.splice(i, 1);
   }
   drv.inv = 0; drv.rageFlash = 0;
   // Trecker lenkt selbst die Kurven entlang
@@ -1614,6 +1618,18 @@ function updateOutro(dt) {
   });
   trainPos();
   if (drv.v < 3) { O.stop += dt; if (O.stop > 0.7) { drv.outro = null; drv.v = 0; endDay('arrived'); } }
+}
+// Querstraße am Stadtende (Welt-y von D-36 bis D-6); mitfahrende Autos biegen dort ab
+const CROSS_LO = 36, CROSS_HI = 6;
+function carExit(o, dt) {
+  if (!o.exit && isCar(o) && o.dir > 0 && o.wy >= drv.D - (CROSS_LO + CROSS_HI) / 2) {
+    o.exit = o.lane === 3 || (o.lane == null && o.x > roadGeom().x0) ? 1 : -1;   // rechte Spur rechts ab, linke Spur links ab
+    o.lane = null; o.to = null; o.exitAng = 0; o.exitSp = Math.max(45, o.s || 0);
+  }
+  if (!o.exit) return false;
+  o.exitAng += (o.exit * Math.PI / 2 - o.exitAng) * Math.min(1, dt * 5);
+  o.s = Math.cos(o.exitAng) * o.exitSp; o.vx = Math.sin(o.exitAng) * o.exitSp;
+  return true;
 }
 const laneX = k => { const { L, RW } = roadGeom(); return L + RW * (k + 0.5) / 4; };
 const laneOf = x => { const { L, RW } = roadGeom(); return clamp(Math.floor((x - L) / (RW / 4)), 0, 3); };
@@ -2003,7 +2019,7 @@ function drawCar(x, sy, col, dir, spin, o) {
     const vx = (x - (o.lx ?? x)) / Math.max(0.001, dtLast); o.lx = x;
     const want = clamp(Math.atan2(vx, Math.max(25, Math.abs(o.s || 0) + 25)), -0.6, 0.6) * (dir > 0 ? 1 : -1);
     o.tilt = (o.tilt || 0) + (want - (o.tilt || 0)) * Math.min(1, dtLast * 10);
-    ang = o.tilt + (spin ? spin * 0.9 : 0);
+    ang = o.exit ? o.exitAng : o.tilt + (spin ? spin * 0.9 : 0);
   }
   const bl = o && !o.hit && o.to !== o.lane && Math.floor(t * 5) % 2 === 0 ? (laneX(o.to) > x ? 1 : -1) : 0;
   if (Math.abs(ang) > 0.02) {
@@ -2175,9 +2191,18 @@ function drawDriveWorld() {
   const wTop = drv.dist + PY() + 40, wBot = drv.dist - (LH - PY()) - 40;
   for (let k = Math.floor(wBot / 24); k <= Math.ceil(wTop / 24); k++) {
     const sy = Math.round(scrY(k * 24));
-    if (k * 24 < drv.D && k * 24 >= ruralEnd() + RTAPER + 12) { R(L + Math.round(RW / 4) - 1, sy, 2, 12, '#f0f0e0'); R(L + Math.round(RW * 3 / 4) - 1, sy, 2, 12, '#f0f0e0'); }
+    if (k * 24 < drv.D - CROSS_LO - 6 && k * 24 >= ruralEnd() + RTAPER + 12) { R(L + Math.round(RW / 4) - 1, sy, 2, 12, '#f0f0e0'); R(L + Math.round(RW * 3 / 4) - 1, sy, 2, 12, '#f0f0e0'); }
   }
   { const ey = clamp(Math.round(scrY(drv.D)), 0, LH); R(x0 - 3, ey, 2, rY - ey, '#f0e070'); R(x0 + 1, ey, 2, rY - ey, '#f0e070'); }
+  { // Querstraße
+    const top = Math.round(scrY(drv.D - CROSS_HI)), h = CROSS_LO - CROSS_HI;
+    if (top < LH && top + h > 0) {
+      fillPat(P.road, -4, top, LW + 8, h, off);
+      R(-4, top, L + 4, 1, '#f0f0e0'); R(Rr, top, LW - Rr + 4, 1, '#f0f0e0');
+      R(-4, top + h - 1, L + 4, 1, '#f0f0e0'); R(Rr, top + h - 1, LW - Rr + 4, 1, '#f0f0e0');
+      for (let x = -((Math.floor(t * 0) % 12)); x < LW; x += 12) if (x + 6 < L - 2 || x > Rr + 2) R(x, top + (h >> 1), 6, 1, '#f0f0e0');
+    }
+  }
   // rote Pfützen von Überfahrenem
   for (const sp of drv.splats) { const sy = scrY(sp.wy); if (sy > -20 && sy < LH + 20) { if (sp.car) drawWreck(sp.x, sy, sp.seed, sp.car); else if (sp.tree) drawStump(sp.x, sy, sp.seed); else drawSplat(sp.x, sy, sp.seed); } }
   // Zebrastreifen
@@ -2186,7 +2211,7 @@ function drawDriveWorld() {
   const leftW = L - 1, rightX = Rr + 1;
   for (let k = Math.floor(wBot / 24) - 2; k <= Math.ceil(wTop / 24); k++) {
     const wy = k * 24, sy = Math.round(scrY(wy));
-    if (wy >= drv.D - 24) continue;
+    if (wy >= drv.D - CROSS_LO - 44) continue;
     if (wy >= cityAt()) {
       if (k % 2 === 0) {
         const hi = hash(k, 3), cols = [['#b8452e', '#8e3020'], ['#5a6a8a', '#3a4a6a'], ['#8a7a5a', '#6a5a3a'], ['#a85a3a', '#7a3a22']];
@@ -2594,7 +2619,7 @@ function drawPay() {
   for (let y = 0; y < LH; y += 8) R(0, y, LW, 1, '#3a2818');
   const P = pay, w = walletPos();
   let y = safeT + 12;
-  drawText('ZAHLTAG', LW / 2, y, 2, PAL.y1, PAL.out, 'center');
+  drawText('ZAHLTAG', LW / 2, Math.round(Math.max(safeT + 30, LH * 0.13)), 3, PAL.y1, PAL.y3, 'center');
   // Kontostand groß unter dem Portemonnaie
   const big = P.pop > 0.5 ? 5 : 4, col = P.pop > 0.2 ? '#fff6b0' : PAL.y1, ky = w.y + 40;
   const txt = Math.floor(P.shown) + ' €', sc = Math.min(big, Math.max(2, Math.floor((LW - 12) / (textW(txt, 1) + 1))));
