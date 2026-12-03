@@ -1872,8 +1872,10 @@ function driveHit(o) {
   if (drv.inv > 0) return;
   drv.inv = 1.0; shake = 0.4; Snd.crash(); vibrate(120);
   if (o.type === 'car') Snd.carHorn();
-  drv.th += away * -0.12;
-  for (const tr of drv.tr) tr.w += -away * rnd(0.6, 1.4);
+  if (!o.bike) {   // ein Motorrad ist zu leicht, um den Zug zu verschieben
+    drv.th += away * -0.12;
+    for (const tr of drv.tr) tr.w += -away * rnd(0.6, 1.4);
+  }
   if (drv.trailers === 0) return;
   drv.dmg += hitDamage(o);
   addFloat(drv.px, drv.dist + 22, 'AUTSCH!', PAL.redHi);
