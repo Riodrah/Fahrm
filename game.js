@@ -734,14 +734,6 @@ function onTap(lx, ly) {
   } else if (state === 'weekend') {
     if (t - overAt < 0.4) return;
     if (inRect(ui.cont, lx, ly)) { Snd.click(); startWeek(); }
-    else if (inRect(ui.quit, lx, ly)) {
-      Snd.click(); Snd.stopMusic(); App.wakeOff();
-      state = 'bye'; overAt = t;
-      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-      setTimeout(() => { try { window.close(); } catch (e) {} }, 250);
-    }
-  } else if (state === 'bye') {
-    if (t - overAt > 0.8) goMenu();
   }
 }
 addEventListener('pointerdown', e => {
@@ -1795,14 +1787,6 @@ function drawWeekend() {
   for (let y = 0; y < LH; y += 8) R(0, y, LW, 1, '#2a1e10');
   const pw = Math.min(LW - 16, 200), ph = 58, x = Math.round((LW - pw) / 2);
   let y = Math.round(Math.max(safeT + 30, LH * 0.22));
-  if (state === 'bye') {
-    drawText('BIS BALD!', LW / 2, y, 3, PAL.y1, PAL.y3, 'center');
-    drawText('GESPEICHERT.', LW / 2, y + 40, 1, '#9fe08a', PAL.out, 'center');
-    drawText('DU KANNST DIE APP', LW / 2, y + 58, 1, '#fff', PAL.out, 'center');
-    drawText('JETZT SCHLIESSEN.', LW / 2, y + 70, 1, '#fff', PAL.out, 'center');
-    if (t - overAt > 0.8 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = STARTBILDSCHIRM', LW / 2, y + 96, 1, '#bbb', PAL.out, 'center');
-    return;
-  }
   drawText('WOCHE ' + (save.week - 1), LW / 2, y, 2, '#fff', PAL.out, 'center');
   drawText('GESCHAFFT!', LW / 2, y + 20, 3, PAL.y1, PAL.y3, 'center');
   y += 56;
@@ -1810,9 +1794,12 @@ function drawWeekend() {
   drawText('GESPEICHERT', LW / 2, y + 10, 1, '#9fe08a', PAL.out, 'center');
   drawText('KONTO', LW / 2, y + 24, 1, '#bbb', PAL.out, 'center');
   drawText(save.money + ' €', LW / 2, y + 36, 2, PAL.y1, PAL.out, 'center');
-  y += ph + 22;
-  ui.cont = button('WEITERSPIELEN >', LW / 2, y, '#9fe08a');
-  ui.quit = button('APP SCHLIESSEN', LW / 2, y + 30, '#ddd');
+  // großer Weiter-Knopf weiter unten
+  const lbl = 'WEITER', bw = textW(lbl, 2) + 32, bh = 28, bx = Math.round((LW - bw) / 2);
+  const by = Math.round(Math.max(y + ph + 30, LH * 0.72 - bh / 2));
+  panel(bx, by, bw, bh);
+  drawText(lbl, LW / 2, by + 7, 2, '#9fe08a', PAL.out, 'center');
+  ui.cont = { x: bx - 10, y: by - 10, w: bw + 20, h: bh + 20 };
 }
 function drawMerchantScene(x0, y0, w, h) {
   // Holzwand mit Regalen
@@ -1882,7 +1869,7 @@ function render() {
     drawIntro();
   }
   else if (state === 'pay') drawPay();
-  else if (state === 'weekend' || state === 'bye') drawWeekend();
+  else if (state === 'weekend') drawWeekend();
   else if (state === 'shop') drawShop();
   else {
     if (m === 'drive') drawDriveWorld(); else drawFieldWorld();
