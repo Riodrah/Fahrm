@@ -1962,10 +1962,12 @@ function drawArrowTo(tr) {
   if (Math.floor(t * 4) % 2) return;
   const dx = tr.x - cb.x, dy = tr.y - cb.y, d = Math.hypot(dx, dy) || 1;
   const ux = dx / d, uy = dy / d, tx = cb.x + ux * 44, ty = cb.y + uy * 44;
-  for (let k = 0; k < 7; k++) for (const s of [-1, 1]) {
-    const qx = tx - ux * k - uy * k * 0.7 * s, qy = ty - uy * k + ux * k * 0.7 * s;
-    R(Math.round(qx) - 1, Math.round(qy) - 1, 2, 2, PAL.out); R(Math.round(qx), Math.round(qy), 1, 1, PAL.y1);
-  }
+  // dicker gelber Pfeil: Spitze (zwei Schenkel) + Schaft, erst schwarzer Rand, dann gelb
+  const pts = [];
+  for (let k = 0; k < 10; k++) for (const s of [-1, 1]) pts.push([tx - ux * k - uy * k * 0.8 * s, ty - uy * k + ux * k * 0.8 * s]);
+  for (let k = 2; k < 18; k++) pts.push([tx - ux * k, ty - uy * k]);
+  for (const [qx, qy] of pts) R(Math.round(qx) - 2, Math.round(qy) - 2, 5, 5, PAL.out);
+  for (const [qx, qy] of pts) R(Math.round(qx) - 1, Math.round(qy) - 1, 3, 3, '#ffd820');
 }
 
 // ---------- Zeichnen: Lieferfahrt ----------
