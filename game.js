@@ -429,11 +429,12 @@ TILES[BALED] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#b49658' : '#9
 TILES[STUBBLE] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#d6bd78' : '#c2a463') : (n < 0.22 ? '#8c6e3e' : n < 0.7 ? '#ad8f55' : '#b89a5c'));
 
 let field = null, fg = null;
+const BARN_GAP = 40;   // Abstand Scheune – Feld
 function setFieldSize(lv) {
   const c = 16 + 6 * lv, r = 22 + 8 * lv;
   if (field && c === COLS && r === ROWS) return;
-  COLS = c; ROWS = r; FW = COLS * CELL; FH = ROWS * CELL; W = FW + MARGIN * 2; H = FH + MARGIN * 2;
-  BARN.x = MARGIN + FW / 2; BARN.top = MARGIN + FH + 16;
+  COLS = c; ROWS = r; FW = COLS * CELL; FH = ROWS * CELL; W = FW + MARGIN * 2; H = FH + MARGIN * 2 + BARN_GAP;
+  BARN.x = MARGIN + FW / 2; BARN.top = MARGIN + FH + 16 + BARN_GAP;
   field = mkCanvas(W, H); fg = field.getContext('2d');
   buildBase();
 }
@@ -445,7 +446,8 @@ function buildBase() {   // Wiese + Feldweg
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const n = hash(x, y);
     const nearF = x >= MARGIN - 5 && x < MARGIN + FW + 5 && y >= MARGIN - 5 && y < MARGIN + FH + 5;
-    const c = nearF ? dirt[n < 0.6 ? 0 : n < 0.85 ? 1 : 2]
+    const path = Math.abs(x - BARN.x) < 13 + (hash(y, 7) < 0.3 ? 1 : 0) && y >= MARGIN + FH && y < BARN.top + 10;
+    const c = nearF || path ? dirt[n < 0.6 ? 0 : n < 0.85 ? 1 : 2]
       : n < 0.003 ? fl[0] : n < 0.006 ? fl[1] : n < 0.008 ? fl[2] : grass[n < 0.5 ? 0 : n < 0.78 ? 1 : n < 0.95 ? 2 : 3];
     const i = (y * W + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
   }
@@ -656,7 +658,7 @@ function sowPos(d) {
 }
 
 function setupDay(i) {
-  dayIdx = i; parts = []; floats = []; shake = 0; ui = {};
+  dayIdx = i; parts = []; floats = []; shake = 0; ui = {}; if (wk) wk.fastFrom = 0;
   const m = mode();
   time = GAME_TIME; lastSec = 99;
   if (m === 'plow') { drawField(); placeVehicle('plow', true); }
@@ -820,11 +822,11 @@ function updateField(dt, playing) {
   else if (cb.kind === 'loader') { if (loaderWork(fx, fy, playing)) return; }
   else harvestWork(dt, fx, fy, rx, ry, playing);
   if (!playing || !cb.started) return;
-  time -= dt;
+  if (wk.fastFrom) time -= Math.max(dt, wk.fastFrom / 2 * dt); else time -= dt;
   const sec = Math.ceil(time);
   if (sec <= 5 && sec > 0 && sec !== lastSec) Snd.tick(sec === 1);
   lastSec = sec;
-  if (time <= 0) { time = 0; endDay('night'); }
+  if (time <= 0) { time = 0; endDay(wk.fastFrom ? 'done' : 'night'); }
 }
 function plowWork(dt, fx, fy, rx, ry, playing) {
   const w = plowHalf();
@@ -832,6 +834,8 @@ function plowWork(dt, fx, fy, rx, ry, playing) {
   for (let lx = -w; lx <= w; lx += 3) for (const d0 of [14, 18, 22]) { const d = d0 + lx * PLOW_SKEW; n += workCell(cb.x + rx * lx - fx * d, cb.y + ry * lx - fy * d, EARTH, PLOWED); }
   if (n && Math.random() < 0.9) parts.push({ x: cb.x - fx * 22 + rx * rnd(-w, w), y: cb.y - fy * 22 + ry * rnd(-w, w), vx: -fx * rnd(5, 20) + rnd(-6, 6), vy: -fy * rnd(5, 20) + rnd(-6, 6), life: rnd(0.3, 0.7), col: pick(['#8a6a40', '#5a4226', '#a08a6a']) });
   if (n && playing && (sndT.work -= dt) <= 0) { Snd.plow(); sndT.work = 0.12; }
+  // alles gepflügt: Sonne geht schnell unter, Tag ist in 2 Sekunden vorbei
+  if (n && playing && !wk.fastFrom && cellCount(EARTH) === 0) { wk.fastFrom = Math.max(time, 0.5); Snd.fanfare(); }
   // Steine mit dem Pflug einsammeln
   for (let i = wk.stones.length - 1; i >= 0; i--) {
     const s = wk.stones[i], dx = s.x - cb.x, dy = s.y - cb.y;
@@ -1700,7 +1704,7 @@ function drawIntro() {
 }
 function summaryLines() {
   const m = mode(), tot = COLS * ROWS;
-  if (m === 'plow') return ['FEIERABEND!', [['GEPFLÜGT: ' + Math.floor(100 * cellCount(PLOWED) / tot) + '%', '#fff'], ['STEINE: ' + wk.stonesCollected, '#fff'], ['SAMEN: ' + wk.seeds, '#9fe08a']]];
+  if (m === 'plow') return [endReason === 'done' ? 'ALLES GEPFLÜGT!' : 'FEIERABEND!', [['GEPFLÜGT: ' + Math.floor(100 * cellCount(PLOWED) / tot) + '%', '#fff'], ['STEINE: ' + wk.stonesCollected, '#fff'], ['SAMEN: ' + wk.seeds, '#9fe08a']]];
   if (m === 'sow') { const pl = cellCount(PLOWED) + cellCount(SPROUT); return ['GESÄT!', [['BEPFLANZT: ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, pl)) + '%', '#9fe08a'], ['VOM ACKER', '#bbb'], ['SAMEN ÜBRIG: ' + wk.seeds, '#fff']]]; }
   if (m === 'bale') return [endReason === 'done' ? 'ALLES GEPRESST!' : 'FEIERABEND!', [['BALLEN: ' + wk.balesDelivered, PAL.y1], ['BONUS: ' + wk.balesDelivered * BALE_BONUS + ' €', '#9fe08a']]];
   if (m === 'harvest') return [endReason === 'broken' ? 'KAPUTT!' : endReason === 'done' ? 'FELD FERTIG!' : endReason === 'full' ? 'HÄNGER VOLL!' : 'FEIERABEND!', [['KORN: ' + Math.floor(wk.harvest), PAL.y1], ['IM TANK VERLOREN: ' + Math.floor(cb.tank), '#bbb']]];
