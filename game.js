@@ -60,7 +60,7 @@ function loadSave() {
 let save = loadSave();
 const storeSave = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
 const speedMul = () => 0.7 + 0.12 * save.up.tempo;
-const tankMax = () => 200 + 150 * save.up.tank;
+const tankMax = () => 200 + 200 * save.up.tank;
 const headerHalf = () => 13 + 3 * save.up.maehwerk;
 const plowHalf = () => 15 + 3 * save.up.grubber;
 const seedsPerStone = () => (1 + save.up.samen) * 0.4;
