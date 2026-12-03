@@ -1949,7 +1949,9 @@ function drawFieldWorld() {
   if (playing && m === 'bale' && cb.carry && freeBaleTrailer()) drawArrowTo(freeBaleTrailer());
   if (playing && m === 'harvest' && cb.tank >= tankMax() && !cb.unloading && trailers[0] && wk.harvest < harvestCap()) drawArrowTo(curTrailer());
   const dark = applyLight();
-  if (dark > 0.2) drawLights(Math.min(1, (dark - 0.2) * 2.2));
+  // in der Scheune geht das Licht aus: blendet aus, während die Maschine hineinfährt
+  const barnK = Math.abs(cb.x - BARN.x) < BARN.w / 2 ? 1 - clamp((cb.y - BARN.top - 6) / (IN_BARN - 10), 0, 1) : 1;
+  if (dark > 0.2 && barnK > 0) drawLights(Math.min(1, (dark - 0.2) * 2.2) * barnK);
   for (const f of floats) {
     if (f.icon) { const tw = textW(f.txt, 1), x = Math.round(f.x - (tw + 9) / 2); drawText(f.txt, x, f.y, 1, f.col, PAL.out); drawSprout(x + tw + 2, Math.round(f.y) - 1); }
     else drawText(f.txt, f.x, f.y, f.big ? 2 : 1, f.col, PAL.out, 'center');
