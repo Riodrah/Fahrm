@@ -9,15 +9,15 @@
 // ---------- Spielwerte ----------
 const CELL = 8, MARGIN = 96;
 let COLS, ROWS, FW, FH, W, H;                        // hängt vom Upgrade "Feldgröße" ab
-const GAME_TIME = 180;                               // Sekunden für einen ganzen Feldtag (05:00 bis 21:00)
+const GAME_TIME = 120;                               // Sekunden für einen ganzen Feldtag (05:00 bis 21:00)
 const DAY_START = 5, DAY_END = 21;                   // 05:00 bis 21:00
 const HOUR = GAME_TIME / (DAY_END - DAY_START);
 const BASE_SPEED = 60, TURN = 2.4;
 const UNLOAD_RATE = 420, UNLOAD_DIST = 58;
 const LIVES = 3;
 const PLOW_SKEW = 0.34;                              // Schräglage des Pflugs
-const BALE_TIME = 26, BALE_BONUS = 20, BALES_PER_TRAILER = 4;   // Freitag: Stroh pressen
-const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 24;
+const BALE_TIME = 22, BALE_BONUS = 20, BALES_PER_TRAILER = 4;   // Freitag: Stroh pressen
+const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 20;
 const KORN_PER_EURO = 2;
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
 const TRAILER_CAP = 300;                             // Korn pro Hänger
@@ -1311,7 +1311,7 @@ function sowSeed() {
 }
 
 // ---------- DO: Lieferfahrt ----------
-const drv = { dist: 0, D: 6000, v: 75, px: 0, vx: 0, hist: [], trailers: 4, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
+const drv = { dist: 0, D: 4200, v: 75, px: 0, vx: 0, hist: [], trailers: 4, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
               nCar: 0, nDeer: 0, nPed: 0, nZebra: 0, nWalk: 0, cityTold: false };
 const CAR_COLS = ['#d23c3c', '#3c6ed2', '#e0e0e0', '#3a3a3a', '#e8c03a', '#3ca050', '#a050c0', '#e07a2a'];
 const SHIRTS = ['#d23c3c', '#3c6ed2', '#e8c03a', '#3ca050', '#a050c0', '#f0f0f0', '#e07a2a'];
