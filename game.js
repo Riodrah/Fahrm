@@ -1706,7 +1706,7 @@ function drawHUD() {
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(wk.harvest * drv.trailers / wk.trailersStart)));
     { // Road Rage – ganz unten im Bild
-      const bw = LW - 46, X = 18, y = LH - safeB - 14, mx = rageMax(), f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+      const bw = LW - 26, X = 18, y = LH - safeB - 14, mx = rageMax(), f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       drawFlame(6, y - 3, 1);
       R(X - 1, y - 1, bw + 2, 10, PAL.out); R(X, y, bw, 8, '#3a1a10');
       const fw = Math.round(bw * f);
@@ -1715,7 +1715,6 @@ function drawHUD() {
         for (let k = 0; k < fw; k += 4) { const hgt = 1 + Math.round((Math.sin(t * 12 + k * 1.7) + 1) * 1.2); R(X + k, y - hgt, 2, hgt, k % 8 ? '#ff9a30' : '#ffe060'); }
       }
       for (let k = 1; k < mx / 10; k++) R(X + Math.round(bw * k * 10 / mx), y, 1, 8, PAL.out);
-      drawText(String(drv.rage), X + bw + 4, y, 1, drv.rage ? '#ffe060' : '#888', PAL.out);
     }
   }
   if (!cb.moving && (m === 'plow' || m === 'harvest' || m === 'bale') && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM LOSFAHREN', LW / 2, clamp(BARN.top + (cam.oy || 0) - (LW >= 260 ? 22 : 16), safeT + 60, LH - safeB - 14), LW >= 260 ? 2 : 1, '#fff', PAL.out, 'center');
