@@ -20,7 +20,7 @@ Online: https://riodrah.github.io/Fahrm/
 | **SA – Zahltag** | Das angekommene Korn wird zu Geld (**4 Korn = 1 €**). Dazu kommt der Ballen-Bonus vom Freitag. Die Münzen klimpern ins Portemonnaie, und der Kontostand zählt hoch. |
 | **SO – Händler** | Upgrades kaufen: Feldgröße, Tempo, Mähwerk, Hänger (bis 5), Korntank, Grubber, Samen, Spurhalter (Pflug zieht weniger), Panzerung. „WEITER“ speichert, danach startet „WEITER“ die nächste Woche. |
 
-Am Anfang hast du ein ganz kleines Feld, einen langsamen Mähdrescher, nur 1 Samen für jeden 3. Stein und nur 1 Hänger.
+Am Anfang hast du ein ganz kleines Feld, einen langsamen Mähdrescher, nur 2 Samen für 5 Steine und nur 1 Hänger.
 
 ## Installieren (Handy und PC)
 

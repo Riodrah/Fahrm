@@ -63,7 +63,7 @@ const speedMul = () => 0.7 + 0.12 * save.up.tempo;
 const tankMax = () => 400 + 120 * save.up.tank;
 const headerHalf = () => 13 + 3 * save.up.maehwerk;
 const plowHalf = () => 15 + 3 * save.up.grubber;
-const seedsPerStone = () => (1 + save.up.samen) / 3;
+const seedsPerStone = () => (1 + save.up.samen) * 0.4;
 const plowPull = () => 1 - 0.15 * save.up.spur;
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * TRAILER_CAP;
@@ -472,7 +472,7 @@ function newWeek() {
     .map(o => ({ x: o.x, y: o.y, big: !!o.big }));
   const fresh = makeStones(Math.round(COLS * ROWS / 45) + Math.min(10, (save.week - 1) * 2)).filter(n => !old.some(o => Math.hypot(o.x - n.x, o.y - n.y) < 24));
   wk = { cells: new Uint8Array(COLS * ROWS), stones: old.concat(fresh),
-         seeds: 2, seedFrac: 0, stonesCollected: 0, harvest: 0, delivered: 0, trailersLeft: trailerCount(), trailersStart: trailerCount(), earned: 0 };
+         seeds: 3, seedFrac: 0, stonesCollected: 0, harvest: 0, delivered: 0, trailersLeft: trailerCount(), trailersStart: trailerCount(), earned: 0 };
 }
 function demoWeek() { setFieldSize(save.up.feld); wk = { cells: new Uint8Array(COLS * ROWS).fill(WHEAT), stones: [], seeds: 0, harvest: 0 }; }
 const cellCount = st => wk.cells.reduce((a, v) => a + (v === st ? 1 : 0), 0);
