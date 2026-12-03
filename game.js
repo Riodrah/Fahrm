@@ -44,7 +44,7 @@ const UPG = [
   { id: 'grubber', short: 'PFLUG', name: 'PFLUG', desc: 'BREITER PFLÜGEN' },
   { id: 'samen', short: 'SAAT', name: 'SAAT', desc: 'GRÖSSERER SÄRADIUS' },
   { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
-  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+15 ROAD RAGE' },
+  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' },
   { id: 'wecker', short: 'WECKER', name: 'WECKER', desc: 'FRÜHER AUFSTEHEN' },
   { id: 'ballen', short: 'BALLEN', name: 'BALLENHÄNGER', desc: '+1 BALLENHÄNGER (4 BALLEN)' },
   { id: 'leer2', short: '', name: '', desc: '', empty: true }    // freier Platz
@@ -67,7 +67,7 @@ const HS_KEY = 'fahrm_highscore';
 const getHigh = () => parseInt(localStorage.getItem(HS_KEY) || '0', 10) || 0;
 const newGame = () => ({ week: 1, money: 0, up: defUp(), stones: [], finaleDone: false });
 const speedMul = () => 0.7 + 0.2 * save.up.tempo;
-const tankMax = () => 100 + 125 * save.up.tank;
+const tankMax = () => 100 + 100 * save.up.tank;
 const headerHalf = () => 13 + 6 * save.up.maehwerk;
 const plowHalf = () => 15 + 6 * save.up.grubber;
 const stoneSz = o => o.sz || (o.big ? 2 : 1);
@@ -84,7 +84,7 @@ const baleCells = () => COLS * ROWS * 0.9 / maxBales();    // so viele Stoppelfe
 const freeBaleTrailer = () => { let best = null, bd = 1e9; for (const tr of trailers) { if (tr.bales >= BALES_PER_TRAILER) continue; const d = Math.hypot(tr.x - cb.x, tr.y - cb.y); if (d < bd) { bd = d; best = tr; } } return best; };
 const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
 const hitDamage = () => 25.01;                       // 4 Treffer = 1 Hänger weg
-const rageMax = () => 10 + 15 * save.up.panzer;
+const rageMax = () => 10 + 10 * save.up.panzer;
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
 const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
 const baleEur = () => BALE_BONUS;
@@ -2275,7 +2275,7 @@ function drawHUD() {
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
     { // Road Rage – ganz unten im Bild, groß mit großer Flamme
-      const H = 24, mx = rageMax(), X = 30, bw = Math.round((LW - X - 6) * mx / (10 + 15 * MAXLV)), y = LH - safeB - H - 6, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+      const H = 24, mx = rageMax(), X = 30, bw = Math.round((LW - X - 6) * mx / (10 + 10 * MAXLV)), y = LH - safeB - H - 6, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       drawFlame(3, y + H - 30 - (Math.floor(t * 8) % 2) * 2, 3);
       R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
       const fw = Math.round(bw * f);
