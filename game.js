@@ -47,7 +47,7 @@ const UPG = [
   { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' },
   { id: 'wecker', short: 'WECKER', name: 'WECKER', desc: 'FRÜHER AUFSTEHEN' },
   { id: 'leer', short: '', name: '', desc: '', empty: true },   // freier Platz für ein späteres Upgrade
-  { id: 'preis', short: 'PREIS', name: 'MARKTPREIS', desc: '+15% GELD FÜR KORN + BALLEN' }
+  { id: 'leer2', short: '', name: '', desc: '', empty: true }    // freier Platz
 ];
 const MAXLV = 4, COST = [80, 160, 320, 640];
 const umax = u => u.max || MAXLV;
@@ -76,8 +76,7 @@ const hitDamage = () => 25.01;                       // 4 Treffer = 1 Hänger we
 const rageMax = () => 10 + 10 * save.up.panzer;
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
 const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
-const priceMul = () => 1 + 0.15 * save.up.preis;
-const baleEur = () => Math.round(BALE_BONUS * priceMul());
+const baleEur = () => BALE_BONUS;
 const dayLen = () => GAME_TIME * (DAY_END - startHour()) / (DAY_END - DAY_START);       // Road Rage: so viele Sachen darf man plattfahren
 
 // ---------- 16-Bit-Palette ----------
@@ -706,7 +705,7 @@ function setupDay(i) {
   }
   else if (m === 'pay') {
     wk.delivered = Math.round(wk.harvest * wk.trailersLeft / wk.trailersStart);
-    wk.kornEur = Math.floor(wk.delivered / KORN_PER_EURO * priceMul());
+    wk.kornEur = Math.floor(wk.delivered / KORN_PER_EURO);
     wk.baleBonus = (wk.balesDelivered || 0) * baleEur();
     wk.earned = wk.kornEur + wk.baleBonus;
     startPay(save.money, wk.earned);
@@ -2266,16 +2265,6 @@ function drawUpIcon(id, cx, cy, lv, bg) {
     }
     disc(cx, cy, 3, PAL.out); disc(cx, cy, 2, T.hi);
     for (let k = -3; k <= 3; k++) R(Math.round(cx + k * r / 5), Math.round(cy - Math.sqrt(Math.max(0, r * r - (k * r / 5) ** 2)) + 1), 1, 1, T.hi);
-  } else if (id === 'preis') {
-    // Münzstapel, wächst mit jeder Stufe
-    const n = 2 + lv * 2, cw = 14 + lv * 2;
-    for (let k = 0; k < n; k++) {
-      const yy = cy + 8 - k * 3, x = cx - (cw >> 1) + ((k % 2) ? 1 : 0);
-      R(x - 1, yy - 1, cw + 2, 5, PAL.out); R(x, yy, cw, 3, k === n - 1 ? T.hi : T.c); R(x, yy + 2, cw, 1, T.dk);
-      const gl = Math.round(((t * 18 - k * 3) % (cw + 12)) - 6); if (gl >= 0 && gl < cw - 1) R(x + gl, yy, 2, 2, '#fff');
-    }
-    const ty = cy + 8 - (n - 1) * 3, hop = Math.round(Math.abs(Math.sin(t * 4)) * 3);
-    drawText('€', cx, ty - 9 - hop, 1, PAL.y1, PAL.out, 'center');
   } else if (id === 'wecker') {
     const r = 8 + lv * 2, ring = lv >= 1 && Math.floor(t * 10) % 2, sh = ring ? (Math.floor(t * 20) % 2 ? 1 : -1) : 0, x = cx + sh, y = cy + 2;
     for (const sd of [-1, 1]) { const bx = Math.round(x + sd * r * 0.62), by = Math.round(y - r * 0.82); disc(bx, by, Math.round(r * 0.38) + 1, PAL.out); disc(bx, by, Math.round(r * 0.38), T.hi); }
