@@ -678,8 +678,8 @@ function workCell(wx, wy, from, to) {
 }
 
 // ---------- Sprites (vorgerendert, 32 Richtungen) ----------
-function rotateSprite(src, theta) {
-  const sd = src.getContext('2d').getImageData(0, 0, SPR, SPR).data;
+function rotateSprite(src, theta, sdIn) {
+  const sd = sdIn || src.getContext('2d').getImageData(0, 0, SPR, SPR).data;
   const out = mkCanvas(RSPR, RSPR), sh = mkCanvas(RSPR, RSPR);
   const oc = out.getContext('2d'), shc = sh.getContext('2d');
   const img = oc.createImageData(RSPR, RSPR), d = img.data, simg = shc.createImageData(RSPR, RSPR), sdd = simg.data;
@@ -698,14 +698,43 @@ function rotateSprite(src, theta) {
 }
 const WHEEL_FRAMES = 3;
 const tread = (y, wf) => ((y + wf) % 3 + 3) % 3 === 0 ? PAL.tireHi : PAL.tire;
+// Rad (x, y, w, h) mit Profil, um seine Mitte um ang gedreht (gelenkte Räder)
+function wheelPx(R, x, y, w, h, ang, wf) {
+  if (!ang) { R(x, y, w, h, PAL.out); for (let yy = y + 1; yy < y + h - 1; yy++) R(x + 1, yy, w - 2, 1, tread(yy, wf)); return; }
+  const cx = x + w / 2, cy = y + h / 2, c = Math.cos(ang), sn = Math.sin(ang), rr = Math.ceil(Math.hypot(w, h) / 2) + 1;
+  for (let py = Math.floor(cy - rr); py < cy + rr; py++) for (let px = Math.floor(cx - rr); px < cx + rr; px++) {
+    const dx = px + 0.5 - cx, dy = py + 0.5 - cy, u = c * dx + sn * dy, v = -sn * dx + c * dy;
+    if (Math.abs(u) > w / 2 || Math.abs(v) > h / 2) continue;
+    R(px, py, 1, 1, Math.abs(u) < w / 2 - 1 && Math.abs(v) < h / 2 - 1 ? tread(Math.floor(v + cy), wf) : PAL.out);
+  }
+}
+const STEER_ANG = 0.24;   // Radeinschlag pro Lenkstufe (-2 … 2)
+// stufenlos drehen: 256 Richtungen, gedrehte Bilder werden erst bei Bedarf erzeugt und zwischengespeichert
+const ROT_FINE = 256, BASES = {}, ROTC = new Map();
+function rotFine(key, build, a) {
+  let i = Math.round((a + Math.PI / 2) / (Math.PI * 2) * ROT_FINE) % ROT_FINE; if (i < 0) i += ROT_FINE;
+  const k = key + '@' + i; let r = ROTC.get(k);
+  if (r) { ROTC.delete(k); ROTC.set(k, r); return r; }
+  let b = BASES[key]; if (!b) { const c = build(); b = BASES[key] = c.getContext('2d').getImageData(0, 0, SPR, SPR).data; }
+  r = rotateSprite(null, i * Math.PI * 2 / ROT_FINE, b);
+  ROTC.set(k, r); if (ROTC.size > 90) ROTC.delete(ROTC.keys().next().value);
+  return r;
+}
+// Lenkeinschlag fürs Bild aus der tatsächlichen Drehung ableiten (geglättet)
+function steerVis(o, a) {
+  let da = a - (o.la ?? a); while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; o.la = a;
+  const want = clamp(da / Math.max(0.001, dtLast) / TURN, -1, 1);
+  o.steerV = (o.steerV || 0) + (want - (o.steerV || 0)) * Math.min(1, dtLast * 8);
+  return clamp(Math.round(o.steerV * 2.4), -2, 2);
+}
 const rotSet = base => Array.from({ length: ROT_STEPS }, (_, i) => rotateSprite(base, i * Math.PI * 2 / ROT_STEPS));
 function sprCanvas(draw) { const c = mkCanvas(SPR, SPR), s = c.getContext('2d'); draw((x, y, w, h, col) => { s.fillStyle = col; s.fillRect(x + SPR / 2, y + SPR / 2, w, h); }); return c; }
 
-function buildCombine(reelFrame, augerOut, hh, wf = 0) {
+function buildCombine(reelFrame, augerOut, hh, wf = 0, st = 0) {
   return sprCanvas(R => {
     if (augerOut) { R(-31, -4, 22, 4, PAL.out); R(-30, -3, 20, 2, PAL.metal); R(-30, -3, 20, 1, PAL.white); R(-31, -5, 3, 6, PAL.out); R(-30, -4, 1, 4, PAL.metalDk); }
     else { R(-13, -3, 3, 18, PAL.out); R(-12, -2, 1, 16, PAL.metal); }
-    R(-13, 7, 4, 8, PAL.out); R(9, 7, 4, 8, PAL.out); for (let y = 8; y < 14; y++) { const c = tread(y, wf); R(-12, y, 2, 1, c); R(10, y, 2, 1, c); }
+    wheelPx(R, -13, 7, 4, 8, -st * STEER_ANG, wf); wheelPx(R, 9, 7, 4, 8, -st * STEER_ANG, wf);   // Hinterachse lenkt (gegenläufig)
     R(-15, -17, 6, 12, PAL.out); R(9, -17, 6, 12, PAL.out);
     for (let y = -16; y < -6; y++) { const c = tread(y, wf); R(-14, y, 4, 1, c); R(10, y, 4, 1, c); }
     R(-10, -17, 20, 33, PAL.out); R(-9, -16, 18, 31, PAL.g1);
@@ -724,7 +753,7 @@ function buildCombine(reelFrame, augerOut, hh, wf = 0) {
     R(-hh, -27, 1, 6, PAL.g1); R(hh - 1, -27, 1, 6, PAL.g1);
   });
 }
-function buildTractor(impl, w, wf = 0) {
+function buildTractor(impl, w, wf = 0, st = 0) {
   return sprCanvas(R => {
     if (impl === 'plow') {
       R(-1, 7, 2, 6, PAL.out);
@@ -759,7 +788,7 @@ function buildTractor(impl, w, wf = 0) {
     R(-14, -3, 7, 14, PAL.out); R(7, -3, 7, 14, PAL.out);
     for (let y = -2; y < 10; y++) { const c = tread(y, wf); R(-13, y, 5, 1, c); R(8, y, 5, 1, c); }
     // Vorderräder
-    R(-10, -21, 5, 9, PAL.out); R(5, -21, 5, 9, PAL.out); for (let y = -20; y < -13; y++) { const c = tread(y, wf); R(-9, y, 3, 1, c); R(6, y, 3, 1, c); }
+    wheelPx(R, -10, -21, 5, 9, st * STEER_ANG, wf); wheelPx(R, 5, -21, 5, 9, st * STEER_ANG, wf);
     // Motorhaube
     R(-6, -24, 12, 19, PAL.out); R(-5, -23, 10, 17, PAL.red); R(-5, -23, 1, 17, PAL.redHi); R(-5, -23, 10, 1, PAL.redHi);
     R(4, -23, 1, 17, PAL.redDk); R(-3, -22, 6, 1, PAL.redDk); R(-3, -20, 6, 1, PAL.redDk);
@@ -795,8 +824,7 @@ const balerSet = (wf = 0) => { const w = laneGap() / 2; return getSet('b_' + w +
 const wheelFrame = dist => Math.floor(dist / 2) % WHEEL_FRAMES;
 function preloadSets(kind) {
   for (let wf = 0; wf < WHEEL_FRAMES; wf++) {
-    if (kind === 'combine') { combineSet(0, 0, wf); combineSet(0, 1, wf); combineSet(1, 0, wf); combineSet(1, 1, wf); }
-    else if (kind === 'plow') plowSet(wf); else if (kind === 'seeder') seederSet(wf); else if (kind === 'loader') { loaderSet(wf); loaderSet(wf, true); balerSet(wf); } else { tractorSet(wf); for (let k = 0; k < (wk ? wk.trailersStart || 1 : 1); k++) wagonSet(wf, wagonLvl(k)); }
+    if (kind === 'combine' || kind === 'plow' || kind === 'seeder' || kind === 'loader') return; else { tractorSet(wf); for (let k = 0; k < (wk ? wk.trailersStart || 1 : 1); k++) wagonSet(wf, wagonLvl(k)); }
   }
 }
 const rotIndex = a => { let i = Math.round((a + Math.PI / 2) / (Math.PI * 2) * ROT_STEPS) % ROT_STEPS; return i < 0 ? i + ROT_STEPS : i; };
@@ -1059,9 +1087,11 @@ function updateField(dt, playing) {
   const spd = BASE_SPEED * (!playing ? 1 : cb.kind === 'plow' || cb.kind === 'loader' ? speedMul() : 0.85);
   const px0 = cb.x, py0 = cb.y;
   if (canDrive) {
+    const a0 = cb.a, PIV = cb.kind === 'combine' ? 11 : cb.kind === 'loader' ? 5 : 0;
     cb.a += steer * TURN * dt;
     // der schräge Pflug zerrt den Trecker mal nach links, mal nach rechts
     if (playing && cb.kind === 'plow' && cb.started && !cb.autoHome) cb.a += (0.95 * Math.sin(t * 0.85) + 0.45 * Math.sin(t * 2.3 + 1.3) + 0.25 * Math.sin(t * 5.1 + 0.4) + 0.15) * 1.55 * plowPull() * dt;
+    if (PIV) { cb.x += (Math.cos(a0) - Math.cos(cb.a)) * PIV; cb.y += (Math.sin(a0) - Math.sin(cb.a)) * PIV; }   // dreht um einen Punkt PIV vor der Mitte
     cb.x = clamp(cb.x + Math.cos(cb.a) * spd * dt, 18, W - 18);
     cb.y = clamp(cb.y + Math.sin(cb.a) * spd * dt, 18, H - 18);
     barnWalls(px0, py0);
@@ -1260,7 +1290,8 @@ function drawBaleTrailer(tr) {
   for (let i = 0; i < n; i++) drawBale(x - 5 + (i % 2) * 11, y + 13 - ((i / 2) | 0) * 16, true);   // 2 x 2 Ballen, längs
 }
 function drawBalerVehicle() {
-  const s0 = balerSet(wheelFrame(baler.odo))[rotIndex(baler.a)];
+  const wf = wheelFrame(baler.odo), w = laneGap() / 2, st = steerVis(baler, baler.a);
+  const s0 = rotFine('b' + w + '_' + wf + '_' + st, () => buildTractor('baler', w, wf, st), baler.a);
   const x = Math.round(baler.x) - RSPR / 2, y = Math.round(baler.y) - RSPR / 2;
   g.drawImage(s0.sh, x + 2, y + 3); g.drawImage(s0.spr, x, y);
 }
@@ -1770,13 +1801,13 @@ function drawVehicle() {
   const moved = Math.hypot(cb.x - (cb.lx ?? cb.x), cb.y - (cb.ly ?? cb.y));
   if (moved < 20) cb.odo = (cb.odo || 0) + moved;
   cb.lx = cb.x; cb.ly = cb.y;
-  const wf = wheelFrame(cb.odo || 0);
-  let set;
-  if (cb.kind === 'plow') set = plowSet(wf);
-  else if (cb.kind === 'loader') set = loaderSet(wf, cb.carry);
-  else if (cb.kind === 'seeder') set = seederSet(wf);
-  else set = combineSet(cb.reel, cb.unloading ? 1 : 0, wf);
-  const s = set[rotIndex(cb.a)];
+  const wf = wheelFrame(cb.odo || 0), st = steerVis(cb, cb.a);
+  let key, build;
+  if (cb.kind === 'plow') { const w = plowHalf(); key = 'p' + w; build = () => buildTractor('plow', w, wf, st); }
+  else if (cb.kind === 'loader') { key = 'l' + (cb.carry ? 'b' : ''); build = () => buildTractor(cb.carry ? 'loaderBale' : 'loader', 0, wf, st); }
+  else if (cb.kind === 'seeder') { const w = laneGap() / 2; key = 's' + w; build = () => buildTractor('seeder', w, wf, st); }
+  else { const hh = headerHalf(), r = cb.reel, au = cb.unloading ? 1 : 0; key = 'c' + r + au + hh; build = () => buildCombine(r, au, hh, wf, st); }
+  const s = rotFine(key + '_' + wf + '_' + st, build, cb.a);
   const x = Math.round(cb.x) - RSPR / 2, y = Math.round(cb.y) - RSPR / 2;
   g.drawImage(s.sh, x + 2, y + 3); g.drawImage(s.spr, x, y);
 }
