@@ -1627,7 +1627,8 @@ function drawDriveWorld() {
   if (dark > 0.2) {
     const k = Math.min(1, (dark - 0.2) * 2.2);
     g.save(); g.globalCompositeOperation = 'lighter';
-    for (let d = 24; d < 80; d += 2) { g.fillStyle = 'rgba(255,230,150,' + (k * 0.3 * (1 - (d - 24) / 56)).toFixed(3) + ')'; const hw = 6 + (d - 24) * 0.45; g.fillRect(Math.round(drv.px + Math.sin(drv.th) * d - hw), PY() - d, Math.round(hw * 2), 2); }
+    g.translate(Math.round(drv.px), PY()); g.rotate(drv.th);   // Lichtkegel dreht sich mit dem Trecker
+    for (let d = 24; d < 80; d += 2) { g.fillStyle = 'rgba(255,230,150,' + (k * 0.3 * (1 - (d - 24) / 56)).toFixed(3) + ')'; const hw = 6 + (d - 24) * 0.45; g.fillRect(Math.round(-hw), -d, Math.round(hw * 2), 2); }
     g.restore();
   }
   for (const f of floats) drawText(f.txt, f.x, scrY(f.y), f.big ? 2 : 1, f.col, PAL.out, 'center');
