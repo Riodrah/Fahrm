@@ -85,6 +85,7 @@ const freeBaleTrailer = () => { let best = null, bd = 1e9; for (const tr of trai
 const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
 // Schaden/Road-Rage-Kosten pro Treffer: LKW 3, Auto und Motorrad 2 – alles andere (Fußgänger, Tiere, Bäume) 1; ab 6 Schaden fällt ein Hänger ab
 const DMG_MAX = 6;
+const truckHH = o => o.semi ? 35 : 23;   // halbe Länge des LKW (Sattelzug länger)
 const hitDamage = o => o && o.truck ? 3 : o && o.type === 'car' ? 2 : 1;
 const rageMax = () => 10 + 10 * save.up.panzer;
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
@@ -1609,9 +1610,9 @@ function updateDrive(dt) {
     }
     if (roadOK && (drv.nTruck -= step) <= 0) {
       drv.nTruck = rnd(900, 1600) / Math.sqrt(diff);
-      const same = Math.random() < 0.55, lane = same ? 3 : 0;
-      if (laneFree(lane, ahead + 30, 70)) drv.obs.push({ type: 'car', truck: true, lane, to: lane, x: laneX(lane), wy: ahead + 30, s: same ? drv.v * rnd(0.25, 0.33) : -rnd(20, 28), vx: 0,
-        dir: same ? 1 : -1, col: pick(['#c83a2a', '#2a62b8', '#e0a020', '#3a8a4a', '#7a4ab0']), blink: 0, cool: 1e9, base: 0 });
+      const same = Math.random() < 0.55, lane = same ? 3 : 0, semi = Math.random() < 0.4, sw = ahead + (semi ? 46 : 30);
+      if (laneFree(lane, sw, semi ? 95 : 70)) drv.obs.push({ type: 'car', truck: true, lane, to: lane, x: laneX(lane), wy: sw, s: same ? drv.v * (semi ? rnd(0.22, 0.28) : rnd(0.25, 0.33)) : -(semi ? rnd(17, 23) : rnd(20, 28)), vx: 0,
+        dir: same ? 1 : -1, col: pick(['#c83a2a', '#2a62b8', '#e0a020', '#3a8a4a', '#7a4ab0']), blink: 0, cool: rnd(6, 14), base: 0, semi });
       const tk = drv.obs[drv.obs.length - 1]; if (tk.truck && !tk.base) tk.base = tk.s;
     }
     if (roadOK && (drv.nBike -= step) <= 0) {
@@ -1624,9 +1625,11 @@ function updateDrive(dt) {
     if (roadOK && (drv.nConvoy -= step) <= 0) {
       drv.nConvoy = rnd(2200, 3600);
       const n = 2 + Math.floor(Math.random() * 5), sp = drv.v * rnd(0.26, 0.32), wy0 = ahead + 30;
+      const grp = { m: [], next: rnd(5, 9) };   // m: von vorne nach hinten
       if (laneFree(3, wy0 + n * 18, n * 18 + 50)) for (let k = 0; k < n; k++) {
-        drv.obs.push({ type: 'car', bike: true, convoy: true, lane: 3, to: 3, ln: 3, off: (n - 1 - k) % 2 ? 4 : -4, x: laneX(3) + ((n - 1 - k) % 2 ? 4 : -4), wy: wy0 + k * 36, s: sp, base: sp, vx: 0, dir: 1, cool: 1e9, mode: 'lane',
-          col: pick(['#e03030', '#2060d0', '#202020', '#f0c020', '#30a050', '#f07020', '#9040c0', '#e8e8e8']), jc: pick(['#2a2a34', '#6a3a1a', '#1a3a6a', '#7a1a1a', '#3a5a2a', '#c8c8c8']), hc: pick(['#f0f0f0', '#202020', '#e03030', '#f0c020', '#2060d0', '#30c0a0']) });
+        grp.m.unshift({ grp });
+        drv.obs.push(Object.assign(grp.m[0], { type: 'car', bike: true, convoy: true, lane: 3, to: 3, ln: 3, off: (n - 1 - k) % 2 ? 4 : -4, x: laneX(3) + ((n - 1 - k) % 2 ? 4 : -4), wy: wy0 + k * 36, s: sp, base: sp, vx: 0, dir: 1, cool: 1e9, mode: 'lane',
+          col: pick(['#e03030', '#2060d0', '#202020', '#f0c020', '#30a050', '#f07020', '#9040c0', '#e8e8e8']), jc: pick(['#2a2a34', '#6a3a1a', '#1a3a6a', '#7a1a1a', '#3a5a2a', '#c8c8c8']), hc: pick(['#f0f0f0', '#202020', '#e03030', '#f0c020', '#2060d0', '#30c0a0']) }));
       }
     }
     if (!city && ahead > RE + RTAPER && (drv.nDeer -= step) <= 0) {
@@ -1673,7 +1676,7 @@ function updateDrive(dt) {
       continue;
     }
     if (o.hit || o.noHit) continue;
-    const hw = o.bike ? 3 : o.truck ? 9 : o.type === 'car' ? 7 : o.type === 'deer' ? 6 : o.type === 'tree' ? o.r - 1 : 2, hh = o.truck ? 23 : o.type === 'car' ? 12 : o.type === 'deer' ? 4 : o.type === 'tree' ? o.r - 1 : 3;
+    const hw = o.bike ? 3 : o.truck ? 9 : o.type === 'car' ? 7 : o.type === 'deer' ? 6 : o.type === 'tree' ? o.r - 1 : 2, hh = o.truck ? truckHH(o) : o.type === 'car' ? 12 : o.type === 'deer' ? 4 : o.type === 'tree' ? o.r - 1 : 3;
     let trHit = false;
     // Auto, das von hinten auf den letzten Hänger aufläuft, bremst nur – kein Zusammenstoß
     const rearCar = isCar(o) && o.dir > 0 && !o.bike && drv.trailers > 0 && o.wy < trailerWy(drv.trailers - 1) - 4;
@@ -1736,13 +1739,22 @@ function bikeAI(o, dt) {
   o.wheelie = Math.max(0, (o.wheelie || 0) - dt);
   if (o.base == null) o.base = o.s;
   if (o.convoy) {   // Kolonne: bleibt versetzt in ihrer Spur und fährt gemütlich weiter
+    const G = o.grp, alive = G ? G.m.filter(isCar) : [];
+    if (G && alive[0] === o && (G.next -= dt) <= 0) {   // der Vorderste entscheidet manchmal: alle wechseln nacheinander die Spur
+      G.next = rnd(6, 12);
+      const to = o.ln === 2 ? 3 : 2, lo = Math.min(...alive.map(b => b.wy)) - 40, hi = Math.max(...alive.map(b => b.wy)) + 50, w = RW / 8 + 12;
+      const blocked = drv.obs.some(c => isCar(c) && !c.convoy && inLane(c, to) && c.wy > lo - 20 && c.wy < hi + 20)
+        || [[drv.px, drv.dist]].concat(drv.tp.map(q => [q.x, q.wy])).some(([bx, by]) => Math.abs(bx - laneX(to)) < w && by > lo - 30 && by < hi + 30);
+      if (!blocked && Math.random() < 0.55) alive.forEach((b, i) => { b.chg = { to, at: i * 0.55 }; });
+    }
+    if (o.chg && (o.chg.at -= dt) <= 0) { o.ln = o.lane = o.to = o.chg.to; o.chg = null; }
     o.vx += (clamp((laneX(o.ln) + o.off - o.x) * 2.2, -30, 30) - (o.vx || 0)) * Math.min(1, dt * 4);
     o.s += (o.base - o.s) * Math.min(1, dt * 2);
     return;
   }
   if (o.ln == null) o.ln = o.x > L + RW * 3 / 4 ? 3 : 2;
   const train = [[drv.px, drv.dist, drv.v, true]].concat(drv.tp.map(q => [q.x, q.wy, drv.v, true]));
-  const others = drv.obs.filter(c => c !== o && isCar(c) && (!c.bike || c.convoy) && c.dir > 0).map(c => [c.x, c.wy, c.s, false]);
+  const others = drv.obs.filter(c => c !== o && isCar(c) && (!c.bike || c.convoy) && c.dir > 0).map(c => [c.x, c.wy - (c.semi ? 14 : 0), c.s, false]);
   const all = train.concat(others);
   const steer = (gx, k, max) => { o.vx += (clamp((gx - o.x) * k, -max, max) - (o.vx || 0)) * Math.min(1, dt * 4); };
   if (o.aggr) {   // dicht neben dem Zug vorbei, Vollgas mit Wheelie
@@ -1812,7 +1824,7 @@ const laneOf = x => { const { L, RW } = roadGeom(); return clamp(Math.floor((x -
 const sameSide = (a, b) => (a < 2) === (b < 2);
 const isCar = o => o.type === 'car' && !o.hit;
 const inLane = (o, k) => o.lane === k || o.to === k;
-function laneFree(k, wy, gap, self) { return !drv.obs.some(o => o !== self && isCar(o) && inLane(o, k) && Math.abs(o.wy - wy) < gap + (o.truck || (self && self.truck) ? 20 : 0)); }
+function laneFree(k, wy, gap, self) { return !drv.obs.some(o => o !== self && isCar(o) && inLane(o, k) && Math.abs(o.wy - wy) < gap + (o.semi || (self && self.semi) ? 34 : o.truck || (self && self.truck) ? 20 : 0)); }
 function trainInLane(k) { const x = laneX(k), w = roadGeom().RW / 8 + 10; return Math.abs(drv.px - x) < w || drv.tp.some(p => Math.abs(p.x - x) < w); }
 function spawnCar(lane, wy, sp) {
   if (!laneFree(lane, wy, 44)) return null;
@@ -1844,9 +1856,9 @@ function carAI(c, dt) {
   } else c.stuckT = 0;
   let want = c.base;
   if (lead && lead.train && gap < 80) want = Math.min(c.base, lead.s + (c.base - lead.s) * clamp((gap - 16) / 64, 0, 1));
-  else if (lead && gap < (lead.truck || c.truck ? 66 : 46)) want = c.dir > 0 ? Math.min(c.base, lead.s) : Math.max(c.base, lead.s);
+  else if (lead && gap < (lead.semi || c.semi ? 80 : lead.truck || c.truck ? 66 : 46)) want = c.dir > 0 ? Math.min(c.base, lead.s) : Math.max(c.base, lead.s);
   c.s += (want - c.s) * Math.min(1, dt * (lead && lead.train ? 8 : 4));
-  const minGap = lead && lead.train ? (c.truck ? 26 : 14) : lead && (lead.truck || c.truck) ? 42 : 26;
+  const minGap = lead && lead.train ? (c.semi ? 38 : c.truck ? 26 : 14) : lead && (lead.semi || c.semi) ? 54 : lead && (lead.truck || c.truck) ? 42 : 26;
   if (lead && gap < minGap) {
     if (lead.train) c.s = Math.min(c.s, lead.s * (0.55 + 0.45 * clamp(gap / minGap, 0, 1)));   // hinter dem Zug: kräftig bremsen und zurückfallen lassen, kein Sprung
     else c.wy = lead.wy - c.dir * minGap;
@@ -1859,14 +1871,15 @@ function carAI(c, dt) {
     if (lead && gap < 70 && Math.abs(lead.s) < Math.abs(c.s) - 4) go = true;                 // Langsamen überholen
     else if (c.cutIn != null && rel > c.cutIn) { go = trainInLane(other); c.cutIn = null; }   // vor dir einscheren
     else if (Math.random() < dt * 0.12) go = true;                                           // einfach so
-    if (go && laneFree(other, c.wy, 40, c) && !(c.dir > 0 && rel < 20 && trainInLane(other))) { c.to = other; c.blink = 0.6; }
-    c.cool = rnd(1.5, 3);
+    if (c.truck) go = Math.random() < 0.3;   // LKW: nur ab und zu
+    if (go && laneFree(other, c.wy, c.truck ? 60 : 40, c) && !(rel > -90 && rel < 90 && trainInLane(other) && c.truck) && !(c.dir > 0 && rel < 20 && trainInLane(other))) { c.to = other; c.blink = c.truck ? 1.2 : 0.6; }
+    c.cool = c.truck ? rnd(8, 16) : rnd(1.5, 3);
   }
   if (c.to !== c.lane) {
     if (c.blink > 0) { c.blink -= dt; return; }
-    const d = laneX(c.to) - c.x, st = 30 * dt;
+    const d = laneX(c.to) - c.x, st = (c.truck ? 13 : 30) * dt;
     c.x += clamp(d, -st, st);
-    if (Math.abs(d) < 0.5) { c.lane = c.to; c.cool = rnd(2, 4); }
+    if (Math.abs(d) < 0.5) { c.lane = c.to; c.cool = c.truck ? rnd(10, 18) : rnd(2, 4); }
   }
 }
 function drawWreck(x, sy, sd, col) {
@@ -1902,7 +1915,7 @@ function npcRunOver() {
   for (const v of drv.obs) {
     if (v.dead || v.hit || !(v.type === 'ped' || v.type === 'hare' || v.type === 'deer')) continue;
     for (const c of cars) {
-      const hw = c.bike ? 3 : c.truck ? 9 : 7, hh = c.bike ? 9 : c.truck ? 23 : 12;
+      const hw = c.bike ? 3 : c.truck ? 9 : 7, hh = c.bike ? 9 : c.truck ? truckHH(c) : 12;
       if (Math.abs(c.x - v.x) >= hw + 3 || Math.abs(c.wy - v.wy) >= hh + 3) continue;
       v.dead = true;
       drv.splats.push({ x: v.x, wy: v.wy, seed: (Math.random() * 1000) | 0 });
@@ -2210,7 +2223,7 @@ function drawHouse(x0, x1, y, h, col, colDk, mirror) {
 function drawFlashes() {
   for (const o of drv.obs) {
     if (o.type !== 'car' || o.hit || !(o.flash > 0) || ((0.75 - o.flash) % 0.4) >= 0.2) continue;
-    const x = Math.round(o.x), sy = Math.round(scrY(o.wy)), hl = o.truck ? 24 : o.bike ? 11 + (o.wheelie > 0 ? 5 : 0) : 12, fy = o.dir > 0 ? sy - hl : sy + hl - 1;
+    const x = Math.round(o.x), sy = Math.round(scrY(o.wy)), hl = o.truck ? truckHH(o) + 1 : o.bike ? 11 + (o.wheelie > 0 ? 5 : 0) : 12, fy = o.dir > 0 ? sy - hl : sy + hl - 1;
     if (o.bike) {   // Motorrad: Lichtkegel zeigt immer in Fahrtrichtung (auch schräg und beim Abbiegen)
       const ang = o.exit ? o.exitAng : clamp(Math.atan2(o.vx || 0, Math.max(40, o.s || 0)), -0.5, 0.5);
       const fx = Math.sin(ang), fyv = -Math.cos(ang), px = -fyv, py = fx, lift = o.wheelie > 0 ? 3 : 0;
@@ -2270,17 +2283,46 @@ function truckPixels(R, x, y, col, dir) {
   Q(-9, 5, 18, 3, col);
   Q(-8, 23, 3, 1, '#e03030'); Q(5, 23, 3, 1, '#e03030');
 }
+// Sattelzug mit Holz: Zugmaschine vorne, langer Auflieger mit Rungen und Baumstämmen
+function semiPixels(R, x, y, col, dir) {
+  const Q = (dx, dy, w, h, c) => R(x + dx, dir > 0 ? y + dy : y - dy - h, w, h, c);
+  for (const wy of [-32, -24, 18, 24, 30]) { Q(-11, wy, 2, 5, PAL.out); Q(9, wy, 2, 5, PAL.out); }   // Räder
+  Q(-9, -36, 18, 15, PAL.out); Q(-8, -35, 16, 13, col); Q(-8, -35, 1, 13, 'rgba(255,255,255,0.35)');   // Zugmaschine
+  Q(-7, -33, 14, 3, PAL.glass); Q(-7, -33, 4, 1, PAL.glassHi);
+  Q(-6, -28, 12, 5, 'rgba(0,0,0,0.18)'); Q(-9, -27, 1, 3, PAL.metal); Q(8, -27, 1, 3, PAL.metal);   // Spiegel/Auspuff
+  Q(-8, -36, 3, 1, '#fff6b0'); Q(5, -36, 3, 1, '#fff6b0');
+  Q(-3, -22, 6, 4, PAL.out); Q(-2, -21, 4, 2, '#555');                                              // Sattelkupplung
+  Q(-10, -19, 20, 55, PAL.out); Q(-9, -18, 18, 53, '#4a4a50');                                       // Auflieger
+  for (let i = 0; i < 4; i++) {                                                                       // Baumstämme längs
+    const lx = -8 + i * 4, L0 = -17 + (i & 1), L1 = 33 - ((i * 3) % 4);
+    Q(lx, L0, 4, L1 - L0, '#6a4020'); Q(lx + 1, L0, 1, L1 - L0, '#8e5c30'); Q(lx + 3, L0, 1, L1 - L0, '#4a2c14');
+    for (let k = L0 + 4; k < L1 - 2; k += 7) Q(lx + 2, k, 1, 2, '#4a2c14');                          // Rinde
+    Q(lx, L1, 4, 3, PAL.out); Q(lx + 1, L1, 2, 2, '#e8c890'); Q(lx + 1, L1, 1, 1, '#c89a60');          // Schnittfläche hinten
+  }
+  for (const ry of [-16, -2, 12, 26]) { Q(-11, ry, 2, 3, '#2a2a2a'); Q(9, ry, 2, 3, '#2a2a2a'); }      // Rungen
+  for (const sy2 of [-6, 18]) Q(-9, sy2, 18, 1, '#e0b020');                                           // Spanngurte
+  Q(-9, 35, 3, 1, '#e03030'); Q(6, 35, 3, 1, '#e03030');
+}
 function drawTruck(o, sy) {
+  drawTruckBody(o, sy);
+  if (!o.hit && o.to !== o.lane && Math.floor(t * 5) % 2 === 0) {   // Blinker
+    const bx = Math.round(o.x) + (laneX(o.to) > o.x ? 9 : -11), h = truckHH(o), y = Math.round(sy);
+    R(bx, y - h, 2, 2, '#ffa020'); R(bx, y + h - 2, 2, 2, '#ffa020');
+  }
+}
+function drawTruckBody(o, sy) {
   const vx = (o.x - (o.lx ?? o.x)) / Math.max(0.001, dtLast); o.lx = o.x;
   const want = clamp(Math.atan2(vx, Math.max(25, Math.abs(o.s || 0) + 25)), -0.4, 0.4) * (o.dir > 0 ? 1 : -1);
   o.tilt = (o.tilt || 0) + (want - (o.tilt || 0)) * Math.min(1, dtLast * 6);
   const ang = o.exit ? o.exitAng : o.tilt;
   if (Math.abs(ang) > 0.02) {
-    const r = rotFine('truck' + o.col + o.dir, () => sprCanvas(Rr => truckPixels(Rr, 0, 0, o.col, o.dir)), ang - Math.PI / 2);
+    const pix = o.semi ? semiPixels : truckPixels;
+    const r = rotFine((o.semi ? 'semi' : 'truck') + o.col + o.dir, () => sprCanvas(Rr => pix(Rr, 0, 0, o.col, o.dir)), ang - Math.PI / 2);
     g.drawImage(r.sh, Math.round(o.x) - RSPR / 2 + 2, Math.round(sy) - RSPR / 2 + 3);
     g.drawImage(r.spr, Math.round(o.x) - RSPR / 2, Math.round(sy) - RSPR / 2);
     return;
   }
+  if (o.semi) { R(Math.round(o.x) - 8, Math.round(sy) - 33, 20, 72, 'rgba(0,0,0,0.25)'); semiPixels(R, Math.round(o.x), Math.round(sy), o.col, o.dir); return; }
   R(Math.round(o.x) - 8, Math.round(sy) - 21, 20, 48, 'rgba(0,0,0,0.25)');
   truckPixels(R, Math.round(o.x), Math.round(sy), o.col, o.dir);
 }
