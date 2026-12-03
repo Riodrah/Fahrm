@@ -640,7 +640,7 @@ function burst(x, y, n, cols, spd = 40) {
 // ---------- Tage vorbereiten ----------
 function placeVehicle(kind, inBarn) {
   Object.assign(cb, { kind, x: BARN.x, y: inBarn ? BARN.top + 36 : MARGIN + FH - 12, a: -Math.PI / 2, tank: 0, harv: 0, batch: 0,
-                      unloading: null, fullWarned: false, capWarned: false, stall: 0, home: null, moving: !inBarn, started: !inBarn });
+                      unloading: null, fullWarned: false, capWarned: false, stall: 0, home: null, autoHome: false, moving: !inBarn, started: !inBarn });
   door = inBarn ? 0 : 1;
   cam.x = cb.x; cam.y = cb.y;
 }
@@ -671,7 +671,7 @@ function sowPos(d) {
 }
 
 function setupDay(i) {
-  dayIdx = i; parts = []; floats = []; shake = 0; ui = {}; if (wk) wk.fastFrom = 0;
+  dayIdx = i; parts = []; floats = []; shake = 0; ui = {}; if (wk) { wk.fastFrom = 0; wk.plowAll = false; }
   const m = mode();
   time = GAME_TIME; lastSec = 99;
   if (m === 'plow') { drawField(); placeVehicle('plow', true); }
@@ -819,16 +819,24 @@ function barnWalls(px0, py0) {
   if (cb.x > L - r && cb.x < Rr + r && Math.abs(cb.y - B) < r) { cb.y = py0 > B ? B + r : B - r; hit = true; }
   if (hit && state === 'play' && cb.started && t - (cb.bonkT || 0) > 0.5) { cb.bonkT = t; shake = 0.2; Snd.baleDrop(); vibrate(40); }
 }
+// fährt den Trecker selbst zurück in die Scheune (erst vor das Tor, dann hinein)
+function homePilot() {
+  const wps = [[BARN.x, BARN.top - 34], [BARN.x, BARN.top + 40]];
+  if (cb.homeWp === 0 && Math.hypot(cb.x - wps[0][0], cb.y - wps[0][1]) < 14) cb.homeWp = 1;
+  const [tx, ty] = wps[cb.homeWp || 0];
+  let da = Math.atan2(ty - cb.y, tx - cb.x) - cb.a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+  return clamp(da * 2.5, -1, 1);
+}
 function updateField(dt, playing) {
   if (cb.moving && door < 1) door = Math.min(1, door + dt * 2.5);
   const canDrive = cb.moving && door >= 1 && !(cb.stall > 0);
-  const steer = !playing ? autopilot(dt) : cb.started ? steerInput() : 0;
+  const steer = !playing ? autopilot(dt) : cb.autoHome ? homePilot() : cb.started ? steerInput() : 0;
   const spd = BASE_SPEED * (playing ? speedMul() : 1);
   const px0 = cb.x, py0 = cb.y;
   if (canDrive) {
     cb.a += steer * TURN * dt;
     // der schräge Pflug zerrt den Trecker mal nach links, mal nach rechts
-    if (playing && cb.kind === 'plow' && cb.started) cb.a += (0.95 * Math.sin(t * 0.85) + 0.45 * Math.sin(t * 2.3 + 1.3) + 0.25 * Math.sin(t * 5.1 + 0.4) + 0.15) * plowPull() * dt;
+    if (playing && cb.kind === 'plow' && cb.started && !cb.autoHome) cb.a += (0.95 * Math.sin(t * 0.85) + 0.45 * Math.sin(t * 2.3 + 1.3) + 0.25 * Math.sin(t * 5.1 + 0.4) + 0.15) * plowPull() * dt;
     cb.x = clamp(cb.x + Math.cos(cb.a) * spd * dt, 18, W - 18);
     cb.y = clamp(cb.y + Math.sin(cb.a) * spd * dt, 18, H - 18);
     barnWalls(px0, py0);
@@ -836,8 +844,8 @@ function updateField(dt, playing) {
   }
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
   // zurück in der Scheune: Tag ist schnell vorbei
-  if (playing && cb.started && !cb.home && cb.y > BARN.top + 14 && Math.abs(cb.x - BARN.x) < BARN.w / 2) { cb.home = { t: 0, p0: dayProgress() }; Snd.unloadDone(); }
-  if (cb.home && playing) { cb.home.t += dt; if (cb.home.t >= 2) { endDay(mode() === 'plow' && wk.fastFrom ? 'done' : 'home'); return; } }
+  if (playing && cb.started && !cb.home && cb.y > BARN.top + 14 && Math.abs(cb.x - BARN.x) < BARN.w / 2) { cb.home = { t: 0, p0: dayProgress() }; Snd.unloadDone(); if (cb.autoHome) cb.moving = false; }
+  if (cb.home && playing) { cb.home.t += dt; if (cb.home.t >= 2) { endDay(mode() === 'plow' && wk.plowAll ? 'done' : 'home'); return; } }
   if (playing && !cb.started && cb.y < BARN.top - 20) {
     cb.started = true; Snd.rooster();
     addFloat(cb.x, cb.y - 36, 'GUTEN MORGEN!', PAL.y1);
@@ -850,7 +858,7 @@ function updateField(dt, playing) {
   const sec = Math.ceil(time);
   if (sec <= 5 && sec > 0 && sec !== lastSec) Snd.tick(sec === 1);
   lastSec = sec;
-  if (time <= 0) { time = 0; endDay(wk.fastFrom ? 'done' : 'night'); }
+  if (time <= 0) { time = 0; endDay(wk.fastFrom || wk.plowAll ? 'done' : 'night'); }
 }
 function plowWork(dt, fx, fy, rx, ry, playing) {
   const w = plowHalf();
@@ -859,7 +867,7 @@ function plowWork(dt, fx, fy, rx, ry, playing) {
   if (n && Math.random() < 0.9) parts.push({ x: cb.x - fx * 22 + rx * rnd(-w, w), y: cb.y - fy * 22 + ry * rnd(-w, w), vx: -fx * rnd(5, 20) + rnd(-6, 6), vy: -fy * rnd(5, 20) + rnd(-6, 6), life: rnd(0.3, 0.7), col: pick(['#8a6a40', '#5a4226', '#a08a6a']) });
   if (n && playing && (sndT.work -= dt) <= 0) { Snd.plow(); sndT.work = 0.12; }
   // alles gepflügt: Sonne geht schnell unter, Tag ist in 2 Sekunden vorbei
-  if (n && playing && !wk.fastFrom && cellCount(EARTH) === 0) { wk.fastFrom = Math.max(time, 0.5); Snd.fanfare(); }
+  if (n && playing && !wk.plowAll && cellCount(EARTH) === 0) { wk.plowAll = true; cb.autoHome = true; cb.homeWp = 0; Snd.fanfare(); }
   // Steine mit dem Pflug einsammeln
   for (let i = wk.stones.length - 1; i >= 0; i--) {
     const s = wk.stones[i], dx = s.x - cb.x, dy = s.y - cb.y;
