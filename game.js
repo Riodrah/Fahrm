@@ -1607,12 +1607,12 @@ function drawTankGauge(cx, cy, r, level, full) {
 }
 function hudBox(x, y, icon, txt, alignRight) {
   const iw = icon === 'sprout' ? 7 : icon === 'bale' ? 7 : icon ? 5 : 0, tx = icon ? 5 + iw + 4 : 5;
-  const w = tx + textW(txt, 2) + 8;
+  const w = tx + textW(txt, 2) + 9;
   const bx = alignRight ? LW - 4 - w : x;
-  panel(bx, y, w, 20);
-  if (icon === 'ear') drawEar(bx + 5, y + 5); else if (icon === 'sack') drawSack(bx + 5, y + 6); else if (icon === 'sprout') drawSprout(bx + 5, y + 6);
-  else if (icon === 'bale') { R(bx + 3, y + 6, 8, 8, PAL.out); R(bx + 4, y + 7, 6, 6, '#e8c860'); R(bx + 4, y + 7, 6, 1, '#fff0a0'); R(bx + 4, y + 10, 6, 1, '#c9a040'); }
-  drawText(txt, bx + tx, y + 4, 2, '#fff');
+  panel(bx, y, w, 24);
+  if (icon === 'ear') drawEar(bx + 5, y + 7); else if (icon === 'sack') drawSack(bx + 5, y + 8); else if (icon === 'sprout') drawSprout(bx + 5, y + 8);
+  else if (icon === 'bale') { R(bx + 3, y + 8, 8, 8, PAL.out); R(bx + 4, y + 9, 6, 6, '#e8c860'); R(bx + 4, y + 9, 6, 1, '#fff0a0'); R(bx + 4, y + 12, 6, 1, '#c9a040'); }
+  drawText(txt, bx + tx, y + 5, 2, '#fff');
   return w;
 }
 function drawHUD() {
@@ -1622,19 +1622,19 @@ function drawHUD() {
     hudBox(4, top, 'sprout', String(wk.seeds));
     const plowed = cellCount(PLOWED) + cellCount(SPROUT), tot = COLS * ROWS;
     const txt = m === 'plow' ? 'ACKER ' + Math.floor(100 * plowed / tot) + '%' : 'GESÄT ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, plowed)) + '%';
-    drawText(txt, 6, top + 25, 1, '#fff');
+    drawText(txt, LW - 6, top + 5, 2, '#fff', PAL.out, 'right');
   } else if (m === 'bale') {
     hudBox(4, top, 'bale', String(wk.balesDelivered));
-    drawText('IM FELD: ' + wk.bales.length, 6, top + 25, 1, '#fff');
+    drawText('IM FELD: ' + wk.bales.length, 6, top + 29, 1, '#fff');
   } else if (m === 'harvest') {
     hudBox(4, top, 'ear', String(Math.floor(wk.harvest)));
     const full = cb.tank >= tankMax(), gr = 19;
-    drawTankGauge(4 + gr + 1, top + 25 + gr, gr, cb.tank / tankMax(), full);
+    drawTankGauge(4 + gr + 1, top + 29 + gr, gr, cb.tank / tankMax(), full);
     if (full && Math.floor(t * 3) % 2 === 0) drawText('TANK VOLL! AB ZUM TRECKER', LW / 2, top + 72, 1, PAL.y1, PAL.out, 'center');
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(wk.harvest * drv.trailers / wk.trailersStart)));
     for (let i = 0; i < wk.trailersStart; i++) {
-      const x = 6 + i * 13, y = top + 26, on = i < drv.trailers;
+      const x = 6 + i * 13, y = top + 30, on = i < drv.trailers;
       R(x - 1, y - 1, 12, 9, PAL.out); R(x, y, 10, 7, on ? PAL.wood : '#4a4a4a'); R(x + 1, y + 1, 8, 4, on ? PAL.grain : '#2a2a2a');
       if (!on) { R(x + 2, y + 1, 1, 1, PAL.redHi); R(x + 7, y + 1, 1, 1, PAL.redHi); R(x + 4, y + 3, 2, 1, PAL.redHi); }
     }
