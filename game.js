@@ -39,21 +39,21 @@ const UPG = [
   { id: 'feld', name: 'FELDGRÖSSE', desc: 'GRÖSSERES FELD' },
   { id: 'tempo', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
   { id: 'maehwerk', name: 'MÄHWERK', desc: 'BREITER ERNTEN' },
-  { id: 'haenger', name: 'HÄNGER', desc: '+1 HÄNGER (1000 KORN)', max: 4 },
+  { id: 'haenger', name: 'HÄNGER', desc: '+1 HÄNGER (1000 KORN)' },
   { id: 'tank', name: 'KORNTANK', desc: 'MEHR PLATZ IM TANK' },
   { id: 'grubber', name: 'GRUBBER', desc: 'BREITER PFLÜGEN' },
   { id: 'samen', name: 'SAMEN', desc: 'MEHR SAMEN PRO STEIN' },
   { id: 'spur', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
   { id: 'panzer', name: 'PANZERUNG', desc: 'WENIGER SCHADEN' }
 ];
-const MAXLV = 5, COST = [80, 160, 280, 450, 700];
+const MAXLV = 4, COST = [80, 160, 320, 640];
 const umax = u => u.max || MAXLV;
 const SAVE_KEY = 'fahrm_save';
 const defUp = () => Object.fromEntries(UPG.map(u => [u.id, 0]));
 function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (s && s.up) return { week: s.week || 1, money: s.money || 0, up: Object.assign(defUp(), s.up), stones: Array.isArray(s.stones) ? s.stones : [] };
+    if (s && s.up) { for (const k in s.up) s.up[k] = Math.min(MAXLV, s.up[k] | 0); } if (s && s.up) return { week: s.week || 1, money: s.money || 0, up: Object.assign(defUp(), s.up), stones: Array.isArray(s.stones) ? s.stones : [] };
   } catch (e) {}
   return { week: 1, money: 0, up: defUp() };
 }
