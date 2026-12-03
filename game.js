@@ -550,6 +550,15 @@ const Snd = (() => {
       noise(0.12, { vol: 0.25, freq: 2600, type: 'bandpass', q: 3, when: 0.16 });
     },
     crash() { noise(0.4, { vol: 0.7, freq: 900, type: 'lowpass' }); tone(180, 0.25, { vol: 0.2, slide: 50 }); },
+    bikeRev() {   // kurzes Hochdrehen mit Gangwechsel beim Überholen
+      tone(110, 0.28, { type: 'sawtooth', slide: 260, vol: 0.05 }); tone(55, 0.28, { type: 'square', slide: 130, vol: 0.035 });
+      tone(170, 0.32, { type: 'sawtooth', slide: 340, vol: 0.05, when: 0.3 }); tone(85, 0.32, { type: 'square', slide: 170, vol: 0.035, when: 0.3 });
+    },
+    wheelie() {   // Motor brüllt hoch, Vorderrad kommt hoch
+      tone(120, 0.55, { type: 'sawtooth', slide: 480, vol: 0.06 }); tone(60, 0.55, { type: 'square', slide: 240, vol: 0.045 });
+      tone(480, 0.7, { type: 'sawtooth', slide: 420, vol: 0.045, when: 0.55, hold: true }); tone(240, 0.7, { type: 'square', slide: 210, vol: 0.03, when: 0.55, hold: true });
+      noise(0.35, { vol: 0.05, when: 0.05 });
+    },
     bikeBy() { tone(140, 0.9, { type: 'sawtooth', slide: 320, vol: 0.05 }); tone(70, 0.9, { type: 'square', slide: 160, vol: 0.04 }); },
     carHorn() { tone(330, 0.18, { vol: 0.08, hold: true }); tone(415, 0.18, { vol: 0.08, hold: true }); },
     boom() { noise(0.9, { vol: 0.9, freq: 500, type: 'lowpass' }); tone(160, 0.8, { vol: 0.3, slide: 30 }); },
@@ -1607,7 +1616,7 @@ function updateDrive(dt) {
     }
     if (roadOK && (drv.nBike -= step) <= 0) {
       drv.nBike = rnd(1500, 2800);
-      drv.obs.push({ type: 'car', bike: true, lane: null, to: null, x: laneX(2) + rnd(-8, 8), wy: drv.dist - (LH - PY()) - 30, s: drv.v * rnd(2.3, 2.7), vx: 0, dir: 1, col: pick(['#e03030', '#2060d0', '#202020', '#f0c020']), gx: null });
+      drv.obs.push({ type: 'car', bike: true, lane: null, to: null, x: laneX(2) + rnd(-8, 8), wy: drv.dist - (LH - PY()) - 30, s: drv.v * rnd(2.3, 2.7), vx: 0, dir: 1, col: pick(['#e03030', '#2060d0', '#202020', '#f0c020', '#30a050', '#f07020', '#9040c0', '#e8e8e8']), jc: pick(['#2a2a34', '#6a3a1a', '#1a3a6a', '#7a1a1a', '#3a5a2a', '#c8c8c8']), hc: pick(['#f0f0f0', '#202020', '#e03030', '#f0c020', '#2060d0', '#30c0a0']), gx: null });
       { const b = drv.obs[drv.obs.length - 1]; b.ln = trainInLane(3) ? 2 : trainInLane(2) ? 3 : pick([2, 3]); b.x = laneX(b.ln); b.mode = 'lane'; }   // startet mitten in einer freien Spur
       Snd.bikeBy();
     }
@@ -1723,12 +1732,15 @@ function bikeAI(o, dt) {
   const all = train.concat(others);
   const steer = (gx, k, max) => { o.vx += (clamp((gx - o.x) * k, -max, max) - (o.vx || 0)) * Math.min(1, dt * 4); };
   if (o.aggr) {   // dicht neben dem Zug vorbei, Vollgas mit Wheelie
-    const near = train.filter(([, by]) => by > o.wy - 30 && by < o.wy + 40).map(([bx]) => bx);
-    const ref = near.length ? (o.aggr < 0 ? Math.min(...near) : Math.max(...near)) : drv.px;
-    o.gx = clamp(ref + o.aggr * 16, x0 + 5, Rr + 12);
-    o.vx += (clamp((o.gx - o.x) * 5, -80, 80) - o.vx) * Math.min(1, dt * 6);
-    o.s = drv.v * 2.6; o.wheelie = Math.max(o.wheelie, 0.5);
-    if (o.wy > drv.dist + 45) { o.aggr = 0; o.noHit = false; o.blockT = 0; o.mode = 'lane'; o.ln = o.x > L + RW * 3 / 4 ? 3 : 2; o.decided = false; o.base = drv.v * 2.3; }
+    // erst kräftig zur Seite ausscheren (am ganzen Zug vorbei gemessen), dann Vollgas – so fährt es nicht in den Hänger
+    const xs = train.map(([bx]) => bx), ref = o.aggr < 0 ? Math.min(...xs) : Math.max(...xs);
+    o.gx = clamp(ref + o.aggr * 22, x0 + 5, Rr + 14);
+    o.vx += (clamp((o.gx - o.x) * 7, -120, 120) - o.vx) * Math.min(1, dt * 8);
+    const out = Math.abs(o.gx - o.x) < 5 || o.out;
+    if (out) o.out = true;
+    o.s += ((out ? drv.v * 2.6 : drv.v * 0.9) - o.s) * Math.min(1, dt * (out ? 3 : 8));   // während des Ausscherens kurz zurückfallen
+    o.wheelie = out ? Math.max(o.wheelie, 0.5) : 0;
+    if (o.wy > drv.dist + 45) { o.aggr = 0; o.out = false; o.noHit = false; o.blockT = 0; o.mode = 'lane'; o.ln = o.x > L + RW * 3 / 4 ? 3 : 2; o.decided = false; o.base = drv.v * 2.3; }
     return;
   }
   // freie Lücke (Mittellinie, Spurgrenze, Fahrbahnrand) – nichts auf Höhe des Motorrads in der Nähe
@@ -1750,14 +1762,18 @@ function bikeAI(o, dt) {
   steer(lx, 2.2, 40);
   let lead = null, gap = 1e9;
   for (const b of all) { const d = b[1] - o.wy; if (d > 0 && d < gap && Math.abs(b[0] - lx) < 14) { gap = d; lead = b; } }
-  if (lead && gap < 70 && lead[2] < o.s - 5 && !o.decided) {   // dicht hinter Langsamerem: einmal entscheiden
-    o.decided = true;
-    const other = o.ln === 2 ? 3 : 2;
+  const otherLn = o.ln === 2 ? 3 : 2;
+  // fahren vorne zwei Autos genau nebeneinander, wartet es dahinter, bis sie versetzt fahren
+  const abreast = lead && !lead[3] && others.some(([bx, by]) => Math.abs(bx - laneX(otherLn)) < 14 && Math.abs(by - lead[1]) < 34);
+  o.retry = Math.max(0, (o.retry || 0) - dt);
+  if (lead && gap < 70 && lead[2] < o.base - 5 && !o.decided && !abreast && !o.retry) {   // dicht hinter Langsamerem: entscheiden
+    o.retry = rnd(0.8, 1.6);   // klappt nichts (oder will es kurz hinterherfahren), überlegt es gleich nochmal
+    const other = otherLn;
     const otherFree = !all.some(([bx, by]) => Math.abs(bx - laneX(other)) < 14 && by > o.wy - 30 && by < o.wy + 90);
     const gaps = [x0 + 6, L + RW * 3 / 4, Rr - 6].filter(gapFree).sort((a, b) => Math.abs(a - o.x) - Math.abs(b - o.x));
     const r = Math.random();
-    if (gaps.length && r < 0.6) { o.mode = 'filter'; o.gx = gaps[0]; o.filterT = 0; }
-    else if (otherFree && r < 0.9) o.ln = other;
+    if (gaps.length && r < 0.6) { o.mode = 'filter'; o.gx = gaps[0]; o.filterT = 0; o.decided = true; Snd.bikeRev(); }
+    else if (otherFree && r < 0.9) { o.ln = other; o.decided = true; Snd.bikeRev(); }
   }
   if (!lead || gap > 90) o.decided = false;
   if (lead && gap < 46) {   // hinterherfahren
@@ -1766,8 +1782,8 @@ function bikeAI(o, dt) {
       o.blockT = (o.blockT || 0) + dt;
       if (!o.flashed && o.blockT > 0.4) { o.flashed = true; if (Math.random() < 0.25) o.flash = 0.75; }   // ganz selten Lichthupe
       if (o.blockT > 1.3) {   // genug gewartet: aggressiv überholen, auf der Seite mit mehr Platz
-        const lxT = Math.min(...train.map(q => q[0])) - 16;
-        o.aggr = lxT >= x0 + 5 && drv.px - L > Rr - drv.px ? -1 : 1; o.noHit = true; o.wheelie = 0.5; Snd.bikeBy();
+        const lxT = Math.min(...train.map(q => q[0])) - 22;
+        o.aggr = lxT >= x0 + 5 && drv.px - L > Rr - drv.px ? -1 : 1; o.noHit = true; o.wheelie = 0.5; Snd.wheelie();
         addFloat(o.x, o.wy + 16, 'BRUMM!', '#fff');
       }
     }
@@ -2253,34 +2269,35 @@ function drawTruck(o, sy) {
   R(Math.round(o.x) - 8, Math.round(sy) - 21, 20, 48, 'rgba(0,0,0,0.25)');
   truckPixels(R, Math.round(o.x), Math.round(sy), o.col, o.dir);
 }
-function bikePixels(R, x, y, col, wh) {
-  if (wh) {   // Wheelie: Vorderrad in der Luft (größer, heller), Fahrer lehnt nach hinten
-    R(x - 2, y - 7, 4, 18, PAL.out); R(x - 1, y + 7, 2, 4, PAL.tire);
-    R(x - 1, y - 4, 2, 11, col); R(x - 1, y - 4, 1, 11, 'rgba(255,255,255,0.35)');
-    R(x - 3, y - 15, 6, 6, PAL.out); R(x - 2, y - 14, 4, 4, '#4a4a58'); R(x - 1, y - 13, 2, 2, '#8a8a98');   // Vorderrad oben
-    R(x - 4, y - 8, 8, 2, PAL.out); R(x - 4, y - 8, 2, 1, PAL.metal); R(x + 2, y - 8, 2, 1, PAL.metal);
-    R(x - 3, y, 6, 6, PAL.out); R(x - 2, y + 1, 4, 4, '#3a3a48');
-    R(x - 2, y - 1, 4, 3, PAL.out); R(x - 1, y - 1, 2, 2, col);
-    R(x - 1, y - 16, 2, 1, '#fff6b0'); R(x - 1, y + 11, 2, 1, '#e03030');
-    return;
-  }
-  R(x - 2, y - 10, 4, 21, PAL.out);
-  R(x - 1, y - 10, 2, 4, PAL.tire); R(x - 1, y + 7, 2, 4, PAL.tire);       // Reifen
-  R(x - 1, y - 6, 2, 13, col); R(x - 1, y - 6, 1, 13, 'rgba(255,255,255,0.35)');
-  R(x - 4, y - 5, 8, 2, PAL.out); R(x - 4, y - 5, 2, 1, PAL.metal); R(x + 2, y - 5, 2, 1, PAL.metal);   // Lenker
-  R(x - 3, y - 2, 6, 6, PAL.out); R(x - 2, y - 1, 4, 4, '#3a3a48');      // Fahrer
-  R(x - 2, y - 3, 4, 3, PAL.out); R(x - 1, y - 3, 2, 2, col);             // Helm
-  R(x - 1, y - 11, 2, 1, '#fff6b0'); R(x - 1, y + 11, 2, 1, '#e03030');
+// Motorrad von oben mit kleinem Fahrer (Jacke jc, Helm hc); beim Wheelie ist das Vorderrad oben und der Fahrer lehnt nach hinten
+function bikePixels(R, x, y, col, wh, jc = '#2a2a34', hc = '#f0f0f0') {
+  const fr = wh ? -15 : -10, hb = wh ? -8 : -5, ry = wh ? 2 : 0;
+  R(x - 2, y + fr, 4, 21 - (fr + 10), PAL.out);
+  if (wh) { R(x - 3, y - 15, 6, 6, PAL.out); R(x - 2, y - 14, 4, 4, '#4a4a58'); R(x - 1, y - 13, 2, 2, '#8a8a98'); }
+  else R(x - 1, y - 10, 2, 4, PAL.tire);                                                     // Vorderrad
+  R(x - 1, y + 7, 2, 4, PAL.tire);                                                            // Hinterrad
+  R(x - 1, y + (wh ? -4 : -6), 2, wh ? 11 : 13, col); R(x - 1, y + (wh ? -4 : -6), 1, wh ? 11 : 13, 'rgba(255,255,255,0.35)');
+  R(x - 4, y + hb, 8, 2, PAL.out); R(x - 4, y + hb, 2, 1, PAL.metal); R(x + 2, y + hb, 2, 1, PAL.metal);   // Lenker
+  // Fahrer
+  const ay = y + hb + 1, sy2 = y - 1 + ry;
+  R(x - 5, ay, 2, sy2 - ay + 1, PAL.out); R(x + 3, ay, 2, sy2 - ay + 1, PAL.out);            // Arme zum Lenker
+  R(x - 4, ay, 1, sy2 - ay, jc); R(x + 3, ay, 1, sy2 - ay, jc);
+  R(x - 5, sy2 - 1, 10, 4, PAL.out); R(x - 4, sy2, 8, 2, jc);                                  // Schultern
+  R(x - 4, sy2 + 2, 8, 5, PAL.out); R(x - 3, sy2 + 2, 6, 4, jc); R(x - 3, sy2 + 5, 6, 1, 'rgba(0,0,0,0.3)');   // Rücken
+  R(x - 3, sy2 + 6, 1, 3, '#2a2a38'); R(x + 2, sy2 + 6, 1, 3, '#2a2a38');                     // Beine
+  R(x - 3, sy2 - 4, 6, 6, PAL.out); R(x - 2, sy2 - 3, 4, 4, hc);                               // Helm
+  R(x - 2, sy2 - 3, 4, 1, '#203040'); R(x - 1, sy2 - 2, 1, 1, 'rgba(255,255,255,0.6)');        // Visier, Glanz
+  R(x - 1, y + fr - 1, 2, 1, '#fff6b0'); R(x - 1, y + 11, 2, 1, '#e03030');                     // Licht vorne, Rücklicht
 }
 function drawBike(o, sy) {
   const ang = o.exit ? o.exitAng : (o.spin ? o.spin * 0.9 : clamp(Math.atan2(o.vx || 0, Math.max(40, o.s || 0)), -0.5, 0.5));
   const wh = o.wheelie > 0 && !o.hit, lift = wh ? 3 : 0, sh = wh ? 4 : 2;
   if (wh && Math.random() < 0.5) parts.push({ x: o.x + rnd(-1, 1), y: sy + 12, vx: rnd(-12, 12), vy: rnd(30, 60), life: rnd(0.2, 0.4), col: pick(['#9a9a9a', '#c0c0c0', '#7a7a7a']), screen: true });
   if (Math.abs(ang) > 0.03) {
-    const r = rotFine('bike' + (wh ? 'W' : '') + o.col, () => sprCanvas(Rr => bikePixels(Rr, 0, 0, o.col, wh)), ang - Math.PI / 2);
+    const r = rotFine('bike' + (wh ? 'W' : '') + o.col + o.jc + o.hc, () => sprCanvas(Rr => bikePixels(Rr, 0, 0, o.col, wh, o.jc, o.hc)), ang - Math.PI / 2);
     g.drawImage(r.sh, Math.round(o.x) - RSPR / 2 + sh - 1, Math.round(sy) - RSPR / 2 + sh);
     g.drawImage(r.spr, Math.round(o.x) - RSPR / 2, Math.round(sy) - RSPR / 2 - lift);
-  } else { R(Math.round(o.x) - 1 + sh - 2, Math.round(sy) - 8 + sh - 2, 4, 20, 'rgba(0,0,0,0.25)'); bikePixels(R, Math.round(o.x), Math.round(sy) - lift, o.col, wh); }
+  } else { R(Math.round(o.x) - 1 + sh - 2, Math.round(sy) - 8 + sh - 2, 4, 20, 'rgba(0,0,0,0.25)'); bikePixels(R, Math.round(o.x), Math.round(sy) - lift, o.col, wh, o.jc, o.hc); }
 }
 function drawHare(x, sy, dir, hop) {
   x = Math.round(x); sy = Math.round(sy);
