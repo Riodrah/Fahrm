@@ -1620,12 +1620,12 @@ function updateDrive(dt) {
       { const b = drv.obs[drv.obs.length - 1]; b.ln = trainInLane(3) ? 2 : trainInLane(2) ? 3 : pick([2, 3]); b.x = laneX(b.ln); b.mode = 'lane'; }   // startet mitten in einer freien Spur
       Snd.bikeBy();
     }
-    // ganz selten: Motorradkolonne, versetzt in der rechten Spur, so langsam wie ein LKW
+    // ganz selten: Motorradkolonne (2–6), versetzt in der rechten Spur, der Erste vorne links, so langsam wie ein LKW
     if (roadOK && (drv.nConvoy -= step) <= 0) {
       drv.nConvoy = rnd(2200, 3600);
-      const n = 3 + Math.floor(Math.random() * 4), sp = drv.v * rnd(0.26, 0.32), wy0 = ahead + 30;
-      if (laneFree(3, wy0 + n * 9, n * 9 + 50)) for (let k = 0; k < n; k++) {
-        drv.obs.push({ type: 'car', bike: true, convoy: true, lane: 3, to: 3, ln: 3, off: k % 2 ? 4 : -4, x: laneX(3) + (k % 2 ? 4 : -4), wy: wy0 + k * 17, s: sp, base: sp, vx: 0, dir: 1, cool: 1e9, mode: 'lane',
+      const n = 2 + Math.floor(Math.random() * 5), sp = drv.v * rnd(0.26, 0.32), wy0 = ahead + 30;
+      if (laneFree(3, wy0 + n * 13, n * 13 + 50)) for (let k = 0; k < n; k++) {
+        drv.obs.push({ type: 'car', bike: true, convoy: true, lane: 3, to: 3, ln: 3, off: (n - 1 - k) % 2 ? 4 : -4, x: laneX(3) + ((n - 1 - k) % 2 ? 4 : -4), wy: wy0 + k * 26, s: sp, base: sp, vx: 0, dir: 1, cool: 1e9, mode: 'lane',
           col: pick(['#e03030', '#2060d0', '#202020', '#f0c020', '#30a050', '#f07020', '#9040c0', '#e8e8e8']), jc: pick(['#2a2a34', '#6a3a1a', '#1a3a6a', '#7a1a1a', '#3a5a2a', '#c8c8c8']), hc: pick(['#f0f0f0', '#202020', '#e03030', '#f0c020', '#2060d0', '#30c0a0']) });
       }
     }
