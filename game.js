@@ -40,7 +40,7 @@ const UPG = [
   { id: 'grubber', short: 'PFLUG', name: 'PFLUG', desc: 'BREITER PFLÜGEN' },
   { id: 'samen', short: 'SAAT', name: 'SAAT', desc: 'GRÖSSERER SÄRADIUS' },
   { id: 'tank', short: 'TANK', name: 'KORNTANK', desc: 'MEHR PLATZ IM TANK' },
-  { id: 'maehwerk', short: 'SCHNEIDWERK', name: 'SCHNEIDWERK', desc: 'BREITER ERNTEN' },
+  { id: 'maehwerk', short: 'ERNTER', name: 'ERNTER', desc: 'BREITER ERNTEN' },
   { id: 'brecher', short: 'BRECHER', name: 'BRECHER', desc: '4 STEINE PRO WOCHE ZERSCHLAGEN' },
   { id: 'tempo', short: 'TEMPO', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
   { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
