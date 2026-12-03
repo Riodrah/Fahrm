@@ -3121,10 +3121,10 @@ function drawUpIcon(id, cx, cy, lv, bg) {
       R(tx + 1, cy + 6, 3, 3, PAL.tire); R(tx + tw - 4, cy + 6, 3, 3, PAL.tire);
     }
   } else if (id === 'brecher') {   // verschieden große Steine, die nacheinander zerbrechen
-    const sizes = [2, 1, 3, 1, 2].slice(0, 1 + lv), HW = [0, 4, 6, 9], HH = [0, 3, 5, 7], gap = 3;
+    const sizes = [2, 1, 3, 1, 2].slice(0, 1 + lv), HW = [0, 4, 6, 9], HH = [0, 3, 5, 7], gap = -2;   // versetzt, leicht überlappend
     let x = cx - ((sizes.reduce((m, z) => m + HW[z] * 2, 0) + gap * (sizes.length - 1)) >> 1);
     sizes.forEach((z, k) => {
-      const sx = x + HW[z], sy = cy + 5 - HH[z], ph = (t * 0.7 + k * 0.29) % 1;
+      const sx = x + HW[z], sy = cy + 5 - HH[z] + (sizes.length > 1 ? (k & 1 ? -4 : 3) : 0), ph = (t * 0.7 + k * 0.29) % 1;
       x += HW[z] * 2 + gap;
       if (lv === 0 || ph < 0.5) {
         stonePix(sx, sy, z);
