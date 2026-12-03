@@ -627,7 +627,7 @@ function burst(x, y, n, cols, spd = 40) {
 // ---------- Tage vorbereiten ----------
 function placeVehicle(kind, inBarn) {
   Object.assign(cb, { kind, x: BARN.x, y: inBarn ? BARN.top + 36 : MARGIN + FH - 12, a: -Math.PI / 2, tank: 0, harv: 0, batch: 0,
-                      unloading: null, fullWarned: false, capWarned: false, stall: 0, moving: !inBarn, started: !inBarn });
+                      unloading: null, fullWarned: false, capWarned: false, stall: 0, home: null, moving: !inBarn, started: !inBarn });
   door = inBarn ? 0 : 1;
   cam.x = cb.x; cam.y = cb.y;
 }
@@ -814,6 +814,9 @@ function updateField(dt, playing) {
     cb.reelT += dt; if (cb.reelT > 0.12) { cb.reelT = 0; cb.reel ^= 1; }
   }
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
+  // zurück in der Scheune: Tag ist schnell vorbei
+  if (playing && cb.started && !cb.home && cb.y > BARN.top + 14 && Math.abs(cb.x - BARN.x) < BARN.w / 2) { cb.home = { t: 0, p0: dayProgress() }; Snd.unloadDone(); }
+  if (cb.home && playing) { cb.home.t += dt; if (cb.home.t >= 2) { endDay(mode() === 'plow' && wk.fastFrom ? 'done' : 'home'); return; } }
   if (playing && !cb.started && cb.y < BARN.top - 20) {
     cb.started = true; Snd.rooster();
     addFloat(cb.x, cb.y - 36, 'GUTEN MORGEN!', PAL.y1);
@@ -1266,6 +1269,7 @@ function dayProgress() {
   if (state === 'intro') return m === 'drive' ? 0.02 : 0;
   if (m === 'sow') return sow.leave ? sow.leave.p0 + (1 - sow.leave.p0) * Math.min(1, sow.leave.t / 2.2) : clamp(sow.d / (sow.len || 1), 0, 1);
   if (m === 'drive') return drv.turn ? drv.turn.p0 + (1 - drv.turn.p0) * Math.min(1, drv.turn.t / 2) : clamp(drv.dist / drv.D, 0, 1) * 13 / 16;
+  if (cb.home && (m === 'plow' || m === 'harvest' || m === 'bale')) return cb.home.p0 + (1 - cb.home.p0) * Math.min(1, cb.home.t / 1.8);
   if (m === 'plow' || m === 'harvest') return clamp(1 - time / GAME_TIME, 0, 1);
   return 0.4;
 }
@@ -1656,7 +1660,7 @@ function drawHUD() {
     drawText('IM FELD: ' + wk.bales.length, 6, top + 29, 1, '#fff');
   } else if (m === 'harvest') {
     hudBox(4, top, 'ear', String(Math.floor(wk.harvest)));
-    const full = cb.tank >= tankMax(), gr = 19;
+    const full = cb.tank >= tankMax(), gr = 11 + 2 * save.up.tank;   // Anzeige wächst mit dem Tank-Upgrade
     drawTankGauge(4 + gr + 1, top + 29 + gr, gr, cb.tank / tankMax(), full);
     if (full && Math.floor(t * 3) % 2 === 0) drawText('TANK VOLL! AB ZUM TRECKER', LW / 2, top + 72, 1, PAL.y1, PAL.out, 'center');
   } else if (m === 'drive') {
