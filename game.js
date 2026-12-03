@@ -44,7 +44,7 @@ const UPG = [
   { id: 'grubber', short: 'GRUBBER', name: 'GRUBBER', desc: 'BREITER PFLÜGEN' },
   { id: 'samen', short: 'SAMEN', name: 'SAMEN', desc: 'MEHR SAMEN PRO STEIN' },
   { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
-  { id: 'panzer', short: 'PANZER', name: 'PANZERUNG', desc: 'WENIGER SCHADEN' }
+  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' }
 ];
 const MAXLV = 4, COST = [80, 160, 320, 640];
 const umax = u => u.max || MAXLV;
@@ -68,7 +68,8 @@ const plowPull = () => 1 - 0.15 * save.up.spur;
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * TRAILER_CAP;
 const curTrailer = () => trailers[Math.min(trailers.length - 1, Math.floor(wk.harvest / TRAILER_CAP))];
-const hitDamage = () => 25.01 * (1 - 0.12 * save.up.panzer);   // ohne Panzerung: 4 Treffer = 1 Hänger weg
+const hitDamage = () => 25.01;                       // 4 Treffer = 1 Hänger weg
+const rageMax = () => 10 + 10 * save.up.panzer;       // Road Rage: so viele Sachen darf man plattfahren
 
 // ---------- 16-Bit-Palette ----------
 const PAL = {
@@ -199,6 +200,12 @@ const SACK = ['.t.t.', '..t..', '.###.', '#####', '##€##', '#####', '#####', '
 const drawSack = (x, y) => bitmap(SACK, x, y, (ch, r, b) => ch === 't' ? PAL.woodDk : ch === '€' ? PAL.g1 : b < 2 ? '#ecd8a8' : '#c8a868');
 const SPROUT_IC = ['gg...gg', 'GgG.GgG', '.GgsgG.', '...s...', '..oso..', '.oOooo.', '.oOooo.', '..ooo..'];
 const drawSprout = (x, y) => bitmap(SPROUT_IC, x, y, ch => ch === 'g' ? '#7ee05a' : ch === 'G' ? '#3a9a30' : ch === 's' ? '#4aa040' : ch === 'O' ? '#f4d890' : '#c88a40');
+const FLAME = ['...#...', '..##...', '..###..', '.####.#', '.#####.', '##oo###', '#oyyo##', '#oyyyo#', '.oyyyo.', '..ooo..'];
+function drawFlame(x, y, sc = 1, c1 = '#e04020', c2 = '#ff9a30', c3 = '#ffe060') {
+  const col = ch => ch === '#' ? c1 : ch === 'o' ? c2 : c3;
+  FLAME.forEach((row, r) => [...row].forEach((ch, b) => { if (ch !== '.') R(x + b * sc + 1, y + r * sc + 1, sc, sc, PAL.out); }));
+  FLAME.forEach((row, r) => [...row].forEach((ch, b) => { if (ch !== '.') R(x + b * sc, y + r * sc, sc, sc, col(ch)); }));
+}
 const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
 const drawHeart = (x, y, col) => bitmap(HEART, x, y, (ch, r, b) => r === 1 && b === 1 ? '#ffd0c0' : col);
 // Lautsprecher-Knopf (an: Schallwellen, aus: rotes X)
@@ -1042,7 +1049,7 @@ function roadGeom() { const RW = Math.min(156, LW - 36); return { x0: Math.round
 function resetDrive() {
   const { x0, RW } = roadGeom();
   Object.assign(drv, { th: 0, st: 0, lat: 0, tr: Array.from({ length: wk.trailersStart }, () => ({ phi: 0, w: 0 })), tp: [] });
-  Object.assign(drv, { dist: 0, px: x0 + RW * 0.125, vx: 0, splats: [], hist: [], trailers: wk.trailersStart, turn: null, v: 75, th: 0, st: 0, lat: 0, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
+  Object.assign(drv, { dist: 0, px: x0 + RW * 0.125, vx: 0, splats: [], hist: [], trailers: wk.trailersStart, rage: rageMax(), turn: null, v: 75, th: 0, st: 0, lat: 0, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
                        nCar: 120, nDeer: 400, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, cityTold: false });
   trainPos();
 }
@@ -1075,7 +1082,7 @@ function updateDrive(dt) {
   }
   const diff = 1 + Math.min(0.6, (save.week - 1) * 0.08);
   drv.dist += drv.v * dt;
-  drv.inv = Math.max(0, drv.inv - dt);
+  drv.inv = Math.max(0, drv.inv - dt); drv.rageFlash = Math.max(0, (drv.rageFlash || 0) - dt);
   // Schwerer Zug: Lenkung und Richtung reagieren träge, der Trecker rutscht etwas nach
   const heavy = 1 + 0.18 * drv.trailers;
   const maxSt = 0.55 * (1 + 0.06 * save.up.tempo);
@@ -1149,8 +1156,8 @@ function updateDrive(dt) {
     const hw = o.type === 'car' ? 7 : o.type === 'deer' ? 6 : 2, hh = o.type === 'car' ? 12 : o.type === 'deer' ? 4 : 3;
     let trHit = false;
     for (let k = 0; k < drv.trailers && !trHit; k++) trHit = Math.abs(o.x - trailerX(k)) < hw + 8 && Math.abs(o.wy - trailerWy(k)) < hh + 10;
-    if (trHit) driveHit(o);
-    else if (Math.abs(o.x - drv.px) < hw + 7 && Math.abs(o.wy - drv.dist) < hh + 12) runOver(o);
+    const tHit = !trHit && Math.abs(o.x - drv.px) < hw + 7 && Math.abs(o.wy - drv.dist) < hh + 12;
+    if (trHit || tHit) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }
     if (o.dead) drv.obs.splice(i, 1);
   }
   if (drv.dist >= drv.D) { drv.dist = drv.D; endDay('arrived'); }
@@ -1202,6 +1209,15 @@ function carAI(c, dt) {
     if (Math.abs(d) < 0.5) { c.lane = c.to; c.cool = rnd(2, 4); }
   }
 }
+function drawWreck(x, sy, sd, col) {
+  x = Math.round(x); sy = Math.round(sy);
+  R(x - 10, sy - 11, 20, 22, 'rgba(0,0,0,0.3)');
+  R(x - 9, sy - 10, 18, 20, PAL.out); R(x - 8, sy - 9, 16, 18, col);
+  for (let k = 0; k < 4; k++) { const yy = sy - 7 + k * 4 + Math.round(hash(sd, k) * 2); R(x - 8, yy, 16, 1, 'rgba(0,0,0,0.35)'); }
+  R(x - 5, sy - 3, 10, 4, '#2a3a44'); R(x - 4, sy - 2, 3, 1, PAL.glassHi); R(x + 2, sy, 2, 1, PAL.glassHi);
+  for (let k = 0; k < 6; k++) { const a = hash(k, sd) * 6.283, d = 11 + hash(sd, k + 9) * 5; R(Math.round(x + Math.cos(a) * d), Math.round(sy + Math.sin(a) * d), 2, 1, k & 1 ? PAL.metal : PAL.glassHi); }
+  R(x - 10, sy - 6, 2, 3, PAL.tire); R(x + 8, sy - 6, 2, 3, PAL.tire); R(x - 10, sy + 4, 2, 3, PAL.tire); R(x + 8, sy + 4, 2, 3, PAL.tire);
+}
 function drawSplat(x, sy, sd) {
   x = Math.round(x); sy = Math.round(sy);
   const c1 = '#6a0c0c', c2 = '#b41c1c', c3 = '#e04848';
@@ -1209,6 +1225,16 @@ function drawSplat(x, sy, sd) {
   R(x - 6, sy - 2, 12, 4, c2); R(x - 3, sy - 4, 6, 8, c2);
   for (let k = 0; k < 6; k++) { const a = hash(sd, k) * 6.283, d = 6 + hash(k, sd) * 5; R(Math.round(x + Math.cos(a) * d), Math.round(sy + Math.sin(a) * d * 0.7), 2, 2, k & 1 ? c1 : c2); }
   R(x - 2, sy - 2, 3, 1, c3); R(x + 2, sy + 1, 1, 1, c3);
+}
+function rageSmash(o) {
+  drv.rage--; o.dead = true;
+  const car = o.type === 'car', sy = scrY(o.wy);
+  drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0, car: car ? o.col : null });
+  const cols = car ? [o.col, PAL.metal, '#ffb030', '#ff6020', PAL.glassHi] : ['#b41c1c', '#e04848', '#6a0c0c', '#ff9a30'];
+  for (let j = 0; j < (car ? 26 : 16); j++) parts.push({ x: o.x + rnd(-4, 4), y: sy + rnd(-4, 4), vx: rnd(-60, 60), vy: rnd(-60, 60), life: rnd(0.3, 0.8), col: pick(cols), screen: true });
+  if (car) { Snd.crash(); shake = 0.35; vibrate([40, 30, 60]); } else { shake = 0.15; vibrate(50); }
+  Snd.splat();
+  drv.rageFlash = 0.4;
 }
 function runOver(o) {
   const away = o.x < drv.px ? -1 : 1;
@@ -1537,7 +1563,7 @@ function drawDriveWorld() {
   }
   { const ey = clamp(Math.round(scrY(drv.D)), 0, LH); R(x0 - 3, ey, 2, LH - ey, '#f0e070'); R(x0 + 1, ey, 2, LH - ey, '#f0e070'); }
   // rote Pfützen von Überfahrenem
-  for (const sp of drv.splats) { const sy = scrY(sp.wy); if (sy > -20 && sy < LH + 20) drawSplat(sp.x, sy, sp.seed); }
+  for (const sp of drv.splats) { const sy = scrY(sp.wy); if (sy > -20 && sy < LH + 20) { if (sp.car) drawWreck(sp.x, sy, sp.seed, sp.car); else drawSplat(sp.x, sy, sp.seed); } }
   // Zebrastreifen
   for (const z of drv.zebras) { const sy = Math.round(scrY(z)); if (sy < -20 || sy > LH + 20) continue; for (let x = L + 3; x < Rr - 3; x += 7) R(x, sy - 7, 4, 14, '#f0f0e0'); }
   // Deko am Rand
@@ -1679,14 +1705,17 @@ function drawHUD() {
     if (full && Math.floor(t * 3) % 2 === 0) drawText('TANK VOLL! AB ZUM TRECKER', LW / 2, top + 72, 1, PAL.y1, PAL.out, 'center');
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(wk.harvest * drv.trailers / wk.trailersStart)));
-    for (let i = 0; i < wk.trailersStart; i++) {
-      const x = 6 + i * 13, y = top + 30, on = i < drv.trailers;
-      R(x - 1, y - 1, 12, 9, PAL.out); R(x, y, 10, 7, on ? PAL.wood : '#4a4a4a'); R(x + 1, y + 1, 8, 4, on ? PAL.grain : '#2a2a2a');
-      if (!on) { R(x + 2, y + 1, 1, 1, PAL.redHi); R(x + 7, y + 1, 1, 1, PAL.redHi); R(x + 4, y + 3, 2, 1, PAL.redHi); }
-    }
-    if (drv.trailers > 0) {
-      const y = top + 38; drawText('SCHADEN', 6, y, 1, '#fff');
-      R(49, y - 1, 52, 9, PAL.out); R(50, y, 50, 7, PAL.blue4); R(50, y, Math.round(50 * drv.dmg / 100), 7, drv.dmg > 60 ? PAL.redHi : '#ffb347');
+    { // Road Rage
+      const y = top + 33, bw = Math.min(110, LW - 40), mx = rageMax(), f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+      drawFlame(5, y - 3, 1);
+      R(15, y - 1, bw + 2, 10, PAL.out); R(16, y, bw, 8, '#3a1a10');
+      const fw = Math.round(bw * f);
+      if (fw > 0) {
+        R(16, y, fw, 8, fl ? '#fff' : '#e04020'); R(16, y, fw, 4, fl ? '#fff' : '#ff9a30'); R(16, y, fw, 1, '#ffe060');
+        for (let k = 0; k < fw; k += 4) { const hgt = 1 + Math.round((Math.sin(t * 12 + k * 1.7) + 1) * 1.2); R(16 + k, y - hgt, 2, hgt, k % 8 ? '#ff9a30' : '#ffe060'); }
+      }
+      for (let k = 1; k < mx / 10; k++) R(16 + Math.round(bw * k * 10 / mx), y, 1, 8, PAL.out);
+      drawText(String(drv.rage), 20 + bw, y, 1, drv.rage ? '#ffe060' : '#888', PAL.out);
     }
   }
   if (!cb.moving && (m === 'plow' || m === 'harvest' || m === 'bale') && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM LOSFAHREN', LW / 2, clamp(BARN.top + (cam.oy || 0) - (LW >= 260 ? 22 : 16), safeT + 60, LH - safeB - 14), LW >= 260 ? 2 : 1, '#fff', PAL.out, 'center');
@@ -1928,12 +1957,12 @@ function drawUpIcon(id, cx, cy, lv, bg) {
     disc(cx, cy, 3, PAL.out); disc(cx, cy, 2, T.hi);
     for (let k = -3; k <= 3; k++) R(Math.round(cx + k * r / 5), Math.round(cy - Math.sqrt(Math.max(0, r * r - (k * r / 5) ** 2)) + 1), 1, 1, T.hi);
   } else if (id === 'panzer') {
-    const hw = 9 + lv * 2, h = 20 + lv * 4, y = cy - (h >> 1);
-    const rw = r => r < h * 0.5 ? hw : Math.max(1, Math.round(hw * (1 - (r - h * 0.5) / (h * 0.5))));
-    for (let r = -1; r <= h; r++) { const ww = rw(clamp(r, 0, h - 1)) + 1; R(cx - ww, y + r, ww * 2, 1, PAL.out); }
-    for (let r = 0; r < h; r++) { const ww = rw(r); R(cx - ww, y + r, ww * 2, 1, T.c); R(cx - ww, y + r, 1, 1, T.hi); R(cx - 1, y + r, 2, 1, T.dk); }
-    R(cx - hw, y, hw * 2, 2, T.hi);
-    for (const [qx, qy] of [[-hw + 3, 3], [hw - 4, 3], [-hw + 3, (h * 0.45) | 0], [hw - 4, (h * 0.45) | 0]]) R(cx + qx, y + qy, 1, 1, '#fff');
+    const sc = [2, 2, 3, 3, 4][lv], fw = 7 * sc, fh = 10 * sc;
+    const c = lv === 0 ? ['#e04020', '#ff9a30', '#ffe060'] : [T.c, T.hi, '#fff'];
+    const flick = Math.floor(t * 8) % 2;
+    if (lv >= 1) drawFlame(cx - (fw >> 1) - 9, cy + (fh >> 1) - 10 - flick, 1, ...c);
+    if (lv >= 2) drawFlame(cx + (fw >> 1) + 2, cy + (fh >> 1) - 10 - (1 - flick), 1, ...c);
+    drawFlame(cx - (fw >> 1), cy - (fh >> 1) - flick, sc, ...c);
   }
   // höchste Stufe funkelt
   if (lv >= 4) for (let k = 0; k < 3; k++) {
