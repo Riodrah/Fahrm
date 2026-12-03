@@ -232,6 +232,22 @@ function soundButton(cx, y, muted) {
   bitmap(muted ? SPK_OFF : SPK_ON, x + 5, y + 4, (ch, r) => ch === 'x' ? PAL.redHi : ch === 'w' ? PAL.y1 : r === 0 || r === 6 || ch === '#' && r < 2 ? '#fff' : '#d0d0d0');
   return { x: x - 10, y: y - 8, w: w + 20, h: h + 16 };
 }
+// große Knöpfe fürs Menü (doppelte Schrift / doppelter Lautsprecher)
+function bigButton(label, x, y, h, col = '#fff') {
+  const w = textW(label, 2) + 24;
+  panel(x, y, w, h);
+  drawText(label, x + w / 2, y + Math.round((h - 14) / 2) + 1, 2, col, PAL.out, 'center');
+  return { x: x - 4, y: y - 6, w: w + 8, h: h + 12 };
+}
+function bigSoundButton(x, y, h, muted) {
+  const w = h + 12;
+  panel(x, y, w, h);
+  const rows = muted ? SPK_OFF : SPK_ON, sx = x + Math.round((w - 22) / 2), sy = y + Math.round((h - 14) / 2);
+  const col = (ch, r) => ch === 'x' ? PAL.redHi : ch === 'w' ? PAL.y1 : r === 0 || r === 6 || ch === '#' && r < 2 ? '#fff' : '#d0d0d0';
+  rows.forEach((row, r) => [...row].forEach((ch, b) => { if (ch !== '.') R(sx + b * 2 + 1, sy + r * 2 + 1, 2, 2, PAL.out); }));
+  rows.forEach((row, r) => [...row].forEach((ch, b) => { if (ch !== '.') R(sx + b * 2, sy + r * 2, 2, 2, col(ch, r)); }));
+  return { x: x - 4, y: y - 6, w: w + 8, h: h + 12 };
+}
 const COIN = ['.###.', '#yyy#', '#y#y#', '#yyy#', '.###.'];
 
 // ---------- Sound: Chiptune-Synthesizer (Web Audio) ----------
@@ -2065,14 +2081,15 @@ function drawMenu() {
   drawText('KONTO: ' + save.money + ' €', LW / 2, y + 18, 1, PAL.y1, PAL.out, 'center');
   y += ph + 16;
   const byy = LH - safeB - 23;
-  ui.sound = soundButton(LW / 2, byy, Snd.muted);
+  // unten nebeneinander: NEUES SPIEL + Lautstärke, groß
+  const bh = 28, by = LH - safeB - bh - 8, gap = 8, showReset = save.week > 1 || save.money > 0;
+  const rl = ui.resetArmed ? 'WIRKLICH NEU?' : 'NEUES SPIEL', rw = showReset ? textW(rl, 2) + 24 : 0, sw = bh + 12;
+  const x0 = Math.round((LW - (rw + (showReset ? gap : 0) + sw)) / 2);
+  ui.reset = showReset ? bigButton(rl, x0, by, bh, ui.resetArmed ? PAL.redHi : '#ddd') : null;
+  ui.sound = bigSoundButton(x0 + rw + (showReset ? gap : 0), by, bh, Snd.muted);
   ui.install = null;
   const offer = App.offer;
-  if (offer) ui.install = button('APP INSTALLIEREN', LW / 2, byy - 25, PAL.y1);
-  if (save.week > 1 || save.money > 0) {
-    const ry = byy - (offer ? 50 : 25);
-    ui.reset = button(ui.resetArmed ? 'WIRKLICH NEU? TIPPEN' : 'NEUES SPIEL', LW / 2, ry, ui.resetArmed ? PAL.redHi : '#bbb');
-  } else ui.reset = null;
+  if (offer) ui.install = button('APP INSTALLIEREN', LW / 2, by - 24, PAL.y1);
   if (ui.help) {
     const lines = App.helpLines, pw = Math.min(LW - 12, 180), ph = 34 + lines.length * 11 + 14;
     const x = Math.round((LW - pw) / 2), y2 = Math.round((LH - ph) / 2);
