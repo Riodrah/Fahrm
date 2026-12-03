@@ -76,7 +76,7 @@ const harvestCap = () => trailerCount() * TRAILER_CAP;
 // nächster Hänger, in den noch Korn passt
 const curTrailer = () => { let best = null, bd = 1e9; for (const tr of trailers) { if (tr.korn >= TRAILER_CAP - 0.01) continue; const p = pipeTip(), d = Math.hypot(tr.x - p.x, tr.y - p.y); if (d < bd) { bd = d; best = tr; } } return best; };
 const maxBales = () => 4 * (save.up.feld + 1);
-const baleCells = () => COLS * ROWS / maxBales();          // so viele Stoppelfelder ergeben einen Ballen
+const baleCells = () => COLS * ROWS * 0.9 / maxBales();    // so viele Stoppelfelder ergeben einen Ballen (die Presse erwischt ca. 90-95 % vom Feld)
 const freeBaleTrailer = () => { let best = null, bd = 1e9; for (const tr of trailers) { if (tr.bales >= BALES_PER_TRAILER) continue; const d = Math.hypot(tr.x - cb.x, tr.y - cb.y); if (d < bd) { bd = d; best = tr; } } return best; };
 const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
 const hitDamage = () => 25.01;                       // 4 Treffer = 1 Hänger weg
@@ -891,7 +891,7 @@ function setupDay(i) {
   else if (m === 'bale') {
     drawField(); placeVehicle('loader', true); cb.carry = false;
     buildSowPath(laneGap()); const p0 = sowPos(0);
-    Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / BALE_TIME, odo: 0, home: null });
+    Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / BALE_TIME, odo: 0, home: null, made: 0 });
     wk.baleEnd = null; wk.bales = []; wk.balesDelivered = 0;
     trailers = Array.from({ length: 1 + (save.up.ballen || 0) }, (_, k) => ({ x: MARGIN / 2, y: MARGIN + 46 + k * 50, fill: 0, head: k === 0, bales: 0 }));
     preloadSets('loader');
@@ -1208,9 +1208,10 @@ function updateBaler(dt) {
     baler.acc += got;
     if (Math.random() < 0.6) parts.push({ x: baler.x - fx * 28 + rx * rnd(-bw, bw), y: baler.y - fy * 28 + ry * rnd(-bw, bw), vx: rnd(-10, 10), vy: rnd(-10, 10), life: rnd(0.3, 0.6), col: pick(['#e8c860', '#fff0a0', '#c9a040']) });
   }
-  const BC = baleCells(), last = baler.d >= sow.len && baler.acc > BC * 0.4;
-  if (baler.acc >= BC || last) {
-    baler.acc = last ? 0 : baler.acc - BC;
+  // nur einen Ballen auswerfen, wenn genug Stroh für einen ganzen drin ist
+  const BC = baleCells();
+  if (baler.acc >= BC && (baler.made || 0) < maxBales()) {
+    baler.acc -= BC; baler.made = (baler.made || 0) + 1;
     const bx = baler.x - fx * 34, by = baler.y - fy * 34;
     wk.bales.push({ x: clamp(bx, MARGIN + 6, MARGIN + FW - 6), y: clamp(by, MARGIN + 6, MARGIN + FH - 6) });
     Snd.baleDrop(); burst(bx, by, 8, ['#e8c860', '#fff0a0', '#c9a040'], 30);
@@ -2478,7 +2479,6 @@ function drawPay() {
   for (const k of P.sparks) R(Math.round(k.x), Math.round(k.y), k.life > 0.3 ? 2 : 1, k.life > 0.3 ? 2 : 1, k.col);
   if (P.done) {
     if (P.earned <= 0) drawText('KEIN KORN GELIEFERT', LW / 2, w.y + 82, 1, PAL.redHi, PAL.out, 'center');
-    if (t - P.doneAt > 0.6 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = ZUM HÄNDLER', LW / 2, w.y + 98, 1, '#fff', PAL.out, 'center');
   } else if (t - overAt > 1.5) drawText('TIPPEN = SCHNELLER', LW / 2, w.y + 88, 1, '#887050', PAL.out, 'center');
 }
 function drawWeekend() {
