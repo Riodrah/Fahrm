@@ -15,18 +15,21 @@ const HOUR = GAME_TIME / (DAY_END - DAY_START);
 const BASE_SPEED = 60, TURN = 2.4;
 const UNLOAD_RATE = 420, UNLOAD_DIST = 58;
 const LIVES = 3;
+const PLOW_SKEW = 0.2;                               // Schräglage des Pflugs
+const BALE_CELLS = 28, BALE_TIME = 70, BALE_BONUS = 10;   // Freitag: Stroh pressen
 const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 75;
 const KORN_PER_EURO = 4;
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
 const TRAILER_CAP = 1000;                            // Korn pro Hänger
 const ROT_STEPS = 32, SPR = 64, RSPR = 90;
-const EARTH = 0, PLOWED = 1, SPROUT = 2, WHEAT = 3, STUBBLE = 4;
+const EARTH = 0, PLOWED = 1, SPROUT = 2, WHEAT = 3, STUBBLE = 4, BALED = 5;
 
 const DAYS = [
   { k: 'MO', name: 'PFLÜGEN', mode: 'plow', hint: ['FELD PFLÜGEN', 'STEINE MIT DEM PFLUG', 'EINSAMMELN = SAMEN'] },
   { k: 'DI', name: 'SÄEN', mode: 'sow', hint: ['DER TRECKER FÄHRT VON ALLEIN', 'TIPPEN = SAMEN SÄEN', 'NUR AUF GEPFLÜGTEM ACKER'] },
   { k: 'MI', name: 'ERNTEN', mode: 'harvest', hint: ['KORN ERNTEN', 'ZUM HÄNGER LINKS BRINGEN', 'STEINEN AUSWEICHEN!'] },
   { k: 'DO', name: 'LIEFERN', mode: 'drive', hint: ['MIT DEN HÄNGERN ZUR SCHEUNE', 'DIE HÄNGER DÜRFEN', 'NICHTS BERÜHREN!'] },
+  { k: 'FR', name: 'STROH PRESSEN', mode: 'bale', hint: [] },
   { k: 'SA', name: 'ZAHLTAG', mode: 'pay', hint: ['4 KORN = 1 €'] },
   { k: 'SO', name: 'HÄNDLER', mode: 'shop', hint: ['GELD AUSGEBEN'] }
 ];
@@ -335,6 +338,8 @@ const Snd = (() => {
     crash() { noise(0.4, { vol: 0.7, freq: 900, type: 'lowpass' }); tone(180, 0.25, { vol: 0.2, slide: 50 }); },
     carHorn() { tone(330, 0.18, { vol: 0.08, hold: true }); tone(415, 0.18, { vol: 0.08, hold: true }); },
     boom() { noise(0.9, { vol: 0.9, freq: 500, type: 'lowpass' }); tone(160, 0.8, { vol: 0.3, slide: 30 }); },
+    pick() { noise(0.05, { vol: 0.3, freq: 2400, type: 'bandpass', q: 2 }); tone(520, 0.08, { type: 'square', vol: 0.08, slide: 780 }); },
+    baleDrop() { tone(95, 0.18, { type: 'triangle', vol: 0.4, slide: 45 }); noise(0.15, { vol: 0.35, freq: 350, type: 'lowpass' }); },
     clink(p) {   // Münze fällt ins Portemonnaie, wird mit der Zeit höher
       if (!A) return;
       const f = (1300 + p * 1100) * (0.97 + Math.random() * 0.06);
@@ -416,6 +421,7 @@ TILES[SPROUT] = makeTiles((x, y, n, v) => {
   return plowCol(y, n);
 });
 TILES[WHEAT] = makeTiles((x, y, n) => (x % 3 === 0 && ((y + ((x / 3) | 0) * 2) & 3) < 2 && n < 0.7) ? '#f4d777' : n < 0.12 ? '#b8872c' : n < 0.55 ? '#d9a93e' : '#e6bb4e');
+TILES[BALED] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#b49658' : '#9c804c') : (n < 0.3 ? '#74582f' : n < 0.75 ? '#866a40' : '#927448'));
 TILES[STUBBLE] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#d6bd78' : '#c2a463') : (n < 0.22 ? '#8c6e3e' : n < 0.7 ? '#ad8f55' : '#b89a5c'));
 
 let field = null, fg = null;
@@ -526,8 +532,19 @@ function buildTractor(impl, w, wf = 0) {
   return sprCanvas(R => {
     if (impl === 'plow') {
       R(-1, 7, 2, 6, PAL.out);
-      R(-w - 1, 12, 2 * w + 2, 4, PAL.out); R(-w, 13, 2 * w, 2, PAL.metal);
-      for (let x = -w; x <= w - 5; x += 8) { const y = 16 + (((x + w) / 8) | 0) % 2 * 2; R(x - 1, y - 1, 7, 7, PAL.out); R(x, y, 5, 5, PAL.metalDk); R(x, y, 5, 1, PAL.metal); R(x + 1, y + 4, 4, 1, '#5a4226'); }
+      const sk = x => Math.round(x * PLOW_SKEW);   // Pflug hängt schräg hinter dem Trecker
+      for (let x = -w - 1; x <= w; x++) R(x, 12 + sk(x), 1, 4, PAL.out);
+      for (let x = -w; x < w; x++) R(x, 13 + sk(x), 1, 2, PAL.metal);
+      for (let x = -w; x <= w - 5; x += 8) { const y = 16 + sk(x + 2) + (((x + w) / 8) | 0) % 2 * 2; R(x - 1, y - 1, 7, 7, PAL.out); R(x, y, 5, 5, PAL.metalDk); R(x, y, 5, 1, PAL.metal); R(x + 1, y + 4, 4, 1, '#5a4226'); }
+    } else if (impl === 'baler') {
+      R(-1, 7, 2, 6, PAL.out);
+      R(-10, 11, 20, 18, PAL.out); R(-9, 12, 18, 16, '#3c8a3a'); R(-9, 12, 18, 2, '#5cc24e'); R(8, 12, 1, 16, '#1e5a27');
+      R(-6, 16, 12, 9, '#1e5a27'); R(-5, 17, 10, 7, '#e8c860'); R(-5, 19, 10, 1, '#c9a040'); R(-5, 22, 10, 1, '#c9a040');
+      for (let x = -9; x < 10; x += 3) R(x, 28, 1, 2, PAL.metalDk);
+    } else if (impl === 'loader') {
+      R(-9, -28, 2, 12, PAL.out); R(7, -28, 2, 12, PAL.out); R(-8, -27, 1, 10, PAL.metal); R(8, -27, 1, 10, PAL.metal);
+      R(-9, -30, 18, 3, PAL.out); R(-8, -29, 16, 1, PAL.metal);
+      for (const x of [-7, -3, 2, 6]) { R(x, -32, 1, 3, PAL.metal); }
     } else if (impl === 'seeder') {
       R(-1, 7, 2, 6, PAL.out);
       R(-w - 1, 11, 2 * w + 2, 12, PAL.out); R(-w, 12, 2 * w, 10, '#2f5fa0'); R(-w, 12, 2 * w, 1, '#5a8ad0');
@@ -566,11 +583,13 @@ function buildWagon(wf) {
   });
 }
 const wagonSet = (wf = 0) => getSet('w_' + wf, () => buildWagon(wf));
+const loaderSet = (wf = 0) => getSet('l_' + wf, () => buildTractor('loader', 0, wf));
+const balerSet = (wf = 0) => getSet('b_' + wf, () => buildTractor('baler', 0, wf));
 const wheelFrame = dist => Math.floor(dist / 2) % WHEEL_FRAMES;
 function preloadSets(kind) {
   for (let wf = 0; wf < WHEEL_FRAMES; wf++) {
     if (kind === 'combine') { combineSet(0, 0, wf); combineSet(0, 1, wf); combineSet(1, 0, wf); combineSet(1, 1, wf); }
-    else if (kind === 'plow') plowSet(wf); else if (kind === 'seeder') seederSet(wf); else { tractorSet(wf); wagonSet(wf); }
+    else if (kind === 'plow') plowSet(wf); else if (kind === 'seeder') seederSet(wf); else if (kind === 'loader') { loaderSet(wf); balerSet(wf); } else { tractorSet(wf); wagonSet(wf); }
   }
 }
 const rotIndex = a => { let i = Math.round((a + Math.PI / 2) / (Math.PI * 2) * ROT_STEPS) % ROT_STEPS; return i < 0 ? i + ROT_STEPS : i; };
@@ -583,6 +602,7 @@ const cb = { kind: 'combine', x: 0, y: 0, a: 0, tank: 0, harv: 0, reelT: 0, reel
 const cam = { x: 0, y: 0 };
 const ap = { tx: 0, ty: 0, t: 0 };
 const sndT = { work: 0, unload: 0 };
+const baler = { d: 0, acc: 0, x: 0, y: 0, a: 0, speed: 0, odo: 0 };
 const sow = { path: [], len: 0, d: 0, cool: 0, speed: 70 };
 let ui = {};   // Tipp-Bereiche (Knöpfe)
 const mode = () => DAYS[dayIdx].mode;
@@ -644,9 +664,19 @@ function setupDay(i) {
     preloadSets('combine');
   }
   else if (m === 'drive') resetDrive();
+  else if (m === 'bale') {
+    drawField(); placeVehicle('loader', true); cb.carry = false;
+    buildSowPath(); const p0 = sowPos(0);
+    Object.assign(baler, { d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / BALE_TIME, odo: 0 });
+    wk.bales = []; wk.balesDelivered = 0;
+    trailers = [{ x: MARGIN / 2, y: MARGIN + 46, fill: 0, head: true, bales: 0 }];
+    preloadSets('loader');
+  }
   else if (m === 'pay') {
     wk.delivered = Math.round(wk.harvest * wk.trailersLeft / wk.trailersStart);
-    wk.earned = Math.floor(wk.delivered / KORN_PER_EURO);
+    wk.kornEur = Math.floor(wk.delivered / KORN_PER_EURO);
+    wk.baleBonus = (wk.balesDelivered || 0) * BALE_BONUS;
+    wk.earned = wk.kornEur + wk.baleBonus;
     startPay(save.money, wk.earned);
     save.money += wk.earned; storeSave();
   }
@@ -692,15 +722,26 @@ function onTap(lx, ly) {
     if (t - introAt > 0.6) beginDay();
   } else if (state === 'play') {
     const m = mode();
-    if ((m === 'plow' || m === 'harvest') && !cb.moving) { cb.moving = true; Snd.horn(); }
+    if ((m === 'plow' || m === 'harvest' || m === 'bale') && !cb.moving) { cb.moving = true; Snd.horn(); }
     else if (m === 'sow') sowSeed();
   } else if (state === 'dayend') {
     if (t - overAt > 1) setupDay(dayIdx + 1);
   } else if (state === 'pay') {
-    if (pay.done) { if (t - pay.doneAt > 0.6) setupDay(5); }
+    if (pay.done) { if (t - pay.doneAt > 0.6) setupDay(dayIdx + 1); }
     else pay.fast = true;                       // Tippen = schneller klimpern
   } else if (state === 'shop') {
     shopTap(lx, ly);
+  } else if (state === 'weekend') {
+    if (t - overAt < 0.4) return;
+    if (inRect(ui.cont, lx, ly)) { Snd.click(); startWeek(); }
+    else if (inRect(ui.quit, lx, ly)) {
+      Snd.click(); Snd.stopMusic(); App.wakeOff();
+      state = 'bye'; overAt = t;
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      setTimeout(() => { try { window.close(); } catch (e) {} }, 250);
+    }
+  } else if (state === 'bye') {
+    if (t - overAt > 0.8) goMenu();
   }
 }
 addEventListener('pointerdown', e => {
@@ -755,6 +796,8 @@ function updateField(dt, playing) {
   const spd = BASE_SPEED * (playing ? speedMul() : 1);
   if (canDrive) {
     cb.a += steer * TURN * dt;
+    // der schräge Pflug zerrt den Trecker mal nach links, mal nach rechts
+    if (playing && cb.kind === 'plow' && cb.started) cb.a += (0.55 * Math.sin(t * 0.85) + 0.25 * Math.sin(t * 2.3 + 1.3) + 0.15) * dt;
     cb.x = clamp(cb.x + Math.cos(cb.a) * spd * dt, 18, W - 18);
     cb.y = clamp(cb.y + Math.sin(cb.a) * spd * dt, 18, H - 18);
     cb.reelT += dt; if (cb.reelT > 0.12) { cb.reelT = 0; cb.reel ^= 1; }
@@ -765,6 +808,7 @@ function updateField(dt, playing) {
     addFloat(cb.x, cb.y - 36, 'GUTEN MORGEN!', PAL.y1);
   }
   if (cb.kind === 'plow') plowWork(dt, fx, fy, rx, ry, playing);
+  else if (cb.kind === 'loader') { if (loaderWork(fx, fy, playing)) return; }
   else harvestWork(dt, fx, fy, rx, ry, playing);
   if (!playing || !cb.started) return;
   time -= dt;
@@ -776,14 +820,15 @@ function updateField(dt, playing) {
 function plowWork(dt, fx, fy, rx, ry, playing) {
   const w = plowHalf();
   let n = 0;
-  for (let lx = -w; lx <= w; lx += 3) for (const d of [14, 18, 22]) n += workCell(cb.x + rx * lx - fx * d, cb.y + ry * lx - fy * d, EARTH, PLOWED);
+  for (let lx = -w; lx <= w; lx += 3) for (const d0 of [14, 18, 22]) { const d = d0 + lx * PLOW_SKEW; n += workCell(cb.x + rx * lx - fx * d, cb.y + ry * lx - fy * d, EARTH, PLOWED); }
   if (n && Math.random() < 0.9) parts.push({ x: cb.x - fx * 22 + rx * rnd(-w, w), y: cb.y - fy * 22 + ry * rnd(-w, w), vx: -fx * rnd(5, 20) + rnd(-6, 6), vy: -fy * rnd(5, 20) + rnd(-6, 6), life: rnd(0.3, 0.7), col: pick(['#8a6a40', '#5a4226', '#a08a6a']) });
   if (n && playing && (sndT.work -= dt) <= 0) { Snd.plow(); sndT.work = 0.12; }
   // Steine mit dem Pflug einsammeln
   for (let i = wk.stones.length - 1; i >= 0; i--) {
     const s = wk.stones[i], dx = s.x - cb.x, dy = s.y - cb.y;
     const lx = dx * rx + dy * ry, back = -(dx * fx + dy * fy);
-    if (Math.abs(lx) > w + 4 || back < 9 || back > 27) continue;
+    const bk = back - lx * PLOW_SKEW;
+    if (Math.abs(lx) > w + 4 || bk < 9 || bk > 27) continue;
     wk.stones.splice(i, 1);
     if (!playing) continue;
     const got = seedsPerStone();
@@ -849,6 +894,65 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
       if (remaining === 0) { endDay('done'); return; }
     }
   } else if (cb.batch > 0) finishBatch();
+}
+function updateBaler(dt) {
+  if (!cb.started || baler.d >= sow.len) return;
+  baler.d = Math.min(sow.len, baler.d + baler.speed * dt);
+  const p0 = sowPos(baler.d);
+  baler.odo += Math.hypot(p0.x - baler.x, p0.y - baler.y);
+  baler.x = p0.x; baler.y = p0.y; baler.a = p0.a;
+  const fx = Math.cos(baler.a), fy = Math.sin(baler.a), rx = -fy, ry = fx;
+  let got = 0;
+  for (let lx = -10; lx <= 10; lx += 3) for (const d of [16, 20, 24]) got += workCell(baler.x + rx * lx - fx * d, baler.y + ry * lx - fy * d, STUBBLE, BALED);
+  if (got) {
+    baler.acc += got;
+    if (Math.random() < 0.6) parts.push({ x: baler.x - fx * 20 + rx * rnd(-9, 9), y: baler.y - fy * 20 + ry * rnd(-9, 9), vx: rnd(-10, 10), vy: rnd(-10, 10), life: rnd(0.3, 0.6), col: pick(['#e8c860', '#fff0a0', '#c9a040']) });
+  }
+  const last = baler.d >= sow.len && baler.acc > BALE_CELLS * 0.4;
+  if (baler.acc >= BALE_CELLS || last) {
+    baler.acc = last ? 0 : baler.acc - BALE_CELLS;
+    const bx = baler.x - fx * 34, by = baler.y - fy * 34;
+    wk.bales.push({ x: clamp(bx, MARGIN + 6, MARGIN + FW - 6), y: clamp(by, MARGIN + 6, MARGIN + FH - 6) });
+    Snd.baleDrop(); burst(bx, by, 8, ['#e8c860', '#fff0a0', '#c9a040'], 30);
+  }
+}
+function loaderWork(fx, fy, playing) {
+  if (!playing || !cb.started) return false;
+  const Fx = cb.x + fx * 30, Fy = cb.y + fy * 30;
+  if (!cb.carry) {
+    for (let i = wk.bales.length - 1; i >= 0; i--) {
+      const b = wk.bales[i];
+      if (Math.hypot(b.x - Fx, b.y - Fy) < 11) { wk.bales.splice(i, 1); cb.carry = true; Snd.pick(); break; }
+    }
+  } else {
+    const tr = trailers[0];
+    if (Math.hypot(tr.x - cb.x, tr.y - cb.y) < UNLOAD_DIST) {
+      cb.carry = false; tr.bales++; wk.balesDelivered++;
+      Snd.baleDrop(); Snd.coin(); vibrate(30);
+      addFloat(tr.x, tr.y - 52, '+' + BALE_BONUS + ' €', '#9fe08a', true);
+      burst(tr.x, tr.y - 10, 10, ['#e8c860', '#fff0a0', '#c9a040'], 35);
+    }
+  }
+  if (baler.d >= sow.len && !wk.bales.length && !cb.carry) { endDay('done'); return true; }
+  return false;
+}
+function drawBale(x, y) {
+  x = Math.round(x); y = Math.round(y);
+  R(x - 4, y + 4, 11, 2, 'rgba(0,0,0,0.25)');
+  R(x - 6, y - 5, 12, 10, PAL.out); R(x - 5, y - 4, 10, 8, '#e8c860');
+  R(x - 5, y - 4, 10, 1, '#fff0a0'); R(x - 5, y - 1, 10, 1, '#c9a040'); R(x - 5, y + 2, 10, 1, '#c9a040'); R(x + 4, y - 4, 1, 8, '#c9a040');
+}
+function drawBaleTrailer(tr) {
+  drawTrailer({ x: tr.x, y: tr.y, fill: 0, head: true });
+  const x = Math.round(tr.x), y = Math.round(tr.y);
+  R(x - 11, y - 19, 23, 41, PAL.wood); for (let k = y - 15; k < y + 22; k += 5) R(x - 11, k, 23, 1, PAL.woodDk);
+  const n = Math.min(tr.bales, 8);
+  for (let i = 0; i < n; i++) drawBale(x - 5 + (i % 2) * 11, y + 16 - ((i / 2) | 0) * 10);
+}
+function drawBalerVehicle() {
+  const s0 = balerSet(wheelFrame(baler.odo))[rotIndex(baler.a)];
+  const x = Math.round(baler.x) - RSPR / 2, y = Math.round(baler.y) - RSPR / 2;
+  g.drawImage(s0.sh, x + 2, y + 3); g.drawImage(s0.spr, x, y);
 }
 function finishBatch() { addFloat(cb.x, cb.y - 30, '+' + Math.round(cb.batch), PAL.y1); Snd.unloadDone(); cb.batch = 0; }
 
@@ -1111,7 +1215,8 @@ function update(dt) {
   if (state === 'menu') updateField(dt, false);
   else if (state === 'play') {
     const m = mode();
-    if (m === 'drive') updateDrive(dt); else if (m === 'sow') updateSow(dt); else updateField(dt, true);
+    if (m === 'drive') updateDrive(dt); else if (m === 'sow') updateSow(dt);
+    else { if (m === 'bale') updateBaler(dt); if (state === 'play') updateField(dt, true); }
   } else if (state === 'dayend' && endReason === 'broken') smoke(1, dt);
   else if (state === 'pay') updatePay(dt);
 }
@@ -1209,6 +1314,7 @@ function drawVehicle() {
   const wf = wheelFrame(cb.odo || 0);
   let set;
   if (cb.kind === 'plow') set = plowSet(wf);
+  else if (cb.kind === 'loader') set = loaderSet(wf);
   else if (cb.kind === 'seeder') set = seederSet(wf);
   else set = combineSet(cb.reel, cb.unloading ? 1 : 0, wf);
   const s = set[rotIndex(cb.a)];
@@ -1247,12 +1353,20 @@ function drawFieldWorld() {
   const m = state === 'menu' ? 'harvest' : mode();
   const playing = state === 'play';
   if (m === 'harvest' && state !== 'menu') { if (playing && cb.tank > 0 && wk.harvest < harvestCap()) drawZone(curTrailer()); for (const tr of trailers) drawTrailer(tr); }
+  if (m === 'bale' && state !== 'menu') {
+    if (playing && cb.carry) drawZone(trailers[0]);
+    drawBaleTrailer(trailers[0]);
+    for (const b of wk.bales) drawBale(b.x, b.y);
+    drawBalerVehicle();
+  }
   for (const s of wk.stones) drawStone(s);
   drawVehicle();
+  if (m === 'bale' && cb.carry && state !== 'menu') drawBale(cb.x + Math.cos(cb.a) * 30, cb.y + Math.sin(cb.a) * 30);
   drawBarnAt(BARN.x, BARN.top, BARN.w, BARN.h, door);
   g.setTransform(1, 0, 0, 1, 0, 0);
   drawParts(ox, oy);
   g.setTransform(1, 0, 0, 1, ox, oy);
+  if (playing && m === 'bale' && cb.carry) drawArrowTo(trailers[0]);
   if (playing && m === 'harvest' && cb.tank >= tankMax() && !cb.unloading && trailers[0] && wk.harvest < harvestCap()) drawArrowTo(curTrailer());
   const dark = applyLight();
   if (dark > 0.2) drawLights(Math.min(1, (dark - 0.2) * 2.2));
@@ -1488,6 +1602,7 @@ function hudBox(x, y, icon, txt, alignRight) {
   const bx = alignRight ? LW - 4 - w : x;
   panel(bx, y, w, 20);
   if (icon === 'ear') drawEar(bx + 4, y + 5); else if (icon === 'sack') drawSack(bx + 4, y + 6);
+  else if (icon === 'bale') { R(bx + 3, y + 6, 8, 8, PAL.out); R(bx + 4, y + 7, 6, 6, '#e8c860'); R(bx + 4, y + 7, 6, 1, '#fff0a0'); R(bx + 4, y + 10, 6, 1, '#c9a040'); }
   drawText(txt, bx + (icon ? 13 : 5), y + 4, 2, '#fff');
   return w;
 }
@@ -1499,6 +1614,9 @@ function drawHUD() {
     const plowed = cellCount(PLOWED) + cellCount(SPROUT), tot = COLS * ROWS;
     const txt = m === 'plow' ? 'ACKER ' + Math.floor(100 * plowed / tot) + '%' : 'GESÄT ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, plowed)) + '%';
     drawText(txt, 6, top + 25, 1, '#fff');
+  } else if (m === 'bale') {
+    hudBox(4, top, 'bale', String(wk.balesDelivered));
+    drawText('IM FELD: ' + wk.bales.length, 6, top + 25, 1, '#fff');
   } else if (m === 'harvest') {
     hudBox(4, top, 'ear', String(Math.floor(wk.harvest)));
     const full = cb.tank >= tankMax(), gr = 19;
@@ -1516,7 +1634,7 @@ function drawHUD() {
       R(49, y - 1, 52, 9, PAL.out); R(50, y, 50, 7, PAL.blue4); R(50, y, Math.round(50 * drv.dmg / 100), 7, drv.dmg > 60 ? PAL.redHi : '#ffb347');
     }
   }
-  if (!cb.moving && (m === 'plow' || m === 'harvest') && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM LOSFAHREN', LW / 2, LH * 0.38, LW >= 260 ? 2 : 1, '#fff', PAL.out, 'center');
+  if (!cb.moving && (m === 'plow' || m === 'harvest' || m === 'bale') && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM LOSFAHREN', LW / 2, LH * 0.38, LW >= 260 ? 2 : 1, '#fff', PAL.out, 'center');
 }
 
 // ---------- Bildschirme ----------
@@ -1556,16 +1674,15 @@ function drawIntro() {
   R(0, 0, LW, LH, 'rgba(8,12,24,0.55)');
   const d = DAYS[dayIdx];
   let y = Math.max(safeT + 12, Math.round(LH * 0.16));
-  drawText('WOCHE ' + save.week, LW / 2, y, 1, '#bbb', PAL.out, 'center');
+  drawText('WOCHE ' + save.week, LW / 2, y - 12, 1, '#bbb', PAL.out, 'center');
   y += 14;
   const sc = Math.min(14, Math.floor((LW - 30) / 11));
   const pop = Math.min(1, (t - introAt) / 0.25);
   const s2 = Math.max(2, Math.round(sc * (0.6 + 0.4 * pop)));
   drawTitle(d.k, LW / 2, y + Math.round((sc - s2) * 3.5), s2);
-  y += 9 * sc + 8;   // Platz für den Schatten der großen Buchstaben
+  y += 9 * sc + 20;  // Platz für den Schatten der großen Buchstaben
   drawText(d.name, LW / 2, y, 2, '#fff', PAL.out, 'center');
-  y += 24;
-  y += 4;
+  y += 40;
   if (d.mode === 'sow') { drawSack(LW / 2 - 24, y); drawText(String(wk.seeds) + ' SAMEN', LW / 2 - 12, y + 1, 1, '#fff'); y += 18; }
   if (d.mode === 'drive') { drawEar(LW / 2 - 24, y); drawText(Math.floor(wk.harvest) + ' KORN', LW / 2 - 12, y + 2, 1, '#fff'); y += 18; }
   if (t - introAt > 0.6 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN ZUM STARTEN', LW / 2, y + 6, LW >= 230 ? 2 : 1, '#fff', PAL.out, 'center');
@@ -1574,6 +1691,7 @@ function summaryLines() {
   const m = mode(), tot = COLS * ROWS;
   if (m === 'plow') return ['FEIERABEND!', [['GEPFLÜGT: ' + Math.floor(100 * cellCount(PLOWED) / tot) + '%', '#fff'], ['STEINE: ' + wk.stonesCollected, '#fff'], ['SAMEN: ' + wk.seeds, '#9fe08a']]];
   if (m === 'sow') { const pl = cellCount(PLOWED) + cellCount(SPROUT); return ['GESÄT!', [['BEPFLANZT: ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, pl)) + '%', '#9fe08a'], ['VOM ACKER', '#bbb'], ['SAMEN ÜBRIG: ' + wk.seeds, '#fff']]]; }
+  if (m === 'bale') return [endReason === 'done' ? 'ALLES GEPRESST!' : 'FEIERABEND!', [['BALLEN: ' + wk.balesDelivered, PAL.y1], ['BONUS: ' + wk.balesDelivered * BALE_BONUS + ' €', '#9fe08a']]];
   if (m === 'harvest') return [endReason === 'broken' ? 'KAPUTT!' : endReason === 'done' ? 'FELD FERTIG!' : endReason === 'full' ? 'HÄNGER VOLL!' : 'FEIERABEND!', [['KORN: ' + Math.floor(wk.harvest), PAL.y1], ['IM TANK VERLOREN: ' + Math.floor(cb.tank), '#bbb']]];
   return ['ANGEKOMMEN!', [['HÄNGER: ' + drv.trailers + ' / ' + wk.trailersStart, drv.trailers ? '#fff' : PAL.redHi], ['KORN: ' + Math.round(wk.harvest * drv.trailers / wk.trailersStart), PAL.y1]]];
 }
@@ -1652,10 +1770,11 @@ function drawPay() {
   let y = safeT + 12;
   drawText('ZAHLTAG', LW / 2, y, 2, PAL.y1, PAL.out, 'center');
   y += 22;
-  const pw = Math.min(LW - 16, 200), ph = 30, px0 = Math.round((LW - pw) / 2);
+  const pw = Math.min(LW - 16, 200), ph = 42, px0 = Math.round((LW - pw) / 2);
   panel(px0, y, pw, ph);
   drawText('GELIEFERT: ' + wk.trailersLeft + ' / ' + wk.trailersStart + ' HÄNGER', LW / 2, y + 6, 1, '#fff', PAL.out, 'center');
-  drawText(wk.delivered + ' KORN = ' + wk.earned + ' €', LW / 2, y + 18, 1, PAL.y1, PAL.out, 'center');
+  drawText(wk.delivered + ' KORN = ' + wk.kornEur + ' €', LW / 2, y + 18, 1, PAL.y1, PAL.out, 'center');
+  drawText((wk.balesDelivered || 0) + ' BALLEN = ' + wk.baleBonus + ' €', LW / 2, y + 30, 1, '#e8c860', PAL.out, 'center');
   // Kontostand
   const ky = Math.round((y + ph + w.y - 26) / 2) - 12;
   drawText('KONTO', LW / 2, ky, 1, '#bbb', PAL.out, 'center');
@@ -1670,6 +1789,30 @@ function drawPay() {
     drawText(msg, LW / 2, w.y + 30, P.earned > 0 ? 2 : 1, P.earned > 0 ? '#9fe08a' : PAL.redHi, PAL.out, 'center');
     if (t - P.doneAt > 0.6 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = ZUM HÄNDLER', LW / 2, w.y + 50, 1, '#fff', PAL.out, 'center');
   } else if (t - overAt > 1.5) drawText('TIPPEN = SCHNELLER', LW / 2, w.y + 34, 1, '#887050', PAL.out, 'center');
+}
+function drawWeekend() {
+  R(0, 0, LW, LH, '#1c1408');
+  for (let y = 0; y < LH; y += 8) R(0, y, LW, 1, '#2a1e10');
+  const pw = Math.min(LW - 16, 200), ph = 58, x = Math.round((LW - pw) / 2);
+  let y = Math.round(Math.max(safeT + 30, LH * 0.22));
+  if (state === 'bye') {
+    drawText('BIS BALD!', LW / 2, y, 3, PAL.y1, PAL.y3, 'center');
+    drawText('GESPEICHERT.', LW / 2, y + 40, 1, '#9fe08a', PAL.out, 'center');
+    drawText('DU KANNST DIE APP', LW / 2, y + 58, 1, '#fff', PAL.out, 'center');
+    drawText('JETZT SCHLIESSEN.', LW / 2, y + 70, 1, '#fff', PAL.out, 'center');
+    if (t - overAt > 0.8 && Math.floor(t * 2) % 2 === 0) drawText('TIPPEN = STARTBILDSCHIRM', LW / 2, y + 96, 1, '#bbb', PAL.out, 'center');
+    return;
+  }
+  drawText('WOCHE ' + (save.week - 1), LW / 2, y, 2, '#fff', PAL.out, 'center');
+  drawText('GESCHAFFT!', LW / 2, y + 20, 3, PAL.y1, PAL.y3, 'center');
+  y += 56;
+  panel(x, y, pw, ph);
+  drawText('GESPEICHERT', LW / 2, y + 10, 1, '#9fe08a', PAL.out, 'center');
+  drawText('KONTO', LW / 2, y + 24, 1, '#bbb', PAL.out, 'center');
+  drawText(save.money + ' €', LW / 2, y + 36, 2, PAL.y1, PAL.out, 'center');
+  y += ph + 22;
+  ui.cont = button('WEITERSPIELEN >', LW / 2, y, '#9fe08a');
+  ui.quit = button('APP SCHLIESSEN', LW / 2, y + 30, '#ddd');
 }
 function drawMerchantScene(x0, y0, w, h) {
   // Holzwand mit Regalen
@@ -1719,10 +1862,10 @@ function drawShop() {
     drawText(max ? 'MAX' : cost + ' €', x0 + w - 6, ry + (rh >= 26 ? 15 : 4), 1, max ? '#9fe08a' : afford ? PAL.y1 : '#c06050', null, 'right');
     ui.rows.push({ x: x0, y: ry, w, h: rh - 3, i });
   });
-  ui.done = button('NEUE WOCHE >', LW / 2, Math.min(LH - safeB - 20, y + UPG.length * rh + 6), '#9fe08a');
+  ui.done = button('FERTIG >', LW / 2, Math.min(LH - safeB - 20, y + UPG.length * rh + 6), '#9fe08a');
 }
 function shopTap(lx, ly) {
-  if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; storeSave(); startWeek(); return; }
+  if (inRect(ui.done, lx, ly)) { Snd.click(); save.week += 1; storeSave(); state = 'weekend'; overAt = t; ui = {}; Snd.fanfare(); return; }
   for (const r of ui.rows || []) if (inRect(r, lx, ly)) {
     const u = UPG[r.i], lv = save.up[u.id];
     if (lv < umax(u) && save.money >= COST[lv]) {
@@ -1739,6 +1882,7 @@ function render() {
     drawIntro();
   }
   else if (state === 'pay') drawPay();
+  else if (state === 'weekend' || state === 'bye') drawWeekend();
   else if (state === 'shop') drawShop();
   else {
     if (m === 'drive') drawDriveWorld(); else drawFieldWorld();

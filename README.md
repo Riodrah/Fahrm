@@ -12,12 +12,13 @@ Online: https://riodrah.github.io/Fahrm/
 
 | Tag | Was passiert |
 |-----|--------------|
-| **MO – Pflügen** | Das Feld ist nur Erde voller Steine. Steine mit dem Pflug hinter dem Trecker einsammeln. Jeder Stein gibt **Samen**. |
+| **MO – Pflügen** | Das Feld ist nur Erde voller Steine. Der Pflug hängt schräg hinter dem Trecker und zieht ihn immer wieder nach links oder rechts. Steine mit dem Pflug hinter dem Trecker einsammeln. Jeder Stein gibt **Samen**. |
 | **DI – Säen** | Der Trecker mit Sämaschine fährt allein über das Feld. **Tippen** sät einen Setzling, und ein runder Bereich wird grün. |
 | **MI – Ernten** | Mit dem Mähdrescher ernten und das Korn zu den Hängern links am Feld bringen. Jeder Hänger fasst **1000 Korn**. Über Nacht kommen neue Steine aufs Feld. Triffst du einen, qualmt der Motor und der Mähdrescher steht 3 Sekunden still. |
 | **DO – Liefern** | Mit dem Trecker und deinen Hängern zur Scheune fahren. Vormittags geht es über die Landstraße mit Autos und Rehen. Ab Nachmittag kommt die Stadt mit vielen Autos und Menschen. Der Trecker darf Menschen und Tiere überfahren, nur die Hänger dürfen nichts berühren. Zu viel Schaden an den Hängern kostet Hänger und deren Korn. |
-| **SA – Zahltag** | Das angekommene Korn wird zu Geld (**4 Korn = 1 €**). Die Münzen klimpern ins Portemonnaie, und der Kontostand zählt hoch. |
-| **SO – Händler** | Upgrades kaufen: Feldgröße, Tempo, Mähwerk, Hänger (bis 5), Korntank, Grubber, Samen, Panzerung. „NEUE WOCHE“ speichert und startet die nächste Woche. |
+| **FR – Stroh pressen** | Ein Trecker mit Ballenpresse fährt allein über das abgeerntete Feld und lässt Strohballen fallen. Du fährst den Trecker mit Frontlader, spießt immer einen Ballen auf und bringst ihn zum Ballenhänger links. Jeder Ballen bringt **10 € Bonus**. |
+| **SA – Zahltag** | Das angekommene Korn wird zu Geld (**4 Korn = 1 €**). Dazu kommt der Ballen-Bonus vom Freitag. Die Münzen klimpern ins Portemonnaie, und der Kontostand zählt hoch. |
+| **SO – Händler** | Upgrades kaufen: Feldgröße, Tempo, Mähwerk, Hänger (bis 5), Korntank, Grubber, Samen, Panzerung. „FERTIG“ speichert. Danach kannst du weiterspielen oder die App schließen. |
 
 Am Anfang hast du ein ganz kleines Feld, einen langsamen Mähdrescher, 1 Samen pro Stein und nur 1 Hänger.
 
