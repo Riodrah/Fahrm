@@ -689,7 +689,7 @@ function setupDay(i) {
   else if (m === 'bale') {
     drawField(); placeVehicle('loader', true); cb.carry = false;
     buildSowPath(); const p0 = sowPos(0);
-    Object.assign(baler, { d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / BALE_TIME, odo: 0 });
+    Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / BALE_TIME, odo: 0 });
     wk.bales = []; wk.balesDelivered = 0;
     trailers = [{ x: MARGIN / 2, y: MARGIN + 46, fill: 0, head: true, bales: 0 }];
     preloadSets('loader');
@@ -942,8 +942,19 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
     }
   } else if (cb.batch > 0) finishBatch();
 }
+// Presse fertig: zügig zurück in die Scheune, dann ist der Tag vorbei
+function balerHome(dt) {
+  const wps = [[BARN.x, BARN.top - 40], [BARN.x, BARN.top + 40]];
+  if (!baler.wp && Math.hypot(baler.x - wps[0][0], baler.y - wps[0][1]) < 16) baler.wp = 1;
+  const [tx, ty] = wps[baler.wp || 0];
+  let da = Math.atan2(ty - baler.y, tx - baler.x) - baler.a; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+  baler.a += clamp(da, -4 * dt, 4 * dt);
+  const v = 115; baler.x += Math.cos(baler.a) * v * dt; baler.y += Math.sin(baler.a) * v * dt; baler.odo += v * dt;
+  if (baler.wp && baler.y > BARN.top + 18) endDay('done');
+}
 function updateBaler(dt) {
-  if (!cb.started || baler.d >= sow.len) return;
+  if (!cb.started) return;
+  if (baler.d >= sow.len) { balerHome(dt); return; }
   baler.d = Math.min(sow.len, baler.d + baler.speed * dt);
   const p0 = sowPos(baler.d);
   baler.odo += Math.hypot(p0.x - baler.x, p0.y - baler.y);
@@ -1193,8 +1204,13 @@ function carAI(c, dt) {
   // auch hinter deinem Zug bremsen, statt aufzufahren
   if (c.dir > 0 && trainInLane(c.lane)) {
     const rear = drv.tp.length ? drv.tp[drv.tp.length - 1].wy - 14 : drv.dist - 14, d = rear - c.wy;
-    if (d > 0 && d < gap) { gap = d; lead = { s: drv.v * 0.98, wy: rear + 12 }; }
+    if (d > 0 && d < gap) { gap = d; lead = { s: drv.v * 0.98, wy: rear + 2 }; }
   }
+  // hängt hinter deinem Zug fest: hin und wieder Lichthupe
+  const stuck = c.dir > 0 && lead && lead.s === drv.v * 0.98 && gap < 70;
+  c.flash = Math.max(0, (c.flash || 0) - dt);
+  c.flashCool = (c.flashCool == null ? rnd(1, 3) : c.flashCool) - dt;
+  if (stuck && c.flashCool <= 0) { c.flash = 0.75; c.flashCool = rnd(3, 7); }
   let want = c.base;
   if (lead && gap < 46) want = c.dir > 0 ? Math.min(c.base, lead.s) : Math.max(c.base, lead.s);
   c.s += (want - c.s) * Math.min(1, dt * 4);
@@ -1507,6 +1523,17 @@ function drawHouse(x0, x1, y, h, col, colDk, mirror) {
   const cx = mirror ? x0 + Math.round(w * 0.25) : x0 + Math.round(w * 0.7);
   R(cx, y + 6, 4, 5, PAL.out); R(cx + 1, y + 7, 2, 3, '#7a4a3a');
 }
+// Lichthupe der Autos (über allem, auch nachts sichtbar)
+function drawFlashes() {
+  for (const o of drv.obs) {
+    if (o.type !== 'car' || o.hit || !(o.flash > 0) || ((0.75 - o.flash) % 0.4) >= 0.2) continue;
+    const x = Math.round(o.x), sy = Math.round(scrY(o.wy)), fy = o.dir > 0 ? sy - 12 : sy + 11;
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (let d = 1; d < 30; d += 2) { const hw = 4 + d * 0.5; g.fillStyle = 'rgba(255,250,210,' + (0.55 * (1 - d / 30)).toFixed(3) + ')'; g.fillRect(Math.round(x - hw), o.dir > 0 ? fy - d - 1 : fy + d, Math.round(hw * 2), 2); }
+    g.restore();
+    R(x - 7, fy - 1, 4, 3, '#fff'); R(x + 3, fy - 1, 4, 3, '#fff');
+  }
+}
 function drawCar(x, sy, col, dir, spin, o) {
   x = Math.round(x); sy = Math.round(sy);
   if (spin) { const s = Math.round(Math.sin(spin) * 3); x += s; }
@@ -1632,6 +1659,7 @@ function drawDriveWorld() {
   }
   drawParts();
   const dark = applyLight();
+  drawFlashes();
   if (dark > 0.2) {
     const k = Math.min(1, (dark - 0.2) * 2.2);
     g.save(); g.globalCompositeOperation = 'lighter';
