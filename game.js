@@ -2754,10 +2754,10 @@ function drawTankGauge(cx, cy, r, level, full, ext = 0) {
   if (ext > 0) R(cx - ext, cy - r + 4, ext * 2, 1, 'rgba(255,255,255,0.35)');
 }
 // Brecher-Anzeige: langsam drehendes Sägeblatt, eine gebogene Klinge pro Stein, der diese Woche noch gebrochen werden kann
-function drawSaw(cx, cy, n, left) {
-  const RB = 11, TH = 6, RO = RB + TH, sn = wk.sawSnap, since = sn ? t - sn.t : 9;
-  const rot = t * 0.9 + (since < 0.25 ? Math.sin(since * 60) * 0.08 : 0);   // kurzes Zittern beim Abknacken
-  const sec = Math.PI * 2 / n, tw = Math.min(sec * 0.92, 0.95);
+// cols: [Klinge hell, Klinge, Blatt hell, Blatt, Rand, Nabenring]
+const SAW_METAL = ['#ffffff', '#dfe3e6', '#d8dce0', PAL.metal, PAL.metalDk, '#e04020'];
+function sawPix(cx, cy, RB, TH, n, left, rot, cols) {
+  const RO = RB + TH, sec = Math.PI * 2 / n, tw = Math.min(sec * 0.92, 0.95);
   const inside = (x, y) => {
     const r = Math.hypot(x, y);
     if (r <= RB) return r < 1.8 ? 0 : 1;                       // Loch in der Mitte
@@ -2774,10 +2774,15 @@ function drawSaw(cx, cy, n, left) {
     const v = inside(x + 0.5, y + 0.5);
     if (!v) { if (inside(x + 1.5, y + 0.5) || inside(x - 0.5, y + 0.5) || inside(x + 0.5, y + 1.5) || inside(x + 0.5, y - 0.5)) R(cx + x, cy + y, 1, 1, PAL.out); continue; }
     const r = Math.hypot(x + 0.5, y + 0.5), light = Math.cos(Math.atan2(y + 0.5, x + 0.5) + 2.3) > 0.55;
-    let c = v === 2 ? (light ? '#ffffff' : '#dfe3e6') : r < 2.8 ? PAL.out : r > RB - 1.3 ? PAL.metalDk : light ? '#d8dce0' : PAL.metal;
-    if (v === 1 && r < 4.2 && r >= 2.8) c = '#e04020';             // roter Ring an der Nabe
+    let c = v === 2 ? (light ? cols[0] : cols[1]) : r < 2.8 ? PAL.out : r > RB - 1.3 ? cols[4] : light ? cols[2] : cols[3];
+    if (v === 1 && r < 4.2 && r >= 2.8) c = cols[5];               // Ring an der Nabe
     R(cx + x, cy + y, 1, 1, c);
   }
+}
+function drawSaw(cx, cy, n, left) {
+  const RB = 11, TH = 6, RO = RB + TH, sn = wk.sawSnap, since = sn ? t - sn.t : 9, sec = Math.PI * 2 / n;
+  const rot = t * 0.9 + (since < 0.25 ? Math.sin(since * 60) * 0.08 : 0);   // kurzes Zittern beim Abknacken
+  sawPix(cx, cy, RB, TH, n, left, rot, SAW_METAL);
   // Abknacken: die Klinge fliegt weg und fällt, kurzer Blitz
   if (sn && since < 0.7) {
     const a = rot + (sn.k + 0.5) * sec, d = RO + since * 40, fx = Math.round(cx + Math.cos(a) * d), fy = Math.round(cy + Math.sin(a) * d + since * since * 90);
@@ -3209,8 +3214,11 @@ function drawUpIcon(id, cx, cy, lv, bg) {
       for (let j = 0; j < 2; j++) { ob(tx + 1 + j * 5, cy - 8 + b, 6, 6, '#e8c860'); R(tx + 2 + j * 5, cy - 7 + b, 4, 1, '#fff0a0'); }
       R(tx + 1, cy + 6, 3, 3, PAL.tire); R(tx + tw - 4, cy + 6, 3, 3, PAL.tire);
     }
-  } else if (id === 'brecher') {   // verschieden große Steine, die nacheinander zerbrechen
-    const sizes = [2, 1, 3, 1, 2].slice(0, 1 + lv), HW = [0, 4, 6, 9], HH = [0, 3, 5, 7], gap = -2;   // versetzt, leicht überlappend
+  } else if (id === 'brecher' && lv > 0) {   // Sägeblatt wie beim Ernten: 4 gebogene Klingen pro Stufe
+    const n = 4 * lv;
+    sawPix(cx, cy + 1, 10 + lv, 5 + (lv >> 1), n, n, t * 0.9, [T.hi, '#ffffff', '#e8ecef', PAL.metal, T.dk, T.c]);
+  } else if (id === 'brecher') {   // Stufe 0: drei verschieden große Steine
+    const sizes = [1, 3, 2], HW = [0, 4, 6, 9], HH = [0, 3, 5, 7], gap = -2;   // versetzt, leicht überlappend
     let x = cx - ((sizes.reduce((m, z) => m + HW[z] * 2, 0) + gap * (sizes.length - 1)) >> 1);
     sizes.forEach((z, k) => {
       const sx = x + HW[z], sy = cy + 5 - HH[z] + (sizes.length > 1 ? (k & 1 ? -4 : 3) : 0), ph = (t * 0.7 + k * 0.29) % 1;
