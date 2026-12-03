@@ -2532,13 +2532,13 @@ function drawHUD() {
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
     { // Road Rage – ganz unten im Bild, groß mit großer Flamme
-      const H = 24, mx = rageMax(), X = 30, bw = Math.round((LW - X - 6) * mx / (10 + 10 * MAXLV)), y = LH - safeB - H - 6, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
-      drawFlame(3, y + H - 30 - (Math.floor(t * 8) % 2) * 2, 3);
+      const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / (10 + 10 * MAXLV)), y = LH - safeB - H - 6, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+      drawFlame(3, y + H - 40 - (Math.floor(t * 8) % 2) * 2, 4);
       R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
       const fw = Math.round(bw * f);
       if (fw > 0) {
-        R(X, y, fw, H, fl ? '#fff' : '#e04020'); R(X, y, fw, H >> 1, fl ? '#fff' : '#ff9a30'); R(X, y, fw, 2, '#ffe060');
-        for (let k = 0; k < fw; k += 4) { const hgt = 2 + Math.round((Math.sin(t * 12 + k * 1.7) + 1) * 2); R(X + k, y - hgt, 3, hgt, k % 8 ? '#ff9a30' : '#ffe060'); }
+        R(X, y, fw, H, fl ? '#fff' : '#e04020'); R(X, y, fw, H >> 1, fl ? '#fff' : '#ff9a30'); R(X, y, fw, 3, '#ffe060');
+        for (let k = 0; k < fw; k += 4) { const hgt = 3 + Math.round((Math.sin(t * 12 + k * 1.7) + 1) * 3); R(X + k, y - hgt, 3, hgt, k % 8 ? '#ff9a30' : '#ffe060'); }
       }
       for (let k = 1; k < mx / 10; k++) R(X + Math.round(bw * k * 10 / mx), y, 1, H, PAL.out);
     }
