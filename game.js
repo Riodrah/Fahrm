@@ -1145,7 +1145,7 @@ function updateField(dt, playing) {
   if (cb.moving && door < 1) door = Math.min(1, door + dt * 2.5);
   const canDrive = cb.moving && door >= 1 && !(cb.stall > 0);
   const steer = !playing ? autopilot(dt) : cb.autoHome ? homePilot() : cb.started ? steerInput() : 0;
-  const spd = BASE_SPEED * (!playing ? 1 : cb.kind === 'plow' || cb.kind === 'loader' ? speedMul() : 0.85);
+  const spd = BASE_SPEED * (!playing ? 1 : cb.kind === 'plow' || cb.kind === 'loader' ? speedMul() : 0.85 + 0.06 * save.up.tempo);   // Tempo macht auch den Mähdrescher etwas schneller
   const px0 = cb.x, py0 = cb.y;
   if (canDrive) {
     const a0 = cb.a, PIV = cb.kind === 'combine' ? 11 : cb.kind === 'loader' ? 5 : 0;
@@ -1233,7 +1233,6 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
     burst(s.x, s.y, 16, [PAL.stone, PAL.stoneHi, PAL.stoneDk, '#fff']);
     shake = 0.6; Snd.stone(); vibrate([90, 40, 90, 40, 140]);
     cb.stall = 1; smokePuff(34, 85);
-    if (time > 1) time = Math.max(1, time - 12);   // ein Stück Tageszeit ist weg
     addFloat(s.x, s.y - 12, 'STEIN! MOTOR AUS', PAL.redHi);
   }
   if (cb.stall > 0) {
