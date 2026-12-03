@@ -20,7 +20,8 @@ const BALE_TIME = 30, BALE_BONUS = 20, BALES_PER_TRAILER = 4;   // Freitag: Stro
 const SEED_R = 29, LANE_GAP = 58, SOW_TIME = 20;
 const KORN_PER_EURO = 1;
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
-const TRAILER_CAP = 360;                             // Korn pro Hänger
+const TRAILER_CAPS = [360, 400, 500, 550, 600];        // Korn pro Hänger je Hänger-Stufe: zusammen 360, 800, 1500, 2200, 3000 – passt zu dem, was man an einem Erntetag schafft
+const trailerCap = () => TRAILER_CAPS[save.up.haenger] || 360;
 const ROT_STEPS = 32, SPR = 128, RSPR = 182;
 const EARTH = 0, PLOWED = 1, SPROUT = 2, WHEAT = 3, STUBBLE = 4, BALED = 5;
 
@@ -45,7 +46,7 @@ const UPG = [
   { id: 'tempo', short: 'TEMPO', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
   { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
   { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' },
-  { id: 'haenger', short: 'KORN', name: 'KORNHÄNGER', desc: '+1 HÄNGER (360 KORN)' },
+  { id: 'haenger', short: 'KORN', name: 'KORNHÄNGER', desc: '+1 HÄNGER, JEDER FASST MEHR' },
   { id: 'ballen', short: 'BALLEN', name: 'BALLENHÄNGER', desc: '+1 BALLENHÄNGER (4 BALLEN)' },
   { id: 'feld', short: 'FELD', name: 'FELDGRÖSSE', desc: 'GRÖSSERES FELD' }
 ];
@@ -83,9 +84,9 @@ const SEED_RAD = [24, 30, 38, 48, 62];                // Säkreis je Saat-Stufe:
 const seedR = () => SEED_RAD[save.up.samen] || 24;
 const plowPull = () => 1 - 0.2 * save.up.spur;
 const trailerCount = () => 1 + save.up.haenger;
-const harvestCap = () => trailerCount() * TRAILER_CAP;
+const harvestCap = () => trailerCount() * trailerCap();
 // nächster Hänger, in den noch Korn passt
-const curTrailer = () => { let best = null, bd = 1e9; for (const tr of trailers) { if (tr.korn >= TRAILER_CAP - 0.01) continue; const p = pipeTip(), d = Math.hypot(tr.x - p.x, tr.y - p.y); if (d < bd) { bd = d; best = tr; } } return best; };
+const curTrailer = () => { let best = null, bd = 1e9; for (const tr of trailers) { if (tr.korn >= trailerCap() - 0.01) continue; const p = pipeTip(), d = Math.hypot(tr.x - p.x, tr.y - p.y); if (d < bd) { bd = d; best = tr; } } return best; };
 const maxBales = () => 4 * (save.up.feld + 1);
 const baleCells = () => COLS * ROWS * 0.9 / maxBales();    // so viele Stoppelfelder ergeben einen Ballen (die Presse erwischt ca. 90-95 % vom Feld)
 const freeBaleTrailer = () => { let best = null, bd = 1e9; for (const tr of trailers) { if (tr.bales >= BALES_PER_TRAILER) continue; const d = Math.hypot(tr.x - cb.x, tr.y - cb.y); if (d < bd) { bd = d; best = tr; } } return best; };
@@ -892,7 +893,7 @@ function buildWagon(wf, lvl = 4) {
   });
 }
 const wagonSet = (wf = 0, lvl = 4) => getSet('w_' + wf + '_' + lvl, () => buildWagon(wf, lvl));
-const wagonLvl = k => { const l = (wk.loads || [])[k]; return l == null ? 4 : clamp(Math.round(4 * l / TRAILER_CAP), 0, 4); };
+const wagonLvl = k => { const l = (wk.loads || [])[k]; return l == null ? 4 : clamp(Math.round(4 * l / trailerCap()), 0, 4); };
 const loaderSet = (wf = 0, carry = false) => getSet('l_' + wf + (carry ? 'b' : ''), () => buildTractor(carry ? 'loaderBale' : 'loader', 0, wf));
 const balerSet = (wf = 0) => { const w = laneGap() / 2; return getSet('b_' + w + '_' + wf, () => buildTractor('baler', w, wf)); };
 const wheelFrame = dist => Math.floor(dist / 2) % WHEEL_FRAMES;
@@ -1280,17 +1281,17 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
   const cap = harvestCap(), capFull = wk.harvest >= cap - 0.01;
   if (cb.tank > 0) {
     const tip = pipeTip(), near = trailers.filter(pipeOver).sort((a, b) => Math.hypot(a.x - tip.x, a.y - tip.y) - Math.hypot(b.x - tip.x, b.y - tip.y));
-    const free = near[0] && near[0].korn < TRAILER_CAP - 0.01 ? near[0] : null;   // nur der nächste Hänger
+    const free = near[0] && near[0].korn < trailerCap() - 0.01 ? near[0] : null;   // nur der nächste Hänger
     if (free) cb.unloading = free;
     else if (near.length && !cb.capWarned) { cb.capWarned = true; Snd.buzz(); }
     if (!near.length) cb.capWarned = false;
   }
   if (capFull && cb.tank > 0 && (full || remaining === 0)) { endDay('full'); return; }
   if (cb.unloading) {
-    const tr = cb.unloading, amt = Math.min(cb.tank, UNLOAD_RATE * dt, TRAILER_CAP - tr.korn);
+    const tr = cb.unloading, amt = Math.min(cb.tank, UNLOAD_RATE * dt, trailerCap() - tr.korn);
     cb.tank -= amt; tr.korn += amt; wk.harvest += amt; cb.batch += amt;
-    tr.fill = clamp(tr.korn / TRAILER_CAP, 0, 1); wk.loads = trailers.map(w => w.korn);
-    if (tr.korn >= TRAILER_CAP - 0.01) { cb.unloading = null; finishBatch(); Snd.buzz(); return; }
+    tr.fill = clamp(tr.korn / trailerCap(), 0, 1); wk.loads = trailers.map(w => w.korn);
+    if (tr.korn >= trailerCap() - 0.01) { cb.unloading = null; finishBatch(); Snd.buzz(); return; }
     const { x: tx, y: ty } = pipeTip();
     const dx = tr.x - tx, dy = tr.y - ty, dl = Math.hypot(dx, dy) || 1;
     for (let k = 0; k < 10; k++) { const sp = rnd(75, 105); parts.push({ x: tx + rnd(-2, 2), y: ty + rnd(-2, 2), vx: dx / dl * sp + rnd(-10, 10), vy: dy / dl * sp + rnd(-10, 10), life: Math.min(0.6, dl / sp), col: pick([PAL.grain, PAL.grainHi, PAL.y2, '#fff6c0']) }); }
