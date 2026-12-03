@@ -1791,9 +1791,8 @@ function drawWeekend() {
   drawText('GESCHAFFT!', LW / 2, y + 20, 3, PAL.y1, PAL.y3, 'center');
   y += 56;
   panel(x, y, pw, ph);
-  drawText('GESPEICHERT', LW / 2, y + 10, 1, '#9fe08a', PAL.out, 'center');
-  drawText('KONTO', LW / 2, y + 24, 1, '#bbb', PAL.out, 'center');
-  drawText(save.money + ' €', LW / 2, y + 36, 2, PAL.y1, PAL.out, 'center');
+  const mt = save.money + ' €', ms = clamp(Math.floor((pw - 16) / textW(mt, 1)), 2, 4);
+  drawText(mt, LW / 2, y + Math.round((ph - 7 * ms) / 2), ms, PAL.y1, PAL.y3, 'center');
   // großer Weiter-Knopf weiter unten
   const lbl = 'WEITER', bw = textW(lbl, 2) + 32, bh = 28, bx = Math.round((LW - bw) / 2);
   const by = Math.round(Math.max(y + ph + 30, LH * 0.72 - bh / 2));
