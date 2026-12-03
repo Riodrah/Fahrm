@@ -2811,7 +2811,7 @@ function drawHUD() {
     const full = cb.tank >= tankMax(), gr = 19, ext = Math.min(12 * (save.up.tank || 0), Math.floor(LW / 2) - gr - 8);
     drawTankGauge(Math.round(LW / 2), top + 30 + gr, gr, cb.tank / tankMax(), full, ext);   // oben mittig unter dem Kornzähler
     const nSaw = 4 * (save.up.brecher || 0);
-    if (nSaw) drawSaw(Math.min(LW - 21, Math.round(LW / 2) + gr + ext + 24), top + 30 + gr - 3, nSaw, wk.crush || 0);
+    if (nSaw) drawSaw(Math.min(LW - 21, Math.round(LW / 2) + gr + ext + 24), top + 30 + gr, nSaw, wk.crush || 0);
     if (full && Math.floor(t * 3) % 2 === 0) drawText('TANK VOLL! AB ZUM TRECKER', LW / 2, top + 74, 1, PAL.y1, PAL.out, 'center');
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
