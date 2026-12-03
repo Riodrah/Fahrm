@@ -2533,7 +2533,14 @@ function drawHUD() {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
     { // Road Rage – ganz unten im Bild, groß mit großer Flamme
       const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / (10 + 10 * MAXLV)), y = LH - safeB - H - 6, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
-      drawFlame(3, y + H - 40 - (Math.floor(t * 8) % 2) * 2, 4);
+      const fy0 = y + H - 40 - (Math.floor(t * 8) % 2) * 2, fcx = 17;
+      drawFlame(3, fy0, 4);
+      // wütendes Gesicht in der Flamme: schräge Augenbrauen, Augen, verkniffener Mund
+      const K = '#000';
+      R(fcx - 9, fy0 + 17, 3, 2, K); R(fcx - 7, fy0 + 18, 3, 2, K); R(fcx - 5, fy0 + 19, 3, 2, K);   // linke Braue fällt zur Mitte
+      R(fcx + 3, fy0 + 17, 3, 2, K); R(fcx + 1, fy0 + 18, 3, 2, K); R(fcx - 1, fy0 + 19, 3, 2, K);   // rechte Braue
+      R(fcx - 7, fy0 + 22, 3, 3, K); R(fcx + 1, fy0 + 22, 3, 3, K);                                   // Augen
+      R(fcx - 4, fy0 + 30, 8, 2, K); R(fcx - 6, fy0 + 32, 2, 2, K); R(fcx + 4, fy0 + 32, 2, 2, K);   // Mund nach unten gezogen
       R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
       const fw = Math.round(bw * f);
       if (fw > 0) {
