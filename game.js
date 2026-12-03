@@ -83,7 +83,9 @@ const maxBales = () => 4 * (save.up.feld + 1);
 const baleCells = () => COLS * ROWS * 0.9 / maxBales();    // so viele Stoppelfelder ergeben einen Ballen (die Presse erwischt ca. 90-95 % vom Feld)
 const freeBaleTrailer = () => { let best = null, bd = 1e9; for (const tr of trailers) { if (tr.bales >= BALES_PER_TRAILER) continue; const d = Math.hypot(tr.x - cb.x, tr.y - cb.y); if (d < bd) { bd = d; best = tr; } } return best; };
 const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
-const hitDamage = () => 25.01;                       // 4 Treffer = 1 Hänger weg
+// Schaden/Road-Rage-Kosten pro Treffer: Auto, Motorrad, LKW 2 – alles andere (Fußgänger, Tiere, Bäume) 1; ab 6 Schaden fällt ein Hänger ab
+const DMG_MAX = 6;
+const hitDamage = o => o && o.type === 'car' ? 2 : 1;
 const rageMax = () => 10 + 10 * save.up.panzer;
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
 const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
@@ -1814,7 +1816,7 @@ function drawSplat(x, sy, sd) {
   R(x - 2, sy - 2, 3, 1, c3); R(x + 2, sy + 1, 1, 1, c3);
 }
 function rageSmash(o) {
-  drv.rage--; o.dead = true;
+  drv.rage = Math.max(0, drv.rage - hitDamage(o)); o.dead = true;
   const car = o.type === 'car', tree = o.type === 'tree', sy = scrY(o.wy);
   drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0, car: car ? o.col : null, tree });
   const cols = car ? [o.col, PAL.metal, '#ffb030', '#ff6020', PAL.glassHi] : tree ? ['#2f7a2a', '#4fa040', '#1e4a1a', '#8a5a2a'] : ['#b41c1c', '#e04848', '#6a0c0c', '#ff9a30'];
@@ -1856,10 +1858,10 @@ function driveHit(o) {
   drv.th += away * -0.12;
   for (const tr of drv.tr) tr.w += -away * rnd(0.6, 1.4);
   if (drv.trailers === 0) return;
-  drv.dmg += hitDamage();
+  drv.dmg += hitDamage(o);
   addFloat(drv.px, drv.dist + 22, 'AUTSCH!', PAL.redHi);
-  while (drv.dmg >= 100 && drv.trailers > 0) {
-    drv.dmg -= 100;
+  while (drv.dmg >= DMG_MAX && drv.trailers > 0) {
+    drv.dmg -= DMG_MAX;
     const k = drv.trailers - 1;
     drv.lost.push({ x: trailerX(k), wy: trailerWy(k), tilt: Math.random() < 0.5 ? -1 : 1 });
     drv.trailers--; drv.tp.length = drv.trailers;
