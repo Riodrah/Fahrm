@@ -2281,16 +2281,6 @@ function drawCyclist(o, sy) {
   R(x - 2 + l, y - 2, 4, 4, PAL.out); R(x - 1 + l, y - 1, 3, 2, o.jc);                       // Oberkörper
   R(x - 1 + l, y + d * 1 - 1, 2, 2, '#f0c8a0'); R(x - 1 + l, y + d * 1 - 1, 2, 1, '#e03030'); // Kopf mit Helm
 }
-function drawTruckWreck(x, sy, sd, col) {
-  x = Math.round(x); sy = Math.round(sy);
-  R(x - 12, sy - 21, 24, 44, 'rgba(0,0,0,0.3)');
-  R(x - 11, sy - 22, 22, 44, PAL.out); R(x - 10, sy - 21, 20, 30, '#6a6a6a'); R(x - 10, sy + 10, 20, 11, col);
-  for (let k = 0; k < 6; k++) { const yy = sy - 19 + k * 5 + Math.round(hash(sd, k) * 2); R(x - 10, yy, 20, 1, 'rgba(0,0,0,0.35)'); }
-  R(x - 9, sy + 12, 18, 4, '#2a3a44'); R(x - 6, sy + 13, 3, 1, PAL.glassHi);
-  R(x - 4, sy - 14, 9, 7, '#3a2a1a'); R(x - 2, sy - 12, 4, 3, '#1a1008');                     // Brandloch
-  for (let k = 0; k < 8; k++) { const a = hash(k, sd) * 6.283, d = 14 + hash(sd, k + 9) * 7; R(Math.round(x + Math.cos(a) * d), Math.round(sy + Math.sin(a) * d * 1.4), 2, 1, k & 1 ? PAL.metal : PAL.glassHi); }
-  for (const yy of [-17, -8, 12, 17]) { R(x - 12, sy + yy, 2, 4, PAL.tire); R(x + 10, sy + yy, 2, 4, PAL.tire); }
-}
 // Rauch über Wracks (gezeichnet, scrollt mit)
 function wreckSmoke(x, sy, sd) {
   for (let k = 0; k < 5; k++) {
@@ -2335,14 +2325,162 @@ function flames(x, y, w, h, sd) {
     R(Math.round(px), Math.round(py), 1, 1, ph < 0.45 ? '#ffe070' : ph < 0.8 ? '#ff8a30' : '#a03010');
   }
 }
-function drawWreck(x, sy, sd, col) {
+// ---------- Wracks: dieselben Fahrzeuge wie heil, nur verschrottet ----------
+const shadeCol = (c, f) => {
+  if (!/^#[0-9a-f]{6}$/i.test(c)) return c;
+  const n = parseInt(c.slice(1), 16), ch = s => clamp(Math.round(((n >> s) & 255) * f), 0, 255);
+  return 'rgb(' + ch(16) + ',' + ch(8) + ',' + ch(0) + ')';
+};
+// Ölpfütze unterm Wrack (dreht nicht mit)
+function wreckGround(x, sy, sd, r, len) {
   x = Math.round(x); sy = Math.round(sy);
-  R(x - 10, sy - 11, 20, 22, 'rgba(0,0,0,0.3)');
-  R(x - 9, sy - 10, 18, 20, PAL.out); R(x - 8, sy - 9, 16, 18, col);
-  for (let k = 0; k < 4; k++) { const yy = sy - 7 + k * 4 + Math.round(hash(sd, k) * 2); R(x - 8, yy, 16, 1, 'rgba(0,0,0,0.35)'); }
-  R(x - 5, sy - 3, 10, 4, '#2a3a44'); R(x - 4, sy - 2, 3, 1, PAL.glassHi); R(x + 2, sy, 2, 1, PAL.glassHi);
-  for (let k = 0; k < 6; k++) { const a = hash(k, sd) * 6.283, d = 11 + hash(sd, k + 9) * 5; R(Math.round(x + Math.cos(a) * d), Math.round(sy + Math.sin(a) * d), 2, 1, k & 1 ? PAL.metal : PAL.glassHi); }
-  R(x - 10, sy - 6, 2, 3, PAL.tire); R(x + 8, sy - 6, 2, 3, PAL.tire); R(x - 10, sy + 4, 2, 3, PAL.tire); R(x + 8, sy + 4, 2, 3, PAL.tire);
+  const ox = Math.round((hash(sd, 11) - 0.5) * 6);
+  R(x - r + ox, sy - len + 2, 2 * r, 2 * len - 4, 'rgba(14,11,9,0.35)');
+  R(x - r + 2 + ox, sy - len, 2 * r - 4, 2 * len, 'rgba(14,11,9,0.3)');
+  R(x - 2 + ox, sy + len - 3, 3, 1, 'rgba(120,110,160,0.35)');   // Ölschimmer
+}
+// Glassplitter und Blechteile drumherum
+function wreckDebris(x, sy, sd, r, col) {
+  x = Math.round(x); sy = Math.round(sy);
+  for (let k = 0; k < 9; k++) {
+    const a = hash(k, sd) * 6.283, d = r + hash(sd, k + 9) * 6;
+    const px = Math.round(x + Math.cos(a) * d), py = Math.round(sy + Math.sin(a) * d * 1.3);
+    if (k % 3 === 0) { R(px, py, 3, 2, PAL.out); R(px, py, 2, 1, col); }     // Blechteil in Wagenfarbe
+    else R(px, py, k & 1 ? 1 : 2, 1, k & 1 ? '#e8f4ff' : PAL.metal);       // Glas / Metall
+  }
+}
+function drawWreckSpr(key, build, x, sy, a) {
+  const r = rotFine(key, build, a - Math.PI / 2);
+  const X = Math.round(x) - RSPR / 2, Y = Math.round(sy) - RSPR / 2;
+  g.drawImage(r.sh, X + 2, Y + 3); g.drawImage(r.spr, X, Y);
+}
+// Auto-Wrack, Front oben wie beim heilen Auto. v: 0 Frontcrash, 1 Seitenaufprall, 2 ausgebrannt; flat: platt gewalzt
+function wreckCarPx(R, col, v, flat) {
+  const md = shadeCol(col, 0.8), hi = shadeCol(col, 1.25), dk = shadeCol(col, 0.55), burnt = v === 2 && !flat;
+  const H0 = flat ? -10 : -12, H1 = flat ? 10 : 12, W = flat ? 8 : 7;
+  const edge = y => {   // linker/rechter Rand je Zeile: Knautschzonen
+    let l = -W, r = W;
+    if ((v === 0 || flat) && y < H0 + 4) { const k = 3 - (y - H0); l += [0, 1, 2, 3][k]; r -= [0, 1, 1, 2][k]; }
+    if (v === 1 && y > -5 && y < 5) l += y > -3 && y < 3 ? 3 : 1;
+    if ((v === 2 || flat) && y > H1 - 4) r -= y > H1 - 3 ? 2 : 1;
+    if (flat && ((y - H0) & 3) === 1) { l--; r++; }
+    return [l, r];
+  };
+  // Räder: eins abgerissen, eins steht schief raus, ausgebrannt nur noch Felgen
+  [[-W - 1, H0 + 3], [W, H0 + 3], [-W - 1, H1 - 8], [W, H1 - 8]].forEach(([wx, wy], i) => {
+    if (i === v) return;
+    const off = i === (v + 2) % 4 ? (wx < 0 ? -1 : 1) : 0;
+    R(wx + off, wy + (off ? 1 : 0), 1, 5, burnt ? '#5a5a5a' : PAL.out);
+    if (off) R(wx + off - (wx < 0 ? -1 : 1) * 0, wy + 3, 1, 1, '#8a8a8a');
+  });
+  // Karosserie Zeile für Zeile mit verbeulten Rändern
+  const E = []; for (let y = H0; y < H1; y++) E.push(edge(y));
+  for (let i = 0; i < E.length; i++) {
+    const y = H0 + i, [l, r] = E[i];
+    R(l, y, r - l, 1, PAL.out);
+    if (i === 0 || i === E.length - 1) continue;
+    const [pl, pr] = E[i - 1], [nl, nr] = E[i + 1];
+    const a = Math.max(l + 1, pl, nl), b = Math.min(r - 2, pr - 1, nr - 1);
+    if (b < a) continue;
+    R(a, y, b - a + 1, 1, burnt ? '#3a322c' : md);
+    if ((y & 3) !== 0) R(a, y, 1, 1, burnt ? '#5a4a3a' : hi);              // gebrochener Glanzstreifen
+    if (((y + 1) & 3) === 0) R(b, y, 1, 1, burnt ? '#1e1814' : dk);        // Dellen rechts
+  }
+  const ws = H0 + 4, rw = H1 - 6;
+  if (burnt) {   // ausgebrannt: nur noch Reste vom Lack, Rost, schwarze Löcher statt Scheiben
+    R(-W + 1, 1, 2, 6, md); R(W - 3, -6, 2, 4, dk); R(-W + 2, H0 + 2, 3, 1, md);
+    R(-3, H0 + 2, 1, 6, '#8a4a20'); R(2, 4, 1, 5, '#8a4a20'); R(-4, 8, 3, 1, '#a05a28');
+    R(-5, ws, 10, 4, '#120e0b'); R(-5, rw, 10, 3, '#120e0b');
+    R(-4, ws + 6, 8, 5, 'rgba(0,0,0,0.35)');
+    return;
+  }
+  // Motorhaube: aufgesprungen (Seitenaufprall) oder verkohlt (Frontcrash)
+  if (v === 1) { R(-W + 2, ws - 3, 2 * W - 5, 2, hi); R(-W + 2, ws - 1, 2 * W - 4, 1, PAL.out); }
+  else { R(-2, H0 + 1, 5, 3, '#3a2a1a'); R(-1, H0 + 2, 3, 1, '#1a1008'); R(-3, H0 + 2, 1, 2, '#8a4a20'); R(3, H0 + 1, 1, 1, '#8a4a20'); }
+  // Frontscheibe mit Spinnennetz-Sprung
+  const cx = v === 0 ? -2 : 2;
+  R(-5, ws, 10, 4, '#2a3a44');
+  R(cx, ws, 1, 4, '#e8f4ff'); R(cx - 2, ws + 1, 5, 1, '#e8f4ff'); R(cx - 3, ws + 3, 1, 1, '#c8dce8'); R(cx + 3, ws, 1, 1, '#c8dce8'); R(cx + 1, ws + 2, 2, 1, '#a8c0d0');
+  // Dach eingedellt
+  R(-4, ws + 6, 8, 5, 'rgba(0,0,0,0.22)'); R(-2, ws + 7, 4, 3, 'rgba(0,0,0,0.25)'); R(-3, ws + 5, 6, 1, 'rgba(255,255,255,0.2)');
+  // Heckscheibe zersplittert
+  R(-5, rw, 10, 3, '#3a5a7a'); R(-3, rw, 2, 2, '#1a2a38'); R(1, rw + 1, 1, 1, '#e8f4ff'); R(3, rw, 1, 1, '#c8dce8');
+  // Lichter: vorne eins kaputt, eins baumelt raus; hinten eins kaputt
+  if (v !== 0 && !flat) { R(-6, H0, 2, 1, '#5a5440'); R(W - 1, H0 + 1, 1, 2, '#fff6b0'); }
+  R(-6, H1 - 1, 2, 1, '#e03030'); R(4, H1 - 1, 2, 1, '#4a1010');
+  // Kratzer
+  R(-W + 2, 4, 3, 1, '#c8c8c0'); R(W - 4, -1, 2, 1, '#c8c8c0');
+  if (v === 0 && !flat) { R(W, -3, 3, 7, PAL.out); R(W + 1, -2, 1, 5, md); }   // Tür hängt offen raus
+  if (flat) for (let y = H0 + 3; y < H1 - 2; y += 4) R(-W + 1, y, 2 * W - 2, 1, 'rgba(0,0,0,0.3)');   // Knicke vom Plattwalzen
+}
+// Koffer-LKW-Wrack: Führerhaus eingedrückt, Koffer aufgerissen mit Kisten drin
+function wreckTruckPx(R, col, v) {
+  const md = shadeCol(col, 0.8), hi = shadeCol(col, 1.2);
+  [-20, -4, 6, 16].forEach((wy, i) => { if (i !== v) R(-11, wy, 2, 5, PAL.out); if (i !== v + 1) R(9, wy, 2, 5, PAL.out); });
+  R(-9, -21, 18, 11, PAL.out); R(-7, -23, 13, 2, PAL.out); R(-8, -20, 16, 9, md); R(-6, -22, 11, 2, md); R(-8, -20, 1, 9, hi);
+  R(-7, -19, 14, 3, '#2a3a44'); R(-3, -19, 1, 3, '#e8f4ff'); R(-5, -18, 5, 1, '#e8f4ff'); R(3, -19, 1, 1, '#c8dce8');
+  R(-6, -15, 12, 3, 'rgba(0,0,0,0.2)'); R(-1, -22, 4, 2, '#3a2a1a');
+  R(-8, -21, 2, 1, '#5a5440'); R(9, -20, 1, 2, '#fff6b0');
+  R(-10, -9, 20, 33, PAL.out); R(-9, -8, 18, 31, '#b8b8b0'); R(-9, -8, 1, 31, '#d8d8d0'); R(8, -8, 1, 31, '#8a8a84');
+  for (let k = 0; k < 5; k++) R(-8, -4 + k * 6, 16, 1, '#9c9c94');
+  R(-9, 5, 18, 3, md);
+  const hy = -3 + v * 3;   // Riss im Dach, Ladung sichtbar
+  R(-7, hy, 12, 12, PAL.out); R(-6, hy + 1, 10, 10, '#1a1612');
+  R(-5, hy + 2, 4, 3, '#b07a3a'); R(-5, hy + 2, 4, 1, '#d8a860'); R(0, hy + 5, 4, 3, '#b07a3a'); R(0, hy + 5, 4, 1, '#d8a860'); R(-4, hy + 7, 3, 3, '#8a5a2a');
+  R(-8, hy, 2, 1, '#e8e8e0'); R(5, hy + 11, 3, 1, '#e8e8e0'); R(9, hy + 2, 2, 1, '#b8b8b0'); R(-11, hy + 6, 2, 1, '#d8d8d0');   // Blechfetzen
+  R(-9, 15, 7, 6, '#3a3028'); R(-8, 16, 4, 3, '#1a1410'); R(3, -8, 5, 3, '#4a3a2a');   // Brandspuren
+  R(-8, 23, 3, 1, '#4a1010'); R(5, 23, 3, 1, '#e03030');
+}
+// Sattelzug-Wrack in zwei Teilen (Ursprung am Königszapfen), Stämme größtenteils verloren
+function wreckSemiPx(R, col, part, v) {
+  const md = shadeCol(col, 0.8), hi = shadeCol(col, 1.2);
+  const Q = (dx, dy, w, h, c) => R(dx, dy + 20, w, h, c);
+  if (part === 'cab') {
+    Q(-11, -24, 2, 5, PAL.out); if (v !== 1) Q(9, -24, 2, 5, PAL.out); Q(-11, -32, 2, 5, PAL.out); Q(10, -31, 2, 5, PAL.out);
+    Q(-3, -22, 6, 4, PAL.out); Q(-2, -21, 4, 2, '#555');
+    Q(-9, -33, 18, 12, PAL.out); Q(-7, -35, 13, 2, PAL.out);
+    Q(-8, -32, 16, 10, md); Q(-6, -34, 11, 2, md); Q(-8, -32, 1, 10, hi);
+    Q(-7, -31, 14, 3, '#2a3a44'); Q(-2, -31, 1, 3, '#e8f4ff'); Q(-4, -30, 5, 1, '#e8f4ff'); Q(4, -31, 1, 1, '#c8dce8');
+    Q(-6, -27, 12, 4, 'rgba(0,0,0,0.2)'); Q(-9, -26, 1, 3, PAL.metal);
+    Q(-1, -34, 5, 2, '#3a2a1a'); Q(0, -33, 2, 1, '#1a1008');
+    Q(9, -33, 1, 2, '#fff6b0'); Q(-8, -33, 2, 1, '#5a5440');
+    return;
+  }
+  [18, 24, 30].forEach((wy, i) => { if (i !== v) Q(-11, wy, 2, 5, PAL.out); Q(9, wy, 2, 5, PAL.out); });
+  Q(-10, -19, 20, 55, PAL.out); Q(-9, -18, 18, 53, '#4a4a50'); Q(-9, -18, 1, 53, '#5a5a62');
+  for (let k = -16; k < 34; k += 5) Q(-8, k, 16, 1, '#3a3a40');   // Ladefläche, Bohlen
+  // ein Stamm liegt noch schief drauf
+  for (let k = 0; k < 9; k++) { const lx = -6 + (k >> 2), ly = -12 + k * 4; Q(lx, ly, 4, 4, '#6a4020'); Q(lx + 1, ly, 1, 4, '#8e5c30'); Q(lx + 3, ly, 1, 4, '#4a2c14'); }
+  Q(-4, 24, 4, 3, PAL.out); Q(-3, 24, 2, 2, '#e8c890');
+  // Rungen: eine abgeknickt
+  [-16, -2, 12, 26].forEach((ry, i) => { if (i === v) Q(-14, ry, 4, 1, '#2a2a2a'); else Q(-11, ry, 2, 3, '#2a2a2a'); Q(9, ry, 2, 3, '#2a2a2a'); });
+  for (const sy2 of [-6, 18]) Q(-9, sy2, 18, 1, '#a08018');
+  Q(2, 4, 6, 9, '#2a2622'); Q(3, 6, 3, 4, '#141210');   // Brandfleck
+  Q(-9, 35, 3, 1, '#4a1010'); Q(6, 35, 3, 1, '#e03030');
+}
+function drawTruckWreck(x, sy, sd, col, semi) {
+  const v = sd % 3, a = (hash(sd, 7) - 0.5) * 0.7 + (hash(sd, 5) < 0.5 ? Math.PI : 0);
+  if (!semi) {
+    wreckGround(x, sy, sd, 11, 22);
+    drawWreckSpr('wt' + col + v, () => sprCanvas(Rr => wreckTruckPx(Rr, col, v)), x, sy, a);
+    wreckDebris(x, sy, sd, 16, col);
+    return;
+  }
+  wreckGround(x, sy, sd, 12, 30);
+  const px = x + 20 * Math.sin(a), py = sy - 20 * Math.cos(a), jk = (hash(sd, 8) < 0.5 ? -1 : 1) * (0.5 + hash(sd, 9) * 0.5);
+  drawWreckSpr('wsT' + v, () => sprCanvas(Rr => wreckSemiPx(Rr, col, 'trl', v)), px, py, a);
+  drawWreckSpr('wsC' + col + v, () => sprCanvas(Rr => wreckSemiPx(Rr, col, 'cab', v)), px, py, a + jk);   // abgeknickte Zugmaschine
+  for (let k = 0; k < 3; k++) {   // verlorene Stämme neben dem Wrack
+    const lx = Math.round(x + (hash(sd, k + 40) - 0.5) * 40), ly = Math.round(sy + (hash(k, sd + 3) - 0.5) * 50), L = 12 + Math.round(hash(sd, k + 50) * 8);
+    R(lx - 1, ly - 1, L + 2, 5, PAL.out); R(lx, ly, L, 3, '#6a4020'); R(lx, ly, L, 1, '#8e5c30'); R(lx + L - 2, ly, 2, 3, '#e8c890');
+  }
+  wreckDebris(x, sy, sd, 18, col);
+}
+function drawWreck(x, sy, sd, col, flat) {
+  const v = sd % 3, a = (hash(sd, 7) - 0.5) * 0.9 + (hash(sd, 5) < 0.5 ? Math.PI : 0);
+  wreckGround(x, sy, sd, 9, 13);
+  drawWreckSpr('wc' + col + v + (flat ? 'f' : ''), () => sprCanvas(Rr => wreckCarPx(Rr, col, v, flat)), x, sy, a);
+  wreckDebris(x, sy, sd, 13, col);
 }
 function drawSplat(x, sy, sd) {
   x = Math.round(x); sy = Math.round(sy);
@@ -3180,7 +3318,7 @@ function drawDriveWorld() {
     }
   }
   // rote Pfützen von Überfahrenem
-  for (const sp of drv.splats) { const sy = scrY(sp.wy); if (sy > -20 && sy < LH + 20) { if (sp.car && sp.truck) drawTruckWreck(sp.x, sy, sp.seed, sp.car); else if (sp.car) drawWreck(sp.x, sy, sp.seed, sp.car); else if (sp.tree) drawStump(sp.x, sy, sp.seed); else drawSplat(sp.x, sy, sp.seed); } }
+  for (const sp of drv.splats) { const sy = scrY(sp.wy); if (sy > -20 && sy < LH + 20) { if (sp.car && sp.truck) drawTruckWreck(sp.x, sy, sp.seed, sp.car, sp.semi); else if (sp.car) drawWreck(sp.x, sy, sp.seed, sp.car, sp.flat); else if (sp.tree) drawStump(sp.x, sy, sp.seed); else drawSplat(sp.x, sy, sp.seed); } }
   // Apokalypse: Risse und Schlaglöcher im Asphalt
   if (apoc() > 0) for (let k = Math.floor(wBot / 24); k <= Math.ceil(wTop / 24); k++) {
     const wy = k * 24, sy = Math.round(scrY(wy));
@@ -3246,7 +3384,7 @@ function drawDriveWorld() {
     else if (o.type === 'tree') { o.shake = Math.max(0, (o.shake || 0) - 1 / 60); drawTree(Math.round(o.x + (o.shake > 0 ? Math.sin(t * 50) * 2 : 0)), Math.round(sy), o.r); }
     else if (o.type === 'hare') drawHare(o.x, sy, o.dir || 1, o.hop || 0, o.z);
     else if (o.type === 'cyclist') drawCyclist(o, sy);
-    else if (o.type === 'wreck') { o.shake = Math.max(0, (o.shake || 0) - 1 / 60); const sx = o.x + (o.shake > 0 ? Math.sin(t * 50) * 2 : 0); if (o.truck) drawTruckWreck(sx, sy, o.sd, o.col); else drawWreck(sx, sy, o.sd, o.col); wreckSmoke(o.x, sy, o.sd); if (hash(o.sd, 3) < 0.55) flames(Math.round(o.x) - 5, Math.round(sy) + (o.truck ? -6 : 0), 10, o.truck ? 12 : 9, o.sd); }
+    else if (o.type === 'wreck') { o.shake = Math.max(0, (o.shake || 0) - 1 / 60); const sx = o.x + (o.shake > 0 ? Math.sin(t * 50) * 2 : 0); if (o.truck) drawTruckWreck(sx, sy, o.sd, o.col, o.semi); else drawWreck(sx, sy, o.sd, o.col); wreckSmoke(o.x, sy, o.sd); if (hash(o.sd, 3) < 0.55) flames(Math.round(o.x) - 5, Math.round(sy) + (o.truck ? -6 : 0), 10, o.truck ? 12 : 9, o.sd); }
     else if (o.type === 'cargo') drawCargo(o, sy);
     else drawPed(o.x, sy, o.col, o.anim, o.type === 'walker' && o.s === 0, o.z);
   }
@@ -3904,7 +4042,7 @@ function drawPlaque(u, i, x, y, w, h) {
 function drawMerchantBig(mx, my) {
   mx = Math.round(mx); my = Math.round(my);
   const S = (x, y, w, h, c) => R(mx + x * 2, my + y * 2, w * 2, h * 2, c);
-  const zk = clamp(((save.week || 1) - 2) / 5, 0, 1);   // Woche 3: ein bisschen blass … ab Woche 7 verfault
+  const zk = clamp(((save.week || 1) - 1) / 9, 0, 1);   // Woche 1 ganz normal, dann jede Woche ein Stück mehr Zombie, Woche 10 komplett verfault
   const skin = mixHex(PAL.skin, '#7a9a60', Math.min(1, zk * 1.2)), skinHi = mixHex('#f8d8b0', '#9ab080', Math.min(1, zk * 1.2)), shirt = mixHex('#f0f0e0', '#a8a090', zk), apron = mixHex('#3a8a4a', '#3a4a30', zk);
   const happy = ui.flash && ui.flash.ok && t - ui.flash.t < 0.8;
   const wave = Math.round(Math.sin(t * 3) * 1.5);
