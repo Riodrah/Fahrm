@@ -4022,14 +4022,23 @@ function drawUpIcon(id, cx, cy, lv, bg) {
       for (const wx of [tx + 1, tx + tw - 4]) { R(wx, cy + 4, 3, 3, PAL.tire); R(wx + (wf ? 0 : 2), cy + 4 + (wf ? 0 : 2), 1, 1, PAL.metal); }
     }
   } else if (id === 'tank') {
-    const w = 16 + lv * 4, h = 18 + lv * 4, x = cx - (w >> 1), y = cy - (h >> 1) + 2;
-    const pb = Math.floor(t * 5) % 2;
-    ob(x + 2, y - 4 - pb, w - 4, 4 + pb, PAL.grain); R(x + 3, y - 4 - pb, w - 6, 1, PAL.grainHi);
-    for (let k = 0; k < 4; k++) { const ph = (t * 1.6 + k / 4) % 1; R(cx - 1 + (k % 2) * 2, Math.round(y - 14 + ph * 10), 1, 2, k % 2 ? PAL.grainHi : PAL.grain); }
-    ob(x, y, w, h, T.c);
-    for (let r = y + 3; r < y + h; r += 4) R(x, r, w, 1, T.dk);
-    R(x + 1, y, 1, h, T.hi);
-    ob(cx - 2, y + h, 4, 3, T.dk);
+    // wie die Tank-Anzeige beim Ernten, aber in der Stufenfarbe; je Stufe größer und voller
+    const r = 11 + lv, ext = 3 + lv, y0 = cy + 3, level = 0.2 + 0.8 * lv / MAXLV;
+    const fillY = y0 + (r - 2) - level * (2 * (r - 2) + 1);
+    for (let k = 0; k < 4; k++) { const ph = (t * 1.6 + k / 4) % 1; R(cx - 1 + (k % 2) * 2, Math.round(y0 - r - 9 + ph * 10), 1, 2, k % 2 ? T.hi : T.c); }   // es rieselt rein
+    for (let y = -r; y <= r; y++) for (let x = -r - ext; x <= r + ext; x++) {
+      const d = Math.hypot(Math.max(0, Math.abs(x) - ext), y);
+      if (d > r + 0.4) continue;
+      const py = y0 + y, wave = Math.round(Math.sin(t * 4 + x * 0.5) * 0.6);
+      let c;
+      if (d > r - 0.6) c = PAL.out;
+      else if (d > r - 2) c = PAL.white;
+      else if (py > fillY + wave) c = py - fillY - wave < 1.5 ? T.hi : ((x + py) % 5 === 0 ? T.hi : (y > r * 0.5 ? T.dk : T.c));
+      else c = '#1e2226';
+      R(cx + x, py, 1, 1, c);
+    }
+    for (let a = 3.5; a < 4.4; a += 0.08) R(Math.round(cx - ext + Math.cos(a) * (r - 4)), Math.round(y0 + Math.sin(a) * (r - 4)), 1, 1, 'rgba(255,255,255,0.55)');   // Glanz
+    R(cx - ext, y0 - r + 4, ext * 2, 1, 'rgba(255,255,255,0.35)');
   } else if (id === 'grubber') {
     const n = 2 + lv, w = n * 8 + 4, x = cx - (w >> 1);
     ob(cx - 2, cy - 12, 4, 5, T.dk);
