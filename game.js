@@ -2892,23 +2892,23 @@ function npcRunOver() {
 // ---------- Hubschrauber: versperrt kurz die Sicht ----------
 const HELI = { tin: 1.5, tgo: 4.6, hov: 5.5, out: 2.8 };   // Scheinwerfer voraus, Anflug, 3 s Schweben, Abflug
 function startHeli() {
-  drv.heli = { t: 0, a0: rnd(0, 6.283), a1: rnd(0, 6.283), ph: rnd(0, 6), lp: rnd(0, 6) };
-  Snd.heli(HELI.tgo + HELI.hov + HELI.out);
+  drv.heli = { t: 0, a0: rnd(0, 6.283), a1: rnd(0, 6.283), ph: rnd(0, 6), lp: rnd(0, 6), hov: HELI.hov * rnd(1, 2) };   // bleibt mal kürzer, mal bis doppelt so lange
+  Snd.heli(HELI.tgo + drv.heli.hov + HELI.out);
 }
 function heliPos(h, tt) {   // Bildschirm-Position zur Zeit tt
   const cx = LW / 2, cy = LH * 0.45, Rr = Math.hypot(LW, LH) * 0.5 + 470, e = k => k * k * (3 - 2 * k);
   const hx = cx + Math.sin(tt * 0.85 + h.ph) * LW * 0.24, hy = cy + Math.sin(tt * 1.15 + h.ph * 2) * LH * 0.1;   // schwebt hin und her
   if (tt < HELI.tgo) { const k = e(clamp((tt - 0.4) / (HELI.tgo - 0.4), 0, 1)); return [cx + Math.cos(h.a0) * Rr * (1 - k) + (hx - cx) * k, cy + Math.sin(h.a0) * Rr * (1 - k) + (hy - cy) * k]; }
-  if (tt < HELI.tgo + HELI.hov) return [hx, hy];
-  const k = e(clamp((tt - HELI.tgo - HELI.hov) / HELI.out, 0, 1)); return [hx + Math.cos(h.a1) * Rr * k, hy + Math.sin(h.a1) * Rr * k];
+  if (tt < HELI.tgo + h.hov) return [hx, hy];
+  const k = e(clamp((tt - HELI.tgo - h.hov) / HELI.out, 0, 1)); return [hx + Math.cos(h.a1) * Rr * k, hy + Math.sin(h.a1) * Rr * k];
 }
 function drawHeli() {
   const h = drv.heli; if (!h) return;
   const [x, y] = heliPos(h, h.t), [x2, y2] = heliPos(h, h.t + 0.05);
   // Suchscheinwerfer: eilt voraus und tastet dabei selbst hin und her
-  const [fx, fy] = heliPos(h, Math.min(h.t + 1.6, HELI.tgo + HELI.hov + HELI.out));
+  const [fx, fy] = heliPos(h, Math.min(h.t + 1.6, HELI.tgo + h.hov + HELI.out));
   const lx = fx + Math.sin(h.t * 1.7 + h.lp) * 46 + Math.sin(h.t * 0.7) * 24, ly = fy + 20 + Math.cos(h.t * 1.3 + h.lp) * 44;
-  const fade = clamp(h.t / 0.5, 0, 1) * clamp((HELI.tgo + HELI.hov + HELI.out - h.t) / 0.6, 0, 1);
+  const fade = clamp(h.t / 0.5, 0, 1) * clamp((HELI.tgo + h.hov + HELI.out - h.t) / 0.6, 0, 1);
   g.save();
   g.globalAlpha = fade;
   const gr = g.createRadialGradient(lx, ly, 6, lx, ly, 84); gr.addColorStop(0, 'rgba(255,252,220,0.75)'); gr.addColorStop(0.55, 'rgba(255,246,190,0.4)'); gr.addColorStop(1, 'rgba(255,240,170,0)');
@@ -2972,7 +2972,7 @@ function drawHeli() {
   g.restore();
 }
 function carChaos(dt) {
-  if (drv.heli) { drv.heli.t += dt; shake = Math.max(shake, 0.06 * clamp((drv.heli.t - 2.2) / 1.5, 0, 1)); if (drv.heli.t > HELI.tgo + HELI.hov + HELI.out) drv.heli = null; }
+  if (drv.heli) { drv.heli.t += dt; shake = Math.max(shake, 0.06 * clamp((drv.heli.t - 2.2) / 1.5, 0, 1)); if (drv.heli.t > HELI.tgo + drv.heli.hov + HELI.out) drv.heli = null; }
   if (!(apoc() > 0)) return;
   for (const c of drv.obs) {
     if (!c.ghost || c.type !== 'car' || c.hit) continue;
