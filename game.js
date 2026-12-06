@@ -3982,14 +3982,16 @@ function drawGameOver() {
   R(0, 0, LW, LH, '#140404');
   for (let y = 0; y < LH; y += 6) R(0, y, LW, 1, '#200808');
   const k = Math.min(1, (t - gOver.t0) / 0.8), y0 = Math.round(LH * 0.3 - (1 - k) * 40);
-  const sc = Math.max(3, Math.min(6, Math.floor((LW - 16) / textW('GAME', 1))));
-  drawText('GAME', LW / 2 + (Math.random() < 0.05 ? 2 : 0), y0, sc, PAL.redHi, '#3a0000', 'center');
-  drawText('OVER', LW / 2 - (Math.random() < 0.05 ? 2 : 0), y0 + 8 * sc, sc, PAL.redHi, '#3a0000', 'center');
-  const y1 = y0 + 16 * sc + 18;
-  drawText('KEIN EINZIGER EURO', LW / 2, y1, 1, '#fff', PAL.out, 'center');
-  drawText('AM ZAHLTAG IN WOCHE ' + gOver.week, LW / 2, y1 + 12, 1, '#fff', PAL.out, 'center');
-  drawText('WERT: ' + gOver.total + ' €', LW / 2, y1 + 32, 2, PAL.y1, PAL.out, 'center');
-  if (t - overAt > 1.5 && Math.floor(t * 2) % 2 === 0) drawText('NOCHMAL VERSUCHEN', LW / 2, y1 + 60, 1, '#9fe08a', PAL.out, 'center');
+  const sc = Math.max(2, Math.min(6, Math.floor((LW - 24) / titleUnits('OVER'))));   // GAME OVER in Blutschrift
+  drawGameTitle(LW / 2, y0, sc, 'GAME');
+  drawGameTitle(LW / 2, y0 + 9 * sc + 14, sc, 'OVER');
+  const y1 = y0 + 18 * sc + 64;
+  { const wl = 'WERT: ' + gOver.total + ' €', pw = Math.max(190, textW(wl, 2) + 16); panel(Math.round((LW - pw) / 2), y1, pw, 38, UI_RED); drawText(wl, LW / 2, y1 + 12, 2, PAL.y1, PAL.out, 'center'); }   // Wert in roter Tafel wie am Tagesende
+  if (t - overAt > 1.5) {   // roter Knopf ganz unten
+    const lbl = 'NOCHMAL VERSUCHEN', ls = textW(lbl, 2) + 32 <= LW - 12 ? 2 : 1, bw = textW(lbl, ls) + 32, bh = 40, bx = Math.round((LW - bw) / 2), by = LH - safeB - bh - 6;
+    panel(bx, by, bw, bh);
+    drawText(lbl, LW / 2, by + Math.round((bh - 7 * ls) / 2), ls, PAL.y1, PAL.out, 'center');
+  }
 }
 function upgradeWorth() { let sum = 0; for (const u of UPG) for (let k = 0; k < save.up[u.id]; k++) sum += COST[k]; return sum; }
 function startFinale() {
