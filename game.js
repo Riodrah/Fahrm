@@ -2892,7 +2892,7 @@ function npcRunOver() {
 // ---------- Hubschrauber: versperrt kurz die Sicht ----------
 const HELI = { tin: 1.5, tgo: 4.6, hov: 5.5, out: 2.8 };   // Scheinwerfer voraus, Anflug, 3 s Schweben, Abflug
 function startHeli() {
-  drv.heli = { t: 0, a0: rnd(0, 6.283), a1: rnd(0, 6.283), ph: rnd(0, 6), lp: rnd(0, 6), hov: HELI.hov * rnd(1, 2) };   // bleibt mal kürzer, mal bis doppelt so lange
+  drv.heli = { t: 0, a0: rnd(0, 6.283), a1: rnd(0, 6.283), ph: rnd(0, 6), lp: rnd(0, 6), hov: HELI.hov * rnd(1, 1.4) };   // bleibt mal kürzer, mal etwas länger
   Snd.heli(HELI.tgo + drv.heli.hov + HELI.out);
 }
 function heliPos(h, tt) {   // Bildschirm-Position zur Zeit tt
