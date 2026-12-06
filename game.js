@@ -4395,9 +4395,6 @@ function drawPay() {
     if (age > 0.16 && age < 0.34) { const r = Math.round((age - 0.16) * 260); g.fillStyle = 'rgba(255,220,180,' + (0.5 * (1 - (age - 0.16) / 0.18)).toFixed(2) + ')'; g.fillRect(LW / 2 - r * 2, y0 + 50 - 1, r * 4, 2); }   // Staubstoß beim Aufschlag
   }
   for (const k of P.sparks) R(Math.round(k.x), Math.round(k.y), k.life > 0.3 ? 2 : 1, k.life > 0.3 ? 2 : 1, k.col);
-  if (P.done) {
-    if (P.earned <= 0 && P.final <= 0) drawText('KEIN KORN GELIEFERT', LW / 2, w.y + 82, 1, PAL.redHi, PAL.out, 'center');
-  }
 }
 function drawWeekend() {
   R(0, 0, LW, LH, '#1c1408');
