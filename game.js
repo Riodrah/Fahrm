@@ -63,6 +63,11 @@ function loadSave() {
   } catch (e) {}
   return { week: 1, money: 0, up: defUp() };
 }
+// frisch installierte App (allererster Start als App): alles von vorn – Woche 1, Tag 1, Highscore 0
+try {
+  const asApp = matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (asApp && !localStorage.getItem('fahrm_app_init2')) { localStorage.removeItem(SAVE_KEY); localStorage.removeItem('fahrm_highscore'); localStorage.setItem('fahrm_app_init2', '1'); }
+} catch (e) {}
 let save = loadSave();
 const storeSave = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
 // Fortsetzen mitten in der Woche: Wochenzustand + nächster Tag
@@ -80,11 +85,6 @@ const nextDay = () => { saveDay(dayIdx + 1); setupDay(dayIdx + 1); };
 // Highscore: bleibt auch bei einem neuen Spiel erhalten
 const HS_KEY = 'fahrm_highscore';
 const getHigh = () => parseInt(localStorage.getItem(HS_KEY) || '0', 10) || 0;
-// frisch installierte App (erster Start als App): Highscore beginnt bei 0
-try {
-  const asApp = matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  if (asApp && !localStorage.getItem('fahrm_app_init')) { localStorage.removeItem(HS_KEY); localStorage.setItem('fahrm_app_init', '1'); }
-} catch (e) {}
 const newGame = () => ({ week: 1, money: 0, up: defUp(), stones: [], finaleDone: false });
 const speedMul = () => 0.7 + 0.2 * save.up.tempo;
 // Woche 1–2 alles ruhig, 3–4 kippt es, ab Woche 5 volle Apokalypse
