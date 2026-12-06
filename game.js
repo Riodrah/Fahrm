@@ -238,13 +238,77 @@ function drawTitle(str, cx, y, sc, cols = TITLE_COLS) {
 }
 const TITLE_WHITE = ['#ffffff', '#ffffff', '#f4f4f4', '#e8e8e8', '#dcdcdc', '#cfcfcf', '#bcbcbc'];
 const TITLE_RED = ['#ff8a70', '#ff5a40', '#f03a28', '#e02a1a', '#c81e12', '#a8160c', '#861008'];
+// ---------- Titel-Schriftzug: eigene kantige Horror-Schrift mit Feuerverlauf, 3D-Kante, Glut und Blutstropfen ----------
+const TFONT = {
+  F: ['######', '######', '##....', '##....', '####..', '####..', '##....', '##....', '#.....'],
+  A: ['.####.', '######', '##..##', '##..##', '######', '######', '##..##', '##..##', '#....#'],
+  R: ['#####.', '######', '##..##', '##..##', '#####.', '####..', '##.##.', '##..##', '#....#'],
+  M: ['##...##', '###.###', '#######', '##.#.##', '##...##', '##...##', '##...##', '##...##', '#.....#'],
+  G: ['.#####', '######', '##....', '##....', '##.###', '##.###', '##..##', '######', '.####.'],
+  E: ['######', '######', '##....', '##....', '#####.', '#####.', '##....', '######', '######'],
+  D: ['#####.', '######', '##..##', '##..##', '##..##', '##..##', '##..##', '######', '#####.'],
+  O: ['.####.', '######', '##..##', '##..##', '##..##', '##..##', '##..##', '######', '.####.'],
+  N: ['##..##', '###.##', '######', '######', '##.###', '##..##', '##..##', '##..##', '#....#']
+};
+const TITLE_FIRE = ['#fffbe0', '#ffec90', '#ffcc48', '#ffa024', '#ff7414', '#f04a10', '#d02a0e', '#a8160a', '#780c06'];
+let TMASK = null;
+function titleMask() {
+  if (TMASK) return TMASK;
+  const px = [], set = new Set(); let x = 0;
+  for (const ch of 'FARMAGEDDON') {
+    const gl = TFONT[ch];
+    gl.forEach((row, y) => [...row].forEach((c, b) => { if (c === '#') { px.push([x + b, y]); set.add((x + b) + ',' + y); } }));
+    x += gl[0].length + 1;
+  }
+  const has = (a, b) => set.has(a + ',' + b);
+  TMASK = { px, w: x - 1, h: 9, has, bottoms: px.filter(([a, b]) => b >= 7 && !has(a, b + 1)) };
+  return TMASK;
+}
+const titleUnits = () => titleMask().w;   // Breite in Schrift-Pixeln (für die Skalierung)
 function drawGameTitle(cx, y, sc) {
-  const str = 'FARMAGEDDON', x = Math.round(cx - textW(str, sc) / 2);
-  glyphs(str, x, y + sc * 2, sc, '#3a0000');
+  const M = titleMask(), x0 = Math.round(cx - M.w * sc / 2);
+  y = Math.round(y);
+  const P = (ux, uy, c, ox = 0, oy = 0) => R(x0 + ux * sc + ox, y + uy * sc + oy, sc, sc, c);
+  // glühender Schein dahinter (pulsiert)
+  g.fillStyle = 'rgba(255,60,10,' + (0.05 + 0.025 * Math.sin(t * 3)).toFixed(3) + ')';
+  for (const [ux, uy] of M.px) g.fillRect(x0 + ux * sc - sc * 2, y + uy * sc - sc * 2, sc * 5, sc * 5);
+  // 3D-Kante nach rechts unten
+  const depth = Math.max(2, sc);
+  for (let d = depth; d >= 1; d--) for (const [ux, uy] of M.px) P(ux, uy, d === depth ? '#1a0000' : d > depth / 2 ? '#3a0402' : '#5a0806', d, d);
+  // schwarzer Rand
   const o = Math.max(1, sc >> 1);
-  for (const [ox, oy] of [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,1],[-1,1],[1,-1]]) glyphs(str, x + ox * o, y + oy * o, sc, PAL.out);
-  glyphs('F', x, y, sc, TITLE_WHITE);
-  glyphs('ARMAGEDDON', x + 6 * sc, y, sc, TITLE_RED);
+  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1]]) for (const [ux, uy] of M.px) P(ux, uy, PAL.out, ox * o, oy * o);
+  // Fläche mit Feuerverlauf, Glanzkante oben/links, Schatten rechts
+  const e = Math.max(1, sc >> 1);
+  for (const [ux, uy] of M.px) {
+    P(ux, uy, TITLE_FIRE[uy]);
+    const X = x0 + ux * sc, Y = y + uy * sc;
+    if (!M.has(ux, uy - 1)) R(X, Y, sc, e, 'rgba(255,255,235,0.55)');
+    if (!M.has(ux - 1, uy)) R(X, Y, e, sc, 'rgba(255,255,220,0.3)');
+    if (!M.has(ux + 1, uy)) R(X + sc - e, Y, e, sc, 'rgba(60,0,0,0.35)');
+  }
+  // heller Lichtstreif wandert ab und zu schräg drüber
+  const sw = ((t * 0.45) % 2.2) * (M.w + 20) - 10;
+  for (const [ux, uy] of M.px) { const d = ux + uy * 0.6 - sw; if (d > -1.5 && d < 1.5) P(ux, uy, 'rgba(255,255,255,' + (0.5 - Math.abs(d) * 0.3).toFixed(2) + ')'); }
+  // Risse
+  const c = Math.max(1, sc >> 1);
+  for (let k = 0; k < 22; k++) { const [ux, uy] = M.px[Math.floor(hash(k, 77) * M.px.length)]; R(x0 + ux * sc + Math.floor(hash(78, k) * (sc - c + 1)), y + uy * sc + Math.floor(hash(k, 79) * (sc - c + 1)), c, c, '#4a0604'); }
+  // Blut tropft unten raus
+  const dw = Math.max(1, sc - 1);
+  M.bottoms.forEach(([ux, uy], i) => {
+    if (hash(i, 31) > 0.42) return;
+    const ph = (t * (0.18 + hash(i, 32) * 0.15) + hash(i, 33)) % 1, max = (3 + hash(i, 34) * 6) * sc;
+    const X = x0 + ux * sc + ((sc - dw) >> 1), Y = y + (uy + 1) * sc;
+    const len = Math.round(ph < 0.75 ? max * ph / 0.75 : max);
+    if (len > 0) { R(X, Y, dw, len, '#8a0a06'); R(X, Y, 1, len, '#d02818'); R(X - (sc > 2 ? 1 : 0), Y + len - 1, dw + (sc > 2 ? 2 : 0), Math.max(2, sc - 1), '#8a0a06'); }
+    if (ph >= 0.75) { const fy = Y + max + Math.round(((ph - 0.75) / 0.25) ** 2 * 60); R(X, fy, dw, Math.max(2, sc), '#a00e08'); R(X, fy, 1, 1, '#ff5040'); }   // Tropfen fällt
+  });
+  // Glut steigt auf
+  for (let k = 0; k < 14; k++) {
+    const ph = (t * (0.3 + hash(k, 41) * 0.3) + hash(k, 42)) % 1;
+    const px = x0 + hash(43, k) * M.w * sc + Math.sin(ph * 7 + k) * 4, py = y - ph * 30;
+    R(Math.round(px), Math.round(py), ph < 0.5 ? 2 : 1, ph < 0.5 ? 2 : 1, ph < 0.4 ? '#ffe070' : ph < 0.75 ? '#ff8a30' : '#a03010');
+  }
 }
 // Knopf-Hintergrund färbt sich Woche für Woche von Grün über Orange zu Dunkelrot
 const UI_GREEN = ['#2f7034', '#28622c', '#215425', '#1a461e'],
@@ -3681,10 +3745,10 @@ function drawMenu() {
 function drawMenuInner() {
   R(0, 0, LW, LH, MENU_IMG.naturalWidth ? 'rgba(10,4,2,0.25)' : 'rgba(8,16,4,0.45)');
   const compact = LH < 320;
-  const sc = Math.max(2, Math.min(compact ? 4 : 5, Math.floor((LW - 14) / 66)));
+  const sc = Math.max(2, Math.min(compact ? 4 : 5, Math.floor((LW - 14) / (titleUnits() + 2))));
   let y = compact ? safeT + 8 : Math.max(safeT + 10, Math.round(LH * 0.1));
   drawGameTitle(LW / 2, y + Math.round(Math.sin(t * 2.5) * 2), sc);
-  y += 7 * sc + (compact ? 14 : 30);
+  y += 9 * sc + (compact ? 14 : 30);
   const hs = getHigh(), pw = Math.min(LW - 12, 150), ph = hs ? 43 : 31;
   { const bh0 = 34, by0 = LH - safeB - bh0 - 8, above = App.offer ? by0 - bh0 - 8 : by0; y = Math.max(y, above - 10 - ph); }   // unten über den Knöpfen
   panel((LW - pw) / 2, y, pw, ph);
