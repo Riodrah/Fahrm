@@ -3998,6 +3998,7 @@ function updatePay(dt) {
     if (P.phase === 1) { if (t - P.t1 > 0.5 / q) P.lift = Math.min(1, P.lift + dt * 1.6 * q); if (P.lift >= 1) { P.phase = 2; P.idx = 0; P.costs[0].t0 = t; Snd.ratchet && Snd.ratchet(); } }
     const c0 = P.phase === 2 ? P.costs[P.idx] : null;
     if (c0) {
+      if (!c0.stamped && t - c0.t0 > 0.16) { c0.stamped = true; shake = Math.max(shake, 0.35); Snd.crash(); vibrate(70); }
       if (t - c0.t0 > 0.9 / q && c0.out < c0.n && P.tilt >= 1) {   // erst wird geschraubt, dann fallen die Münzen einzeln
         P.outAcc += dt * (P.fast ? 60 : 7);
         while (P.outAcc >= 1 && c0.out < c0.n) {
@@ -4010,9 +4011,16 @@ function updatePay(dt) {
         }
       }
       if (c0.out >= c0.n && t - c0.endAt > 0.5 / q) {
-        if (P.idx < P.costs.length - 1) { P.idx++; P.costs[P.idx].t0 = t; P.outAcc = 0; Snd.buzz(); }
-        else if (!P.out.length && !P.done && !(P.tilt > 0)) { P.done = true; P.doneAt = t; P.shown = P.final; }
+        if (P.idx < P.costs.length - 1) { P.idx++; P.costs[P.idx].t0 = t; P.outAcc = 0; }
+        else if (!P.out.length && !(P.tilt > 0)) { P.phase = 3; P.shown = P.final; }   // alles bezahlt: Posten weg, Portemonnaie kommt groß zurück
       }
+    }
+    if (P.phase === 3) {
+      P.lift = Math.max(0, P.lift - dt * 1.8 * q); P.zoom = Math.min(1, (P.zoom || 0) + dt * 1.8 * q);
+      if (!P.done && P.zoom >= 1) { P.done = true; P.doneAt = t; P.pop = 1.6; Snd.kaching(); vibrate([30, 40, 60]);
+        for (let k = 0; k < 30; k++) { const a = rnd(0, Math.PI * 2), v = rnd(40, 120); P.sparks.push({ x: w.x, y: w.y - 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: rnd(0.5, 1.1), col: pick(['#fff6b0', PAL.y1, '#ffffff', '#9fe08a']) }); } }
+      P.pop = Math.max(0, P.pop - dt * 5);
+      for (let i = P.sparks.length - 1; i >= 0; i--) { const k = P.sparks[i]; k.x += k.vx * dt; k.y += k.vy * dt; k.vy += 160 * dt; if ((k.life -= dt) <= 0) P.sparks.splice(i, 1); }
     }
     for (let i = P.out.length - 1; i >= 0; i--) { const c = P.out[i]; c.t += dt; c.x += c.vx * dt; c.vy += 420 * dt; c.y += c.vy * dt; c.spin += dt * 12; if (c.y > LH + 20) P.out.splice(i, 1); }
     P.red = Math.max(0, (P.red || 0) - dt * 4);
@@ -4322,20 +4330,24 @@ function drawPay() {
   let y = safeT + 12;
   { const zs = Math.max(2, Math.min(4, Math.floor((LW - 24) / titleUnits('ZAHLTAG')))); drawGameTitle(LW / 2, Math.round(Math.max(safeT + 30, LH * 0.13)) - 4, zs, 'ZAHLTAG'); }   // in der blutigen Titel-Schrift
   // Kontostand groß unter dem Portemonnaie
-  const big = P.pop > 0.5 ? 5 : 4, col = P.red > 0.2 ? PAL.redHi : P.pop > 0.2 ? '#fff6b0' : PAL.y1, ky = w.y + 40;
+  const zb = Math.round((P.zoom || 0) * 14), big = P.pop > 0.5 || P.zoom >= 1 ? 5 : 4, col = P.red > 0.2 ? PAL.redHi : P.pop > 0.2 ? '#fff6b0' : PAL.y1, ky = w.y + 40 + zb;
   const txt = Math.floor(P.shown) + ' €', sc = Math.min(big, Math.max(2, Math.floor((LW - 12) / (textW(txt, 1) + 1))));
   drawText(txt, LW / 2, ky - (sc - 4) * 3, sc, col, PAL.y3, 'center');
   // Münzen hinter der Vorderseite, dann Portemonnaie
   for (const c of P.coins) drawCoin(c.x, c.y, c.spin);
   if (P.tilt > 0) { const e = P.tilt * P.tilt * (3 - 2 * P.tilt); g.save(); g.translate(w.x, w.y); g.rotate(e * WTILT); drawWallet(0, 0, P.bump, 1); g.restore(); }   // gekippt: Münzen fallen raus
+  else if (P.zoom > 0) { const z = 1 + 0.6 * P.zoom * P.zoom * (3 - 2 * P.zoom); g.save(); g.translate(w.x, w.y); g.scale(z, z); drawWallet(0, 0, P.bump, 1); g.restore(); }   // zum Schluss groß
   else drawWallet(w.x, w.y, P.bump, P.n ? P.landed / P.n : 0);
   for (const c of P.out || []) drawCoin(c.x, c.y, c.spin, Math.min(1, c.t * 2));   // verlorene Münzen laufen rot an
   if (P.phase === 2) {   // immer nur ein Kosten-Posten: großes Symbol, Blutschrift, Betrag
-    const c = P.costs[P.idx], age = t - c.t0, pop = Math.round(Math.max(0, 1 - age * 5) * 10), y0 = w.y + 106 + pop;
+    const c = P.costs[P.idx], age = t - c.t0, y0 = w.y + 106, sk = Math.max(0, 1 - age / 0.16), sz = 1 + sk * sk * 2.2;   // knallt wie ein Stempel aufs Bild
+    g.save(); g.translate(LW / 2, y0 + 50); g.scale(sz, sz); g.translate(-LW / 2, -(y0 + 50)); g.globalAlpha = 1 - sk * 0.6;
     if (c.icon === 'h') drawLostTrailer(LW / 2, y0 + 12); else drawWrench(LW / 2, y0 + 12, c.out < c.n ? age : -1);
     const ls = c.label.split('|'), sc = Math.max(1, Math.min(2, ...ls.map(l => Math.floor((LW - 16) / titleUnits(l)))));
     let ly = y0 + 44; for (const l of ls) { drawGameTitle(LW / 2, ly, sc, l, false); ly += 9 * sc + 6; }
     drawText('-' + Math.floor(c.eur * c.out / c.n) + ' €', LW / 2, ly + 6, 3, PAL.redHi, '#6a0c0c', 'center');   // dunkelrot hinterlegt wie der Kontostand
+    g.restore();
+    if (age > 0.16 && age < 0.34) { const r = Math.round((age - 0.16) * 260); g.fillStyle = 'rgba(255,220,180,' + (0.5 * (1 - (age - 0.16) / 0.18)).toFixed(2) + ')'; g.fillRect(LW / 2 - r * 2, y0 + 50 - 1, r * 4, 2); }   // Staubstoß beim Aufschlag
   }
   for (const k of P.sparks) R(Math.round(k.x), Math.round(k.y), k.life > 0.3 ? 2 : 1, k.life > 0.3 ? 2 : 1, k.col);
   if (P.done) {
