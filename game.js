@@ -954,14 +954,16 @@ function buildCombine(reelFrame, augerOut, hh, wf = 0, st = 0, blood = 0) {
     R(-hh, -27, 1, 6, PAL.g1); R(hh - 1, -27, 1, 6, PAL.g1);
   });
 }
-function buildTractor(impl, w, wf = 0, st = 0) {
+function buildTractor(impl, w, wf = 0, st = 0, bl = 0) {
   return sprCanvas(R => {
     if (impl === 'plow') {
       R(-1, 7, 2, 6, PAL.out);
       const sk = x => Math.round(x * PLOW_SKEW);   // Pflug hängt schräg hinter dem Trecker
       for (let x = -w - 1; x <= w; x++) R(x, 12 + sk(x), 1, 4, PAL.out);
       for (let x = -w; x < w; x++) R(x, 13 + sk(x), 1, 2, PAL.metal);
-      for (let x = -w; x <= w - 5; x += 8) { const y = 16 + sk(x + 2) + (((x + w) / 8) | 0) % 2 * 2; R(x - 1, y - 1, 7, 7, PAL.out); R(x, y, 5, 5, PAL.metalDk); R(x, y, 5, 1, PAL.metal); R(x + 1, y + 4, 4, 1, '#5a4226'); }
+      for (let x = -w; x <= w - 5; x += 8) { const y = 16 + sk(x + 2) + (((x + w) / 8) | 0) % 2 * 2; R(x - 1, y - 1, 7, 7, PAL.out); R(x, y, 5, 5, PAL.metalDk); R(x, y, 5, 1, PAL.metal); R(x + 1, y + 4, 4, 1, '#5a4226');
+        if (bl) { const o = ((x + w) / 8 | 0) % 3; R(x + o, y + 3, bl > 1 ? 3 : 2, 1, '#8a1414'); if (bl > 1) { R(x + o + 1, y + 2, 1, 1, '#c02020'); R(x + o + 1, y + 5, 1, 2, '#7a1010'); } } }   // nach Zombie: Pflugkörper blutverschmiert
+      if (bl) for (let x = -w; x < w; x++) if (hash(x, 7) < (bl > 1 ? 0.5 : 0.25)) R(x, 13 + sk(x) + (hash(x, 3) < 0.5 ? 0 : 1), 1, 1, hash(x, 9) < 0.5 ? '#a01818' : '#6a1010');
     } else if (impl === 'baler') {
       R(-1, 7, 2, 6, PAL.out);
       const bw = Math.max(10, w);
@@ -1389,7 +1391,7 @@ function updateField(dt, playing) {
     addFloat(cb.x, cb.y - 36, 'GUTEN MORGEN!', PAL.y1);
   }
   if (playing) updateFieldZombies(dt);
-  if (cb.kind === 'plow') plowWork(dt, fx, fy, rx, ry, playing);
+  if (cb.kind === 'plow') { if (cb.plowBlood > 0) cb.plowBlood -= dt; plowWork(dt, fx, fy, rx, ry, playing); }   // Blut am Pflug trocknet nach ein paar Sekunden ab
   else if (cb.kind === 'loader') { if (loaderWork(fx, fy, playing)) return; }
   else harvestWork(dt, fx, fy, rx, ry, playing);
   if (!playing || !cb.started) return;
@@ -1741,7 +1743,7 @@ function updateFieldZombies(dt) {
     const body = Math.abs(lx) < 11 && fw > -18 && fw < 16;
     if (cb.kind === 'plow') {
       const w = plowHalf(), bk = -fw - lx * PLOW_SKEW;
-      if (body || (Math.abs(lx) < w + 3 && bk > 8 && bk < 28)) { squashZombie(z); wk.seeds++; addFloat(z.x, z.y - 10, '+1', '#9fe08a', false, 'sprout'); Snd.pling(); }
+      if (body || (Math.abs(lx) < w + 3 && bk > 8 && bk < 28)) { squashZombie(z); cb.plowBlood = 4; wk.seeds++; addFloat(z.x, z.y - 10, '+1', '#9fe08a', false, 'sprout'); Snd.pling(); }
     } else if (cb.kind === 'combine') {
       const hh = headerHalf();
       const header = Math.abs(lx) < hh + 2 && fw > 14 && fw < 33;
@@ -3001,7 +3003,7 @@ function drawVehicle() {
   cb.lx = cb.x; cb.ly = cb.y;
   const wf = wheelFrame(cb.odo || 0), st = steerVis(cb, cb.a);
   let key, build;
-  if (cb.kind === 'plow') { const w = plowHalf(); key = 'p' + w; build = () => buildTractor('plow', w, wf, st); }
+  if (cb.kind === 'plow') { const w = plowHalf(), bl = cb.plowBlood > 1.5 ? 2 : cb.plowBlood > 0 ? 1 : 0; key = 'p' + w + 'b' + bl; build = () => buildTractor('plow', w, wf, st, bl); }
   else if (cb.kind === 'loader') { const im = cb.carry ? (cb.redBale ? 'loaderBaleRed' : 'loaderBale') : 'loader'; key = 'l' + (cb.carry ? 'b' : '') + (cb.carry && cb.redBale ? 'r' : ''); build = () => buildTractor(im, 0, wf, st); }
   else if (cb.kind === 'seeder') { const w = laneGap() / 2; key = 's' + w; build = () => buildTractor('seeder', w, wf, st); }
   else { const hh = headerHalf(), r = cb.reel, au = cb.unloading || cb.dump ? 1 : 0, bl = cb.blood ? 1 : 0; key = 'c' + r + au + hh + 'b' + bl; build = () => buildCombine(r, au, hh, wf, st, bl); }
