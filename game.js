@@ -1207,7 +1207,7 @@ function setupDay(i) {
   else if (m === 'drive') {
     resetDrive(); wk.costVeh = 0; drv.heli = null;
     // Hubschrauber: ab Woche 3 mit Glück jede zweite Fahrt, ab Woche 6 meist einmal, ab Woche 9 zwei- bis dreimal am Tag
-    const w = save.week || 1, r = Math.random(), n = w < 3 ? 0 : w < 6 ? (r < 0.5 ? 1 : 0) : w < 9 ? (r < 0.3 ? 2 : 1) : (r < 0.5 ? 3 : 2);
+    const w = save.week || 1, r = Math.random(), n = w < 3 ? 0 : w < 6 ? (r < 0.5 ? 1 : 0) : w < 9 ? (r < 0.3 ? 2 : 1) : (r < 0.7 ? 2 : 1);   // höchstens zweimal am Tag
     const a = ruralEnd() + 500, b = drv.D - 500;
     drv.heliAt = Array.from({ length: n }, (_, k) => a + (b - a) * (k + rnd(0.1, 0.9)) / n);
   }
@@ -1932,13 +1932,13 @@ function sowSeed() {
 }
 
 // ---------- DO: Lieferfahrt ----------
-const drv = { dist: 0, D: 5400, v: 75, px: 0, vx: 0, hist: [], trailers: 4, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
+const drv = { dist: 0, D: 7400, v: 75, px: 0, vx: 0, hist: [], trailers: 4, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
               nCar: 0, nDeer: 0, nPed: 0, nZebra: 0, nWalk: 0, cityTold: false };
 const CAR_COLS = ['#d23c3c', '#3c6ed2', '#e0e0e0', '#3a3a3a', '#e8c03a', '#3ca050', '#a050c0', '#e07a2a'];
 const SHIRTS = ['#d23c3c', '#3c6ed2', '#e8c03a', '#3ca050', '#a050c0', '#f0f0f0', '#e07a2a'];
-const ruralEnd = () => drv.D / 3;          // bis hier Feldweg über die Wiese
+const ruralEnd = () => 1800;          // bis hier Feldweg über die Wiese
 const RTAPER = 90;                           // Übergang Feldweg -> Landstraße
-const cityAt = () => drv.D * 2 / 3;          // ab hier Stadt
+const cityAt = () => 3700;   // Landstraße 1900, Stadt 3700 lang (doppelt so lang wie früher)          // ab hier Stadt
 const PY = () => Math.round(LH * 0.62);
 const scrY = wy => PY() - (wy - drv.dist);
 function roadGeom() { const RW = Math.min(156, LW - 36); return { x0: Math.round(LW / 2), RW, L: Math.round(LW / 2 - RW / 2), R: Math.round(LW / 2 + RW / 2) }; }
