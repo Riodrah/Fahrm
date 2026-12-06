@@ -3801,7 +3801,7 @@ function hudBox(x, y, icon, txt, alignRight) {
   const iw = icon === 'sprout' ? 7 : icon === 'bale' ? 7 : icon ? 5 : 0, tx = icon ? 5 + iw + 4 : 5;
   const w = tx + textW(txt, 2) + 9;
   const bx = alignRight === 'center' ? Math.round((LW - w) / 2) : alignRight ? LW - 4 - w : x;
-  panel(bx, y, w, 24);
+  panel(bx, y, w, 24, UI_RED);   // Anzeige-Kacheln immer dunkelrot
   if (icon === 'ear') drawEar(bx + 5, y + 7); else if (icon === 'sack') drawSack(bx + 5, y + 8); else if (icon === 'sprout') drawSprout(bx + 5, y + 8);
   else if (icon === 'bale') { R(bx + 3, y + 8, 8, 8, PAL.out); R(bx + 4, y + 9, 6, 6, '#e8c860'); R(bx + 4, y + 9, 6, 1, '#fff0a0'); R(bx + 4, y + 12, 6, 1, '#c9a040'); }
   drawText(txt, bx + tx, y + 5, 2, '#fff');
@@ -3813,8 +3813,8 @@ function drawHUD() {
   if (m === 'plow' || m === 'sow') {
     hudBox(4, top, 'sprout', String(wk.seeds));
     const plowed = cellCount(PLOWED) + cellCount(SPROUT), tot = COLS * ROWS;
-    const txt = m === 'plow' ? 'ACKER ' + Math.floor(100 * plowed / tot) + '%' : 'GESÄT ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, plowed)) + '%';
-    drawText(txt, LW - 6, top + 5, 2, '#fff', PAL.out, 'right');
+    const pct = m === 'plow' ? Math.floor(100 * plowed / tot) : Math.floor(100 * cellCount(SPROUT) / Math.max(1, plowed));
+    hudBox(0, top, null, pct + '%', true);   // nur der Prozentsatz, als Kachel rechts oben
   } else if (m === 'bale') {
     hudBox(4, top, 'bale', String(wk.balesDelivered));
     drawText('IM FELD: ' + wk.bales.length, 6, top + 29, 1, '#fff');
