@@ -2482,6 +2482,102 @@ function drawWreck(x, sy, sd, col, flat) {
   drawWreckSpr('wc' + col + v + (flat ? 'f' : ''), () => sprCanvas(Rr => wreckCarPx(Rr, col, v, flat)), x, sy, a);
   wreckDebris(x, sy, sd, 13, col);
 }
+// ---------- Überreste von Menschen, Zombies, Tieren und Zweirädern ----------
+// was überfahren wurde, damit die Überreste dazu passen
+const victim = o => o.bike ? { kind: 'moto', col: o.col, jc: o.jc, hc: o.hc }
+  : o.type === 'cyclist' ? { kind: 'cyclist', col: o.col, jc: o.jc }
+  : o.type === 'hare' ? { kind: 'hare', z: !!o.z }
+  : o.type === 'deer' ? { kind: 'deer', z: !!o.z }
+  : o.type === 'ped' || o.type === 'walker' ? { kind: 'ped', col: o.col, z: !!o.z } : {};
+// Zeichnen in 4 Lagen (liegt nach links/rechts, längs nach oben/unten), Ursprung Mitte
+function orientR(x, y, o) {
+  return (dx, dy, w, h, c) => {
+    if (o === 1) dx = -dx - w;
+    if (o >= 2) { [dx, dy, w, h] = [dy, dx, h, w]; if (o === 3) dy = -dy - h; }
+    R(x + dx, y + dy, w, h, c);
+  };
+}
+// unregelmäßige Blutlache
+function bloodPool(x, sy, sd, rx, ry, dark) {
+  const c1 = dark ? '#3a0a06' : '#5a0a0a', c2 = dark ? '#5a1408' : '#9a1616';
+  R(x - rx, sy - ry + 1, 2 * rx, 2 * ry - 2, c1); R(x - rx + 2, sy - ry, 2 * rx - 4, 2 * ry, c1);
+  R(x - rx + 1, sy - ry + 2, 2 * rx - 2, 2 * ry - 4, c2);
+  for (let k = 0; k < 7; k++) { const a = hash(sd, k + 60) * 6.283, d = Math.max(rx, ry) + 1 + hash(k, sd + 61) * 4; R(Math.round(x + Math.cos(a) * d), Math.round(sy + Math.sin(a) * d * ry / rx), k & 1 ? 1 : 2, 1, k % 3 ? c1 : c2); }
+  R(x - 2, sy - 1, 2, 1, dark ? '#7a2a10' : '#e04848');   // Glanz
+}
+function drawRemains(sp, sy) {
+  const x = Math.round(sp.x), y = Math.round(sy), sd = sp.seed | 0, o = sd % 4;
+  if (sp.kind === 'ped') {
+    const z = sp.z, skin = z ? '#8aa070' : PAL.skin, col = sp.col || '#888';
+    bloodPool(x, y, sd, 8, 6, z);
+    const P = orientR(x, y, o);
+    P(-8, -3, 5, 3, PAL.out); P(-8, 1, 5, 3, PAL.out);                                     // Beine (eins angewinkelt)
+    P(-7, -2, 4, 1, '#2a2a40'); P(-7, 2, 3, 1, '#2a2a40'); P(-5, 3, 1, 1, '#2a2a40'); P(-8, -2, 1, 1, '#141414'); P(-5, 3, 1, 1, '#141414');
+    P(-3, -3, 7, 7, PAL.out); P(-2, -2, 5, 5, col); P(-2, -2, 5, 1, 'rgba(255,255,255,0.25)');   // Oberkörper
+    P(-1, -6, 3, 4, PAL.out); P(0, -5, 1, 3, col); P(0, -6, 1, 1, skin);                   // Arm ausgestreckt
+    P(1, 3, 4, 3, PAL.out); P(2, 4, 2, 1, col); P(4, 4, 1, 1, skin);
+    P(3, -2, 5, 5, PAL.out); P(4, -1, 3, 3, skin);                                         // Kopf
+    if (z) {
+      P(5, -1, 1, 1, '#ff2020'); P(4, 1, 2, 1, '#5a1010'); P(-1, 0, 2, 2, '#5a1010'); P(1, -1, 1, 3, '#d8d0b8');   // Auge, Wunde, Rippe
+      P(-11, 5, 4, 1, PAL.out); P(-10, 5, 3, 1, skin); P(-11, 5, 1, 1, '#5a1010');          // abgerissener Arm daneben
+      P(7, 3, 2, 1, '#5a7a30'); P(-4, -5, 1, 1, '#5a7a30');                                 // grüner Schleim
+    } else { P(6, -1, 1, 3, '#5a3618'); P(4, 0, 1, 1, '#a06048'); }                        // Haare
+    return;
+  }
+  if (sp.kind === 'hare') {
+    const z = sp.z, fur = z ? '#6a7458' : '#9a8468', belly = z ? '#8a1818' : '#c8b494';
+    bloodPool(x, y, sd, 5, 4, false);
+    const P = orientR(x, y, o & 1);
+    P(-4, -2, 8, 5, PAL.out); P(-3, -1, 6, 3, fur); P(-3, 1, 6, 1, belly);                 // auf der Seite
+    P(3, -2, 4, 4, PAL.out); P(4, -1, 2, 2, fur); P(5, -1, 1, 1, z ? '#ff2020' : PAL.out);
+    P(6, -3, 4, 1, PAL.out); P(7, -2, 3, 1, '#b8a080');                                    // Ohren flach
+    P(-2, 3, 1, 2, PAL.out); P(1, 3, 1, 2, PAL.out); P(-5, -1, 2, 2, '#fff');                // Läufe, Puschel
+    if (z) { P(-1, -1, 2, 2, '#d8d0b8'); P(0, 0, 1, 1, '#5a1010'); }
+    return;
+  }
+  if (sp.kind === 'deer') {
+    const z = sp.z, fur = z ? '#6a6450' : '#a0682e';
+    bloodPool(x, y, sd, 11, 6, false);
+    const P = orientR(x, y, o & 1);
+    for (const lx of [-5, -3, 3, 5]) { P(lx, 2, 1, 5, PAL.out); P(lx, 6, 1, 1, '#2a2a2a'); }   // Beine stehen ab
+    P(-7, -4, 14, 7, PAL.out); P(-6, -3, 12, 5, fur); P(-6, 1, 12, 1, z ? '#8a1818' : '#c89a60'); P(-6, -3, 12, 1, 'rgba(255,255,255,0.18)');
+    P(6, -6, 6, 5, PAL.out); P(7, -5, 4, 3, fur); P(10, -4, 1, 1, PAL.out); P(9, -5, 1, 1, z ? '#ff2020' : PAL.out);   // Kopf
+    P(7, -8, 1, 2, '#6a4020'); P(9, -8, 1, 2, '#6a4020'); P(6, -8, 1, 1, '#6a4020');                                   // Geweih
+    P(-8, -2, 1, 2, '#fff');
+    if (z) { for (const rx of [-3, -1, 1, 3]) P(rx, -3, 1, 4, '#d8d0b8'); P(-5, -2, 2, 2, '#5a1010'); }
+    else P(-1, -2, 3, 2, '#7a1010');   // Wunde
+    return;
+  }
+  if (sp.kind === 'cyclist') {
+    bloodPool(x + 4, y + 2, sd, 7, 5, false);
+    const P = orientR(x, y, o & 1);
+    const ring = (cx, cy, w, h) => { P(cx, cy, w, 1, '#2a2a2a'); P(cx, cy + h - 1, w, 1, '#2a2a2a'); P(cx, cy, 1, h, '#2a2a2a'); P(cx + w - 1, cy, 1, h, '#2a2a2a'); };
+    ring(-12, -4, 6, 6); ring(-5, -6, 7, 4);                                               // Räder, eins verbogen (8er)
+    P(-9, -2, 6, 1, sp.col || '#c03028'); P(-4, -3, 1, 2, sp.col || '#c03028'); P(-7, -5, 3, 1, PAL.metal);   // Rahmen geknickt, Lenker
+    P(-11, 3, 2, 1, PAL.metal);                                                             // Pedal abgebrochen
+    P(1, -1, 6, 6, PAL.out); P(2, 0, 4, 4, sp.jc || '#3c6ed2');                             // Fahrer
+    P(6, 0, 4, 4, PAL.out); P(7, 1, 2, 2, '#f0c8a0'); P(7, 1, 2, 1, '#e03030');              // Kopf mit Helm
+    P(2, 5, 1, 3, '#2a2a40'); P(4, 5, 1, 2, '#2a2a40'); P(1, -3, 1, 2, '#f0c8a0');
+    return;
+  }
+  if (sp.kind === 'moto') {
+    const P = orientR(x, y, o & 1), col = sp.col || '#202020';
+    for (let k = 0; k < 18; k++) P(-14 - k, -1 + (k >> 3), 1, 1, k & 1 ? 'rgba(20,20,20,0.5)' : 'rgba(40,40,40,0.4)');   // Schleifspur
+    for (let k = 0; k < 5; k++) P(-12 + k * 2 + Math.round(hash(sd, k) * 2), 3 + Math.round(hash(k, sd) * 3), 1, 1, '#e8a020');   // Funkenreste/Splitter
+    P(-13, -3, 5, 5, PAL.out); P(-12, -2, 3, 3, '#2a2a2a'); P(-11, -1, 1, 1, PAL.metal);      // Hinterrad
+    P(-1, -3, 5, 5, PAL.out); P(0, -2, 3, 3, '#2a2a2a'); P(1, -1, 1, 1, PAL.metal);           // Vorderrad
+    P(-9, -3, 9, 4, PAL.out); P(-8, -2, 7, 2, col); P(-6, -2, 3, 1, shadeCol(col, 1.3));      // Rahmen, Tank
+    P(-7, 1, 4, 1, PAL.metal); P(-9, 1, 2, 1, '#9a9a9a');                                    // Auspuff
+    P(1, -5, 1, 2, PAL.metal); P(3, -1, 1, 1, '#fff6b0'); P(-10, -3, 1, 1, '#4a1010');        // Lenker verbogen, Lichter
+    bloodPool(x + 8, y + 4, sd, 5, 4, false);
+    const Q = orientR(x + 9, y + 4, (o >> 1) & 1);                                           // Fahrer etwas weggeschleudert
+    Q(-3, -3, 6, 6, PAL.out); Q(-2, -2, 4, 4, sp.jc || '#202020');
+    Q(2, -2, 4, 4, PAL.out); Q(3, -1, 2, 2, sp.hc || '#d02020');
+    Q(-5, -2, 3, 1, '#2a2a40'); Q(-5, 1, 2, 1, '#2a2a40');
+    return;
+  }
+  drawSplat(x, y, sd);
+}
 function drawSplat(x, sy, sd) {
   x = Math.round(x); sy = Math.round(sy);
   const c1 = '#6a0c0c', c2 = '#b41c1c', c3 = '#e04848';
@@ -2499,7 +2595,7 @@ function rageSmash(o) {
   drv.rage = Math.max(0, drv.rage - rageCost(o)); o.dead = true;
   const car = o.type === 'car', tree = o.type === 'tree', sy = scrY(o.wy);
   const wreck = o.type === 'wreck';
-  drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0, car: car || wreck ? o.col : null, tree, truck: !!o.truck, semi: !!o.semi, flat: wreck });
+  drv.splats.push(Object.assign({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0, car: (car && !o.bike) || wreck ? o.col : null, tree, truck: !!o.truck, semi: !!o.semi, flat: wreck }, victim(o)));
   const cols = car || wreck ? [o.col, PAL.metal, '#ffb030', '#ff6020', PAL.glassHi] : tree ? ['#2f7a2a', '#4fa040', '#1e4a1a', '#8a5a2a'] : ['#b41c1c', '#e04848', '#6a0c0c', '#ff9a30'];
   for (let j = 0; j < (car ? 26 : 16); j++) parts.push({ x: o.x + rnd(-4, 4), y: sy + rnd(-4, 4), vx: rnd(-60, 60), vy: rnd(-60, 60), life: rnd(0.3, 0.8), col: pick(cols), screen: true });
   if (car || wreck) { Snd.crash(); shake = 0.35; vibrate([40, 30, 60]); } else { shake = 0.15; vibrate(50); }
@@ -2515,7 +2611,7 @@ function npcRunOver() {
       const hw = c.bike ? 3 : c.truck ? 9 : 7, hh = c.bike ? 9 : c.truck ? truckHH(c) : 12;
       if (Math.abs(c.x - v.x) >= hw + 3 || Math.abs(c.wy - v.wy) >= hh + 3) continue;
       v.dead = true;
-      drv.splats.push({ x: v.x, wy: v.wy, seed: (Math.random() * 1000) | 0 });
+      drv.splats.push(Object.assign({ x: v.x, wy: v.wy, seed: (Math.random() * 1000) | 0 }, victim(v)));
       const sy = scrY(v.wy);
       for (let j = 0; j < 12; j++) parts.push({ x: v.x + rnd(-3, 3), y: sy + rnd(-3, 3), vx: rnd(-40, 40), vy: rnd(-40, 40), life: rnd(0.3, 0.6), col: pick(['#b41c1c', '#e04848', '#6a0c0c']), screen: true });
       if (sy > -20 && sy < LH + 20) Snd.splat();
@@ -2583,7 +2679,7 @@ function drawCargo(o, sy) {
   g.restore();
 }
 function carCrash(o) {
-  if (o.bike) { o.dead = true; o.type = 'gone'; drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 }); return; }
+  if (o.bike) { o.dead = true; o.type = 'gone'; drv.splats.push(Object.assign({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 }, victim(o))); return; }
   const lane = laneOf(o.x);
   Object.assign(o, { type: 'wreck', lane, to: lane, s: 0, vx: 0, ghost: false, sd: (Math.random() * 999) | 0, rot: rnd(-0.6, 0.6), flash: 0 });
 }
@@ -2596,7 +2692,7 @@ function runOver(o) {
     return;
   }
   o.dead = true;
-  drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 });
+  drv.splats.push(Object.assign({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 }, victim(o)));
   for (let j = 0; j < 14; j++) parts.push({ x: o.x + rnd(-3, 3), y: scrY(o.wy) + rnd(-3, 3), vx: rnd(-45, 45), vy: rnd(-45, 45), life: rnd(0.3, 0.7), col: pick(['#b41c1c', '#e04848', '#6a0c0c']), screen: true });
   Snd.splat(); vibrate(50); shake = 0.15;
   addFloat(o.x, o.wy + 12, 'PLATSCH!', '#e04848');
@@ -2622,13 +2718,13 @@ function cyclistAI(o, dt) {
 // Radfahrer erwischt: kein Schaden, aber +3 Road Rage (nicht über das Maximum)
 function softSplat(o) {
   o.dead = true;
-  drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 });
+  drv.splats.push(Object.assign({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 }, victim(o)));
   const sy = scrY(o.wy);
   for (let j = 0; j < 14; j++) parts.push({ x: o.x + rnd(-3, 3), y: sy + rnd(-3, 3), vx: rnd(-50, 50), vy: rnd(-50, 50), life: rnd(0.3, 0.7), col: pick(['#b41c1c', '#e04848', '#6a0c0c']), screen: true });
   Snd.splat(); vibrate(30); shake = Math.max(shake, 0.1);
 }
 function cyclistSplat(o) {
-  drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 });
+  drv.splats.push(Object.assign({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 }, victim(o)));
   const sy = scrY(o.wy);
   for (let j = 0; j < 18; j++) parts.push({ x: o.x + rnd(-3, 3), y: sy + rnd(-3, 3), vx: rnd(-60, 60), vy: rnd(-60, 60), life: rnd(0.3, 0.8), col: pick(['#b41c1c', '#e04848', '#6a0c0c', PAL.metal, o.col]), screen: true });
   const before = drv.rage; drv.rage = Math.min(rageMax(), drv.rage + 3);
@@ -3318,7 +3414,7 @@ function drawDriveWorld() {
     }
   }
   // rote Pfützen von Überfahrenem
-  for (const sp of drv.splats) { const sy = scrY(sp.wy); if (sy > -20 && sy < LH + 20) { if (sp.car && sp.truck) drawTruckWreck(sp.x, sy, sp.seed, sp.car, sp.semi); else if (sp.car) drawWreck(sp.x, sy, sp.seed, sp.car, sp.flat); else if (sp.tree) drawStump(sp.x, sy, sp.seed); else drawSplat(sp.x, sy, sp.seed); } }
+  for (const sp of drv.splats) { const sy = scrY(sp.wy); if (sy > -20 && sy < LH + 20) { if (sp.car && sp.truck) drawTruckWreck(sp.x, sy, sp.seed, sp.car, sp.semi); else if (sp.car) drawWreck(sp.x, sy, sp.seed, sp.car, sp.flat); else if (sp.tree) drawStump(sp.x, sy, sp.seed); else drawRemains(sp, sy); } }
   // Apokalypse: Risse und Schlaglöcher im Asphalt
   if (apoc() > 0) for (let k = Math.floor(wBot / 24); k <= Math.ceil(wTop / 24); k++) {
     const wy = k * 24, sy = Math.round(scrY(wy));
