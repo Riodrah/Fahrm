@@ -1008,6 +1008,9 @@ function buildTractor(impl, w, wf = 0, st = 0, bl = 0) {
       R(-w - 1, 11, 2 * w + 2, 12, PAL.out); R(-w, 12, 2 * w, 10, '#2f5fa0'); R(-w, 12, 2 * w, 1, '#5a8ad0');
       for (let x = -w + 2; x < w - 3; x += 8) { R(x, 14, 4, 3, '#7fb0e8'); R(x, 14, 4, 1, '#c8e0ff'); }
       for (let x = -w + 4; x < w; x += 8) { R(x - 1, 22, 2, 3, PAL.out); R(x, 22, 1, 2, PAL.metal); }
+      if (w > 28) for (const hx of [-14, 14]) { R(hx, 11, 1, 12, PAL.out); R(hx + (hx < 0 ? -2 : 1), 16, 2, 3, PAL.metal); }   // Klappgelenke: breite Maschinen haben Seitenflügel
+      if (w > 40) for (const hx of [-30, 30]) { R(hx, 11, 1, 12, PAL.out); R(hx + (hx < 0 ? -2 : 1), 16, 2, 3, PAL.metal); }
+      R(-w - 2, 13, 2, 8, '#e04020'); R(w, 13, 2, 8, '#e04020');   // Warnmarkierung an den Enden
     }
     // Hinterräder
     R(-14, -3, 7, 14, PAL.out); R(7, -3, 7, 14, PAL.out);
@@ -1028,7 +1031,7 @@ const SPRITES = {};
 function getSet(key, build) { if (!SPRITES[key]) SPRITES[key] = rotSet(build()); return SPRITES[key]; }
 const combineSet = (reel, auger, wf = 0) => { const hh = headerHalf(); return getSet('c' + reel + auger + hh + '_' + wf, () => buildCombine(reel, auger, hh, wf)); };
 const plowSet = (wf = 0) => { const w = plowHalf(); return getSet('p' + w + '_' + wf, () => buildTractor('plow', w, wf)); };
-const seederSet = (wf = 0) => { const w = laneGap() / 2; return getSet('s_' + w + '_' + wf, () => buildTractor('seeder', w, wf)); };
+const seederSet = (wf = 0) => { const w = Math.min(61, seedR()); return getSet('s_' + w + '_' + wf, () => buildTractor('seeder', w, wf)); };
 const tractorSet = (wf = 0) => getSet('t_' + wf, () => buildTractor('none', 0, wf));
 function buildWagon(wf, lvl = 4) {
   return sprCanvas(R => {
@@ -3067,7 +3070,7 @@ function drawVehicle() {
   const gl = goreLv();
   if (cb.kind === 'plow') { const w = plowHalf(), bl = cb.plowBlood > 1.5 ? 2 : cb.plowBlood > 0 ? 1 : 0; key = 'p' + w + 'b' + bl; build = () => buildTractor('plow', w, wf, st, bl); }
   else if (cb.kind === 'loader') { const im = cb.carry ? (cb.redBale ? 'loaderBaleRed' : 'loaderBale') : 'loader'; key = 'l' + (cb.carry ? 'b' : '') + (cb.carry && cb.redBale ? 'r' : ''); build = () => buildTractor(im, 0, wf, st); }
-  else if (cb.kind === 'seeder') { const w = laneGap() / 2; key = 's' + w; build = () => buildTractor('seeder', w, wf, st); }
+  else if (cb.kind === 'seeder') { const w = Math.min(61, seedR()); key = 's' + w; build = () => buildTractor('seeder', w, wf, st); }
   else { const hh = headerHalf(), r = cb.reel, au = cb.unloading || cb.dump ? 1 : 0, bl = cb.blood ? 1 : 0; key = 'c' + r + au + hh + 'b' + bl; build = () => buildCombine(r, au, hh, wf, st, bl); }
   const s = rotFine(key + '_' + wf + '_' + st + 'g' + gl, () => goreify(build(), gl), cb.a);
   const x = Math.round(cb.x) - RSPR / 2, y = Math.round(cb.y) - RSPR / 2;
