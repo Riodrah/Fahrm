@@ -2145,7 +2145,7 @@ function updateDrive(dt) {
     }
     // Radfahrer in der Stadt: fahren am Fahrbahnrand oder auf dem Gehweg, wechseln ab und zu, auch mal gegen den Verkehr
     if (city && (drv.nCyc -= step) <= 0) {
-      drv.nCyc = rnd(220, 420) / diff;
+      drv.nCyc = rnd(340, 640) / diff;
       const opp = Math.random() < 0.35, walk = Math.random() < 0.25;
       const ex = opp ? (walk ? L - 7 : L + 5) : (walk ? Rr + 6 : Rr - 5);
       { const n = 2 + ((Math.random() * 3) | 0), sp = opp ? -rnd(25, 40) : rnd(28, 42), wy0 = ahead + rnd(0, 40);   // nie allein: 2–4 hintereinander
@@ -2153,7 +2153,7 @@ function updateDrive(dt) {
     }
     // einzelne Radfahrer, die schräg quer über die Straße ziehen (Stadt und Landstraße)
     if (roadOK && (drv.nCycX = (drv.nCycX ?? rnd(200, 500)) - step) <= 0) {
-      drv.nCycX = rnd(380, 720);
+      drv.nCycX = rnd(600, 1100);
       const d = Math.random() < 0.5 ? 1 : -1;
       drv.obs.push({ type: 'cyclist', cross: d, x: d > 0 ? L - 16 : Rr + 16, wy: ahead + rnd(10, 60), s: rnd(-8, 22), vx: d * rnd(26, 40), col: pick(CAR_COLS), jc: pick(SHIRTS), dir: 1, wob: 0 });
     }
@@ -2161,7 +2161,7 @@ function updateDrive(dt) {
     if (roadOK && !drv.heli && drv.heliAt && drv.heliAt.length && drv.dist >= drv.heliAt[0]) { drv.heliAt.shift(); startHeli(); }
     // Landstraße: kleine Grüppchen (2–4) am Fahrbahnrand, manchmal im Gegenverkehr
     if (!city && roadOK && (drv.nCycL = (drv.nCycL ?? rnd(150, 400)) - step) <= 0) {
-      drv.nCycL = rnd(420, 800);
+      drv.nCycL = rnd(650, 1200);
       const r = Math.random(), n = r < 0.5 ? 2 : r < 0.8 ? 3 : 4, opp = Math.random() < 0.3, sp = rnd(28, 40), wy0 = ahead + rnd(10, 40);
       for (let k = 0; k < n; k++) {
         const ex = opp ? L + 5 : Rr - 5;
@@ -2170,7 +2170,7 @@ function updateDrive(dt) {
     }
     // Rennrad-Gruppen (2–10): fahren paarweise versetzt am rechten Fahrbahnrand, langsamer als der Trecker
     if (roadOK && (drv.nCycG = (drv.nCycG ?? rnd(500, 1100)) - step) <= 0) {
-      drv.nCycG = rnd(1300, 2400);
+      drv.nCycG = rnd(1900, 3400);
       const n = 2 + ((Math.random() * 9) | 0), sp = rnd(32, 42), wy0 = ahead + 30, kit = pick(SHIRTS), bike = pick(CAR_COLS);
       for (let k = 0; k < n; k++) {
         const ex = Rr - (k % 2 ? 10 : 4);
@@ -2189,7 +2189,7 @@ function updateDrive(dt) {
     if (city && (drv.nZebra -= step) <= 0) {
       drv.nZebra = rnd(320, 460);
       const zy = ahead + 80; drv.zebras.push(zy);
-      if (Math.random() < 0.6) { const d = Math.random() < 0.5 ? 1 : -1; drv.obs.push({ type: 'cyclist', cross: d, x: d > 0 ? L - 16 : Rr + 16, wy: zy + rnd(-3, 3), s: 0, vx: d * rnd(30, 44), col: pick(CAR_COLS), jc: pick(SHIRTS), dir: 1, wob: 0 }); }   // Radfahrer quert auf dem Zebrastreifen
+      if (Math.random() < 0.4) { const d = Math.random() < 0.5 ? 1 : -1; drv.obs.push({ type: 'cyclist', cross: d, x: d > 0 ? L - 16 : Rr + 16, wy: zy + rnd(-3, 3), s: 0, vx: d * rnd(30, 44), col: pick(CAR_COLS), jc: pick(SHIRTS), dir: 1, wob: 0 }); }   // Radfahrer quert auf dem Zebrastreifen
       const n = 2 + ((Math.random() * 3) | 0);
       for (let k = 0; k < n; k++) { const fromL = Math.random() < 0.5, z = Math.random() < apoc() * 0.9 * zEase(); drv.obs.push({ type: 'ped', x: (fromL ? L - 12 : Rr + 12) + (fromL ? -1 : 1) * k * 10, wy: zy + rnd(-4, 4), s: 0, vx: (fromL ? 1 : -1) * (z ? rnd(26, 40) : rnd(14, 22)), col: z ? pick(ZCLOTH) : pick(SHIRTS), dir: fromL ? 1 : -1, z, sd: (Math.random() * 99) | 0 }); }
     }
@@ -2890,7 +2890,7 @@ function npcRunOver() {
 }
 // Apokalypse: Geisterfahrer schlingern und hupen; stoßen zwei Autos zusammen, bleiben beide als (oft brennende) Wracks liegen
 // ---------- Hubschrauber: versperrt kurz die Sicht ----------
-const HELI = { tin: 1.5, tgo: 4.6, hov: 5.5, out: 2.8 };   // Scheinwerfer voraus, Anflug, 3 s Schweben, Abflug
+const HELI = { tin: 1.5, tgo: 4, hov: 4, out: 2.4 };   // Scheinwerfer voraus, Anflug, 3 s Schweben, Abflug
 function startHeli() {
   drv.heli = { t: 0, a0: rnd(0, 6.283), a1: rnd(0, 6.283), ph: rnd(0, 6), lp: rnd(0, 6), hov: HELI.hov * rnd(1, 1.4) };   // bleibt mal kürzer, mal etwas länger
   Snd.heli(HELI.tgo + drv.heli.hov + HELI.out);
