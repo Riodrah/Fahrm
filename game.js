@@ -126,7 +126,7 @@ const softTarget = o => o.type === 'ped' || o.type === 'hare' || o.type === 'dee
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
 const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
 const baleEur = () => BALE_BONUS;
-const dayLen = () => GAME_TIME * (DAY_END - startHour()) / (DAY_END - DAY_START) * (mode() === 'plow' || mode() === 'harvest' ? 0.85 : 1);   // Pflügen und Ernten: Tag etwas kürzer       // Road Rage: so viele Sachen darf man plattfahren
+const dayLen = () => GAME_TIME * (DAY_END - startHour()) / (DAY_END - DAY_START) * (mode() === 'plow' || mode() === 'harvest' ? 0.85 : mode() === 'bale' ? 0.6 : 1);   // Pflügen und Ernten: Tag etwas kürzer, Ballen deutlich kürzer       // Road Rage: so viele Sachen darf man plattfahren
 
 // ---------- 16-Bit-Palette ----------
 const PAL = {
@@ -1201,6 +1201,7 @@ function setupDay(i) {
     drawField(); placeVehicle('loader', true); cb.carry = false;
     buildSowPath(laneGap(), false, true); const p0 = sowPos(0);
     Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: Math.min(125, sow.len / baleTime() * 0.85), odo: 0, home: null, made: 0, gore: 0 });
+    time = wk.baleLen = Math.max(time, sow.len / baler.speed + 22);   // aber immer genug Zeit, dass die Presse durchkommt und man die letzten Ballen holen kann
     wk.baleEnd = null; wk.baleFull = false; wk.bales = []; wk.balesDelivered = 0; baler.parked = false;
     trailers = Array.from({ length: 1 + (save.up.ballen || 0) }, (_, k) => ({ x: TRAIN_X, y: trainY(k), fill: 0, head: k === 0, bales: 0 }));
     preloadSets('loader');
@@ -3011,7 +3012,7 @@ function dayPlay() {
     return L.p0 + (0.96 - L.p0) * (1 - Math.exp(-L.t / 5)); }   // Heimfahrt: Zeit läuft weiter, Vorspulen erst in der Scheune
   if (m === 'drive') return drv.turn ? drv.turn.p0 + (1 - drv.turn.p0) * Math.min(1, drv.turn.t / 2) : (drv.outro ? 13 / 16 + 3 / 16 * clamp((drv.dist - drv.D) / FAB_OFF, 0, 1) : clamp(drv.dist / drv.D, 0, 1) * 13 / 16);
   if (cb.home && (m === 'plow' || m === 'harvest' || m === 'bale')) return cb.home.p0 + (1 - cb.home.p0) * Math.min(1, cb.home.t / 0.6);
-  if (m === 'plow' || m === 'harvest' || m === 'bale') return clamp(1 - time / dayLen(), 0, 1);
+  if (m === 'plow' || m === 'harvest' || m === 'bale') return clamp(1 - time / (m === 'bale' && wk.baleLen ? wk.baleLen : dayLen()), 0, 1);
   return 0.4;
 }
 function skyColor(p) {
