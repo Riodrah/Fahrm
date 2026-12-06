@@ -19,7 +19,7 @@ const PLOW_SKEW = 0.34;                              // Schräglage des Pflugs
 const BALE_TIME = 30, BALE_BONUS = 50, BALES_PER_TRAILER = 4;   // Freitag: Stroh pressen
 const SEED_R = 29, LANE_GAP = 58;
 const sowTime = () => 20 + 2.5 * (save.up.wecker || 0);    // Wecker: etwas mehr Zeit zum Säen (20 … 30 s)
-const baleTime = () => (14 + maxBales() * (1.8 + 0.4 * (save.up.wecker || 0))) * 1.3;  // Pressen-Fahrzeit richtet sich nach Feldgröße (Ballenzahl) und Wecker: alle Ballen auf voller Feldstufe nur mit Wecker-Upgrades
+const baleTime = () => (14 + maxBales() * (1.8 + 0.4 * (save.up.wecker || 0))) * 0.5;  // Pressen-Fahrzeit (Presse gut 2,5x so schnell wie früher) richtet sich nach Feldgröße (Ballenzahl) und Wecker: alle Ballen auf voller Feldstufe nur mit Wecker-Upgrades
 const EUR_PER_KORN = 2;                              // so kann ein guter Spieler bis Woche 10 alle Upgrades kaufen
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
 const TRAILER_CAPS = [360, 400, 500, 550, 600];        // Korn pro Hänger je Hänger-Stufe: zusammen 360, 800, 1500, 2200, 3000 – passt zu dem, was man an einem Erntetag schafft
@@ -1552,6 +1552,10 @@ function balerHome(dt) {
   if (driveHome(baler, dt, v, 4)) { baler.parked = true; Snd.engineOff(); }   // Presse steht in der Scheune, der Tag läuft weiter
 }
 function updateBaler(dt) {
+  // Presse fertig, nichts mehr im Feld und nichts auf der Gabel: Tag spult sofort vor
+  if (!wk.fastFrom && (baler.d >= sow.len || (baler.made || 0) >= maxBales()) && !wk.bales.length && !cb.carry) {
+    wk.ffReason = 'done'; wk.fastFrom = Math.max(0.5, time); Snd.fanfare(); addFloat(cb.x, cb.y - 36, 'ALLES EINGESAMMELT!', PAL.y1);
+  }
   if (baler.parked) return;
   if (baler.d >= sow.len || wk.baleEnd) { balerHome(dt); return; }
   baler.d = Math.min(sow.len, baler.d + baler.speed * dt);
