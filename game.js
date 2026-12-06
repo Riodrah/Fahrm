@@ -1247,6 +1247,7 @@ function musicFile(name, stage) {
   if (name === 'pay') return 'music/pay.mp3';
   if (name === 'title') return 'music/title.mp3';
   if (name === 'gameover') return 'music/gameover.mp3';
+  if (name === 'finale') return 'music/finale.mp3';   // Auswertung nach Woche 10
   return null;
 }
 const StageMusic = (() => {
@@ -4006,7 +4007,7 @@ function startFinale() {
   fin.dS = Math.min(0.09, 1.6 / n);
   fin.eD = fin.eP + 0.5 + n * fin.dS + 0.35;
   fin.eEnd = fin.eD + 1.1;
-  state = 'finale'; ui = {}; Snd.fanfare();
+  state = 'finale'; ui = {}; Snd.fanfare(); playMusic('finale');
 }
 const finPos = () => ({ wx: Math.round(LW * 0.25), my: Math.round(LH * 0.40), cx: Math.round(LW * 0.68), px: Math.round(LW * 0.72), sy: Math.round(LH * 0.64) });
 const ease = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
