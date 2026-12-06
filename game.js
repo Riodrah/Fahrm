@@ -746,10 +746,17 @@ const Snd = (() => {
     sad() {   // trauriges Wah-wah-wah-waaah (absteigende Posaune)
       [[233, 0.34, 220], [220, 0.34, 207], [207, 0.34, 196], [196, 1.1, 138]].forEach(([f, d, to], i) => { const w = 0.55 + i * 0.4; tone(f, d, { when: w, type: 'sawtooth', vol: 0.13, slide: to, hold: true }); tone(f / 2, d, { when: w, type: 'triangle', vol: 0.16, slide: to / 2, hold: true }); });
     },
-    heli(dur = 6.6) {   // Rotor-Knattern: schwillt an, bleibt kurz, zieht wieder ab
+    heli(dur = 6.6) {   // Rotor-Knattern: blendet langsam ein, steht laut im Raum, blendet wieder aus
       const n = Math.floor(dur / 0.085);
-      for (let i = 0; i < n; i++) { const p = i / n, env = Math.min(1, p / 0.28, (1 - p) / 0.2); noise(0.07, { when: i * 0.085, vol: 0.05 + 0.5 * env, freq: 260 + 120 * env, type: 'lowpass' }); if (i % 2 === 0) tone(62, 0.09, { when: i * 0.085, type: 'triangle', vol: 0.04 + 0.2 * env }); }
-      noise(dur, { vol: 0.12, freq: 1400, type: 'bandpass', q: 0.6, swell: true });
+      for (let i = 0; i < n; i++) {
+        const p = i / n, e0 = Math.min(1, p / 0.38, (1 - p) / 0.3), env = e0 * e0 * (3 - 2 * e0), w = i * 0.085;
+        noise(0.075, { when: w, vol: Math.max(0.004, 0.95 * env), freq: 240 + 160 * env, type: 'lowpass' });          // Schlag der Rotorblätter
+        noise(0.04, { when: w + 0.01, vol: Math.max(0.003, 0.35 * env), freq: 1800, type: 'bandpass', q: 1.2 });     // scharfes Klatschen obendrauf
+        tone(58, 0.085, { when: w, type: 'triangle', vol: Math.max(0.003, 0.38 * env) });                            // Wummern im Bass
+        if (i % 2 === 0) tone(116, 0.08, { when: w, type: 'sawtooth', vol: Math.max(0.002, 0.07 * env) });
+      }
+      noise(dur, { vol: 0.3, freq: 900, type: 'bandpass', q: 0.5, swell: true });    // Turbinenrauschen, schwillt an und ab
+      noise(dur, { vol: 0.12, freq: 3200, type: 'bandpass', q: 0.8, swell: true });
     },
     boom() { noise(0.9, { vol: 0.9, freq: 500, type: 'lowpass' }); tone(160, 0.8, { vol: 0.3, slide: 30 }); },
     pick() { noise(0.05, { vol: 0.3, freq: 2400, type: 'bandpass', q: 2 }); tone(520, 0.08, { type: 'square', vol: 0.08, slide: 780 }); },
