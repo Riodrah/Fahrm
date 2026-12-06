@@ -1214,7 +1214,7 @@ function setupDay(i) {
     wk.kornEur = Math.floor(wk.delivered * EUR_PER_KORN);
     wk.baleBonus = (wk.balesDelivered || 0) * baleEur();
     wk.earned = wk.kornEur + wk.baleBonus;
-    const costs = true ? [['REPARATUR|MÄHDRESCHER', (wk.costZ || 0) * 20, 'w'], ['REPARATUR|TRECKER', wk.costVeh || 0, 'w'], ['HÄNGER|VERLOREN', Math.max(0, wk.trailersStart - wk.trailersLeft) * 80, 'h']].filter(c => c[1] > 0) : [];
+    const costs = true ? [['REPARATUR|MÄHDRESCHER', (wk.costZ || 0) * 50, 'w'], ['REPARATUR|TRECKER', wk.costVeh || 0, 'w'], ['HÄNGER|VERLOREN', Math.max(0, wk.trailersStart - wk.trailersLeft) * 200, 'h']].filter(c => c[1] > 0) : [];
     startPay(save.money, wk.earned, costs);
     save.money = pay.final; save.bought = [];
     if (pay.final > 0) saveDay(i + 1); else storeSave();
@@ -2205,7 +2205,7 @@ function updateDrive(dt) {
     }
     if (o.hit || o.noHit) continue;
     if (o.type === 'cyclist') {
-      if (Math.abs(o.x - drv.px) < 9 && Math.abs(o.wy - drv.dist) < 15) { cyclistSplat(o); wk.costVeh = (wk.costVeh || 0) + 1; drv.obs.splice(i, 1); continue; }   // Trecker: gratis, gibt sogar Road Rage
+      if (Math.abs(o.x - drv.px) < 9 && Math.abs(o.wy - drv.dist) < 15) { cyclistSplat(o); wk.costVeh = (wk.costVeh || 0) + 5; drv.obs.splice(i, 1); continue; }   // Trecker: gratis, gibt sogar Road Rage
       let hitC = false;
       for (let k = 0; k < drv.trailers && !hitC; k++) { hitC = Math.abs(o.x - trailerX(k)) < 10 && Math.abs(o.wy - trailerWy(k)) < 13; if (hitC) drv.hitK = k; }
       if (hitC) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }   // Hänger: kostet wie jeder andere Treffer
@@ -2218,7 +2218,7 @@ function updateDrive(dt) {
     const rearCar = isCar(o) && o.dir > 0 && !o.bike && drv.trailers > 0 && o.wy < trailerWy(drv.trailers - 1) - 4;
     for (let k = 0; k < drv.trailers && !trHit && !rearCar; k++) { trHit = Math.abs(o.x - trailerX(k)) < hw + 8 && Math.abs(o.wy - trailerWy(k)) < hh + 10; if (trHit) drv.hitK = k; }
     const tHit = !trHit && Math.abs(o.x - drv.px) < hw + 7 && Math.abs(o.wy - drv.dist) < hh + 12;
-    if (tHit) { drv.hitK = -1; wk.costVeh = (wk.costVeh || 0) + (o.type === 'car' || o.type === 'wreck' ? (o.truck || o.semi ? 30 : o.bike ? 10 : 20) : 1); }   // Trecker-Reparatur: nur Treffer am Trecker selbst
+    if (tHit) { drv.hitK = -1; wk.costVeh = (wk.costVeh || 0) + (o.type === 'car' || o.type === 'wreck' ? (o.truck || o.semi ? 100 : o.bike ? 30 : 50) : 5); }   // Trecker-Reparatur: nur Treffer am Trecker selbst
     if (trHit || tHit) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }
     if (o.dead) drv.obs.splice(i, 1);
   }
