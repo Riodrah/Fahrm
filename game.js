@@ -3730,7 +3730,7 @@ function barSky(p) {
   }
   return BAR_SKY[BAR_SKY.length - 1][1];
 }
-const BAR_H = 16;
+const BAR_H = 22;   // Tagesleiste oben, etwas höher
 function drawSunBar() {
   const h = safeT + BAR_H;
   for (let x = 0; x < LW; x++) R(x, 0, 1, h, 'rgb(' + barSky(x / (LW - 1)).join(',') + ')');
@@ -3802,19 +3802,25 @@ function drawSaw(cx, cy, n, left) {
     if (since < 0.12) { const bx = Math.round(cx + Math.cos(a) * RO), by = Math.round(cy + Math.sin(a) * RO); R(bx - 3, by, 7, 1, '#fff'); R(bx, by - 3, 1, 7, '#fff'); }
   }
 }
+const HUD_H = 33;
 function hudBox(x, y, icon, txt, alignRight) {
-  const iw = icon === 'sprout' ? 7 : icon === 'bale' ? 7 : icon ? 5 : 0, tx = icon ? 5 + iw + 4 : 5;
-  const w = tx + textW(txt, 2) + 9;
+  // größere Kachel: Schrift Größe 3, Symbol doppelt so groß
+  const iw = icon === 'sprout' ? 7 : icon === 'bale' ? 7 : icon ? 5 : 0, tx = icon ? 7 + iw * 2 + 5 : 7;
+  const w = tx + textW(txt, 3) + 10;
   const bx = alignRight === 'center' ? Math.round((LW - w) / 2) : alignRight ? LW - 4 - w : x;
-  panel(bx, y, w, 24, UI_RED);   // Anzeige-Kacheln immer dunkelrot
-  if (icon === 'ear') drawEar(bx + 5, y + 7); else if (icon === 'sack') drawSack(bx + 5, y + 8); else if (icon === 'sprout') drawSprout(bx + 5, y + 8);
-  else if (icon === 'bale') { R(bx + 3, y + 8, 8, 8, PAL.out); R(bx + 4, y + 9, 6, 6, '#e8c860'); R(bx + 4, y + 9, 6, 1, '#fff0a0'); R(bx + 4, y + 12, 6, 1, '#c9a040'); }
-  drawText(txt, bx + tx, y + 5, 2, '#fff');
+  panel(bx, y, w, HUD_H, UI_RED);   // Anzeige-Kacheln immer dunkelrot
+  if (icon) {
+    g.save(); g.translate(bx + 7, y + 7); g.scale(2, 2);
+    if (icon === 'ear') drawEar(0, 0); else if (icon === 'sack') drawSack(0, 1); else if (icon === 'sprout') drawSprout(0, 1);
+    else if (icon === 'bale') { R(-1, 1, 8, 8, PAL.out); R(0, 2, 6, 6, '#e8c860'); R(0, 2, 6, 1, '#fff0a0'); R(0, 5, 6, 1, '#c9a040'); }
+    g.restore();
+  }
+  drawText(txt, bx + tx, y + 6, 3, '#fff');
   return w;
 }
 function drawHUD() {
   drawSunBar();
-  const top = safeT + BAR_H + 4, m = mode();
+  const top = safeT + BAR_H + 9, m = mode();   // Kacheln ein Stück unter der Leiste
   if (m === 'plow' || m === 'sow') {
     hudBox(4, top, 'sprout', String(wk.seeds));
     const plowed = cellCount(PLOWED) + cellCount(SPROUT), tot = COLS * ROWS;
@@ -3822,12 +3828,12 @@ function drawHUD() {
     hudBox(0, top, null, pct + '%', true);   // nur der Prozentsatz, als Kachel rechts oben
   } else if (m === 'bale') {
     hudBox(4, top, 'bale', String(wk.balesDelivered));
-    drawText('IM FELD: ' + wk.bales.length, 6, top + 29, 1, '#fff');
+    drawText('IM FELD: ' + wk.bales.length, 6, top + HUD_H + 6, 2, '#fff', PAL.out);
   } else if (m === 'harvest') {
     hudBox(4, top, 'ear', String(Math.round(wk.harvest)));   // links oben wie an den anderen Tagen
     const full = cb.tank >= tankMax(), gr = 19, nSaw = 4 * (save.up.brecher || 0), sawW = nSaw ? 8 + 34 : 0;
     const ext = Math.min(12 * (save.up.tank || 0), Math.floor((LW - 12 - sawW) / 2) - gr);
-    const left = Math.round((LW - (2 * (gr + ext) + sawW)) / 2), cy = top + 30 + gr;   // Tank und Sägeblatt zusammen mittig
+    const left = Math.round((LW - (2 * (gr + ext) + sawW)) / 2), cy = top + HUD_H + 8 + gr;   // Tank und Sägeblatt zusammen mittig
     drawTankGauge(left + gr + ext, cy, gr, cb.tank / tankMax(), full, ext, cb.blood);
     if (nSaw) drawSaw(left + 2 * (gr + ext) + 8 + 17, cy, nSaw, wk.crush || 0);
   } else if (m === 'drive') {
