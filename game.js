@@ -2024,7 +2024,7 @@ function updateDrive(dt) {
       if (hitC) { cyclistSplat(o); drv.obs.splice(i, 1); }
       continue;
     }
-    const hw = o.type === 'wreck' ? (o.truck ? 10 : 8) : o.bike ? 3 : o.truck ? 9 : o.type === 'car' ? 7 : o.type === 'deer' ? 6 : o.type === 'tree' ? o.r - 1 : 2, hh = o.type === 'wreck' ? (o.truck ? 20 : 11) : o.truck ? truckHH(o) : o.type === 'car' ? 12 : o.type === 'deer' ? 4 : o.type === 'tree' ? o.r - 1 : 3;
+    const hw = o.type === 'cargo' ? cargoHW(o) : o.type === 'wreck' ? (o.truck ? 10 : 8) : o.bike ? 3 : o.truck ? 9 : o.type === 'car' ? 7 : o.type === 'deer' ? 6 : o.type === 'tree' ? o.r - 1 : 2, hh = o.type === 'cargo' ? cargoHH(o) : o.type === 'wreck' ? (o.truck ? 20 : 11) : o.truck ? truckHH(o) : o.type === 'car' ? 12 : o.type === 'deer' ? 4 : o.type === 'tree' ? o.r - 1 : 3;
     let trHit = false;
     // Auto, das von hinten auf den letzten Hänger aufläuft, bremst nur – kein Zusammenstoß
     const rearCar = isCar(o) && o.dir > 0 && !o.bike && drv.trailers > 0 && o.wy < trailerWy(drv.trailers - 1) - 4;
@@ -2204,7 +2204,7 @@ function carAI(c, dt) {
   // Vordermann in der eigenen Spur suchen
   let lead = null, gap = 1e9;
   for (const o of drv.obs) {
-    if (o === c || !(isCar(o) || o.type === 'wreck') || !(inLane(o, c.lane) || inLane(o, c.to))) continue;
+    if (o === c || !(isCar(o) || o.type === 'wreck' || o.type === 'cargo') || !(inLane(o, c.lane) || inLane(o, c.to))) continue;
     const d = (o.wy - c.wy) * c.dir;
     if (d > 0 && d < gap) { gap = d; lead = o; }
   }
@@ -2339,6 +2339,11 @@ function drawSplat(x, sy, sd) {
   R(x - 2, sy - 2, 3, 1, c3); R(x + 2, sy + 1, 1, 1, c3);
 }
 function rageSmash(o) {
+  if (o.type === 'cargo') {   // Stamm oder Kiste wird weggeschleudert und zersplittert
+    drv.rage = Math.max(0, drv.rage - 1); o.dead = true;
+    burst(o.x, scrY(o.wy), 14, o.log ? ['#6a4020', '#8e5c30', '#e8c890'] : ['#b07a3a', '#d8a860', '#6a4020'], 60); parts.forEach(q => { if (q.x === o.x) q.screen = true; });
+    Snd.crash(); shake = 0.2; drv.rageFlash = 0.4; return;
+  }
   drv.rage = Math.max(0, drv.rage - hitDamage(o)); o.dead = true;
   const car = o.type === 'car', tree = o.type === 'tree', sy = scrY(o.wy);
   const wreck = o.type === 'wreck';
@@ -2378,6 +2383,21 @@ function carChaos(dt) {
     if (!c.told && sy > 30) { c.told = true; addFloat(c.x, c.wy + 14, 'GEISTERFAHRER!', PAL.redHi); Snd.carHorn(); }
     if (sy > 0 && (c.flashT = (c.flashT ?? 0) - dt) <= 0) { c.flash = 0.75; c.flashT = 1.2; }
   }
+  // LKW verlieren in der Apokalypse ihre Ladung: der Holz-Sattelzug Baumstämme, der Kasten-LKW Kisten
+  for (const c of drv.obs) {
+    if (c.type === 'cargo') {
+      const f = Math.max(0, 1 - 2.2 * dt); c.s *= f; c.vx *= Math.max(0, 1 - 3 * dt); c.rot += (c.spinV || 0) * dt; c.spinV = (c.spinV || 0) * f;
+      c.lane = c.to = laneOf(c.x); continue;
+    }
+    if (!c.truck || c.type !== 'car' || c.hit || c.exit || c.spilled) continue;
+    const sy = scrY(c.wy);
+    if (sy < 20 || sy > PY() - 50 || Math.random() >= dt * 0.35 * apoc()) continue;
+    c.spilled = true;
+    const rear = c.wy - c.dir * truckHH(c), n = c.semi ? 3 + ((Math.random() * 2) | 0) : 3 + ((Math.random() * 3) | 0);
+    for (let k = 0; k < n; k++) drv.obs.push({ type: 'cargo', log: !!c.semi, x: c.x + rnd(-7, 7), wy: rear - c.dir * k * rnd(6, 11), s: c.s * rnd(0.25, 0.55), vx: rnd(-35, 35),
+      rot: c.semi ? rnd(-0.5, 0.5) + (Math.random() < 0.35 ? Math.PI / 2 : 0) : rnd(-0.6, 0.6), spinV: rnd(-2, 2), sd: (Math.random() * 999) | 0, lane: laneOf(c.x), to: laneOf(c.x) });
+    Snd.crash(); addFloat(c.x, rear + 10, c.semi ? 'STÄMME!' : 'LADUNG!', '#ffb030');
+  }
   const cars = drv.obs.filter(c => isCar(c) && !c.exit && !c.park && !c.convoy);
   const hw = c => c.bike ? 3 : c.truck ? 9 : 7, hh = c => c.bike ? 9 : c.truck ? truckHH(c) : 12;
   for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
@@ -2391,6 +2411,24 @@ function carChaos(dt) {
     if (sy > -30 && sy < LH + 30) { Snd.crash(); Snd.boom(); shake = Math.max(shake, 0.3); addFloat(mx, mwy + 16, 'CRASH!', '#ffb030'); }
   }
   for (let i = drv.obs.length - 1; i >= 0; i--) if (drv.obs[i].dead) drv.obs.splice(i, 1);
+}
+// verlorene Ladung: Größe für Zusammenstöße (Stamm je nach Lage längs oder quer)
+const cargoHW = o => o.log ? Math.abs(Math.sin(o.rot)) * 12 + 3 : 4;
+const cargoHH = o => o.log ? Math.abs(Math.cos(o.rot)) * 12 + 3 : 4;
+function drawCargo(o, sy) {
+  g.save(); g.translate(Math.round(o.x), Math.round(sy)); g.rotate(o.rot);
+  const F = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  if (o.log) {
+    F(-2, -12, 7, 26, 'rgba(0,0,0,0.25)');
+    F(-3, -14, 7, 28, PAL.out); F(-2, -13, 5, 26, '#6a4020'); F(-1, -13, 1, 26, '#8e5c30'); F(2, -13, 1, 26, '#4a2c14');
+    for (let k = -9; k < 12; k += 7) F(0, k, 1, 2, '#4a2c14');
+    F(-2, -13, 5, 2, '#e8c890'); F(-1, -13, 2, 1, '#c89a60'); F(-2, 11, 5, 2, '#e8c890');
+  } else {
+    F(-3, -3, 9, 9, 'rgba(0,0,0,0.25)');
+    F(-5, -5, 10, 10, PAL.out); F(-4, -4, 8, 8, '#b07a3a'); F(-4, -4, 8, 1, '#d8a860');
+    F(-4, -1, 8, 1, '#6a4020'); F(-1, -4, 1, 8, '#6a4020');
+  }
+  g.restore();
 }
 function carCrash(o) {
   if (o.bike) { o.dead = true; o.type = 'gone'; drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 }); return; }
@@ -2452,6 +2490,7 @@ function driveHit(o) {
   else if (o.type === 'tree') { o.vx = 0; o.shake = 0.5; burst(o.x, scrY(o.wy), 10, ['#2f7a2a', '#4fa040', '#1e4a1a']); parts.forEach(q => { if (q.x === o.x) q.screen = true; }); }
   else if (o.type === 'hare') { o.vx = away * 90; o.s = 0; }
   else if (o.type === 'wreck') { o.vx = 0; o.shake = 0.5; }
+  else if (o.type === 'cargo') { o.vx = away * 50; o.s = drv.v * 0.35; o.spinV = away * rnd(2, 4); }
   else { o.vx = away * 70; addFloat(o.x, o.wy + 10, o.z ? 'ARGH!' : 'HEY!', o.z ? PAL.redHi : '#fff'); }
   if (drv.inv > 0) return;
   drv.inv = 1.0; shake = 0.4; Snd.crash(); vibrate(120);
@@ -2827,7 +2866,7 @@ function truckPixels(R, x, y, col, dir) {
 }
 // Sattelzug mit Holz: Zugmaschine vorne, langer Auflieger mit Rungen und Baumstämmen
 // Sattelzug in zwei Teilen, Ursprung jeweils am Königszapfen (Knickpunkt): part 'cab' = Zugmaschine, 'trl' = Auflieger
-function semiPixels(R, x, y, col, dir, part) {
+function semiPixels(R, x, y, col, dir, part, empty) {
   const Q = (dx, dy, w, h, c) => { dy += 20; R(x + dx, dir > 0 ? y + dy : y - dy - h, w, h, c); };
   if (part === 'cab') {
     for (const wy of [-32, -24]) { Q(-11, wy, 2, 5, PAL.out); Q(9, wy, 2, 5, PAL.out); }
@@ -2841,6 +2880,7 @@ function semiPixels(R, x, y, col, dir, part) {
   for (const wy of [18, 24, 30]) { Q(-11, wy, 2, 5, PAL.out); Q(9, wy, 2, 5, PAL.out); }
   Q(-10, -19, 20, 55, PAL.out); Q(-9, -18, 18, 53, '#4a4a50');
   for (let i = 0; i < 4; i++) {
+    if (empty && i !== 1) continue;   // Stämme verloren: nur einer liegt noch drauf
     const lx = -8 + i * 4, L0 = -17 + (i & 1), L1 = 33 - ((i * 3) % 4);
     Q(lx, L0, 4, L1 - L0, '#6a4020'); Q(lx + 1, L0, 1, L1 - L0, '#8e5c30'); Q(lx + 3, L0, 1, L1 - L0, '#4a2c14');
     for (let k = L0 + 4; k < L1 - 2; k += 7) Q(lx + 2, k, 1, 2, '#4a2c14');
@@ -2858,12 +2898,12 @@ function drawSemi(o, sy, cA) {
   const k = o.dir > 0 ? -20 : 20, px = o.x - k * Math.sin(o.tA), py = sy + k * Math.cos(o.tA);
   if (Math.abs(cA) < 0.02 && Math.abs(o.tA) < 0.02) {
     R(Math.round(o.x) - 8, Math.round(sy) - 33, 20, 72, 'rgba(0,0,0,0.25)');
-    for (const part of ['cab', 'trl']) semiPixels(R, Math.round(px), Math.round(py), o.col, o.dir, part);
+    for (const part of ['cab', 'trl']) semiPixels(R, Math.round(px), Math.round(py), o.col, o.dir, part, o.spilled);
     return;
   }
   const X = Math.round(px) - RSPR / 2, Y = Math.round(py) - RSPR / 2;
   const rc = rotFine('semiC' + o.col + o.dir, () => sprCanvas(Rr => semiPixels(Rr, 0, 0, o.col, o.dir, 'cab')), cA - Math.PI / 2);
-  const rt = rotFine('semiT' + o.dir, () => sprCanvas(Rr => semiPixels(Rr, 0, 0, o.col, o.dir, 'trl')), o.tA - Math.PI / 2);
+  const rt = rotFine('semiT' + o.dir + (o.spilled ? 'e' : ''), () => sprCanvas(Rr => semiPixels(Rr, 0, 0, o.col, o.dir, 'trl', o.spilled)), o.tA - Math.PI / 2);
   g.drawImage(rt.sh, X + 2, Y + 3); g.drawImage(rc.sh, X + 2, Y + 3);
   g.drawImage(rc.spr, X, Y); g.drawImage(rt.spr, X, Y);
 }
@@ -3186,6 +3226,7 @@ function drawDriveWorld() {
     else if (o.type === 'hare') drawHare(o.x, sy, o.dir || 1, o.hop || 0, o.z);
     else if (o.type === 'cyclist') drawCyclist(o, sy);
     else if (o.type === 'wreck') { o.shake = Math.max(0, (o.shake || 0) - 1 / 60); const sx = o.x + (o.shake > 0 ? Math.sin(t * 50) * 2 : 0); if (o.truck) drawTruckWreck(sx, sy, o.sd, o.col); else drawWreck(sx, sy, o.sd, o.col); wreckSmoke(o.x, sy, o.sd); if (hash(o.sd, 3) < 0.55) flames(Math.round(o.x) - 5, Math.round(sy) + (o.truck ? -6 : 0), 10, o.truck ? 12 : 9, o.sd); }
+    else if (o.type === 'cargo') drawCargo(o, sy);
     else drawPed(o.x, sy, o.col, o.anim, o.type === 'walker' && o.s === 0, o.z);
   }
   // Zug: Hänger + Trecker
