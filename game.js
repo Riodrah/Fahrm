@@ -3819,14 +3819,14 @@ function drawHUD() {
     hudBox(4, top, 'bale', String(wk.balesDelivered));
     drawText('IM FELD: ' + wk.bales.length, 6, top + 29, 1, '#fff');
   } else if (m === 'harvest') {
-    hudBox(4, top, 'ear', String(Math.round(wk.harvest)), 'center');
+    hudBox(4, top, 'ear', String(Math.round(wk.harvest)));   // links oben wie an den anderen Tagen
     const full = cb.tank >= tankMax(), gr = 19, nSaw = 4 * (save.up.brecher || 0), sawW = nSaw ? 8 + 34 : 0;
     const ext = Math.min(12 * (save.up.tank || 0), Math.floor((LW - 12 - sawW) / 2) - gr);
     const left = Math.round((LW - (2 * (gr + ext) + sawW)) / 2), cy = top + 30 + gr;   // Tank und Sägeblatt zusammen mittig
     drawTankGauge(left + gr + ext, cy, gr, cb.tank / tankMax(), full, ext, cb.blood);
     if (nSaw) drawSaw(left + 2 * (gr + ext) + 8 + 17, cy, nSaw, wk.crush || 0);
   } else if (m === 'drive') {
-    hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
+    hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))));
     if (drv.rage > 0) { // Road Rage – ganz unten im Bild; der Balken startet voll und wird mit jedem Treffer leerer, ist die Wut aufgebraucht, verschwindet er
       const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * (0.4 + 0.6 * save.up.panzer / MAXLV)), y = LH - safeB - H - 26, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       const fy0 = y + H - 40, fcx = 17;
