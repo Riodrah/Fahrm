@@ -126,7 +126,7 @@ const softTarget = o => o.type === 'ped' || o.type === 'hare' || o.type === 'dee
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
 const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
 const baleEur = () => BALE_BONUS;
-const dayLen = () => GAME_TIME * (DAY_END - startHour()) / (DAY_END - DAY_START) * (mode() === 'plow' ? 0.85 : 1);   // Pflügen: Tag etwas kürzer       // Road Rage: so viele Sachen darf man plattfahren
+const dayLen = () => GAME_TIME * (DAY_END - startHour()) / (DAY_END - DAY_START) * (mode() === 'plow' || mode() === 'harvest' ? 0.85 : 1);   // Pflügen und Ernten: Tag etwas kürzer       // Road Rage: so viele Sachen darf man plattfahren
 
 // ---------- 16-Bit-Palette ----------
 const PAL = {
