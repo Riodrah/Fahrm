@@ -1282,7 +1282,7 @@ function musicFile(name, stage) {
 }
 const StageMusic = (() => {
   let el = null, cur = '';
-  const vol = () => (Snd.muted || Snd.musicOff ? 0 : 0.55);
+  const vol = () => (Snd.muted || Snd.musicOff ? 0 : 0.4);
   return {
     play(name, stage) {
       const f = musicFile(name, stage), key = f;
