@@ -1895,15 +1895,21 @@ function updateDrive(dt) {
   if (ahead < drv.D - 40 && roadAhead) {
     // Autos (Gegenverkehr erst, wenn der Zug selbst auf der Straße ist)
     if ((drv.nCar -= step) <= 0) {
-      drv.nCar = (city ? rnd(70, 130) : rnd(110, 200)) / diff;
+      drv.nCar = (city ? rnd(70, 130) : rnd(110, 200)) / diff / (1 + 0.6 * apoc());   // Apokalypse: deutlich mehr Verkehr
       if (roadOK && Math.random() < 0.6) spawnCar(Math.random() < 0.5 ? 0 : 1, ahead, -rnd(50, 80));
       else { const ln = Math.random() < 0.6 ? 3 : 2; spawnCar(ln, ahead, drv.v * (ln === 3 ? rnd(0.35, 0.55) : rnd(0.55, 0.75))); }
     }
     // Auto von hinten überholt dich und schert vor dir ein
     if (roadOK && (drv.nPass -= step) <= 0) {
-      drv.nPass = rnd(450, 800) / diff;
+      drv.nPass = rnd(450, 800) / diff / (1 + apoc());
       const free = [2, 3].filter(k => !trainInLane(k));
-      if (free.length) { const c = spawnCar(pick(free), drv.dist - (LH - PY()) - 20, drv.v * rnd(1.5, 1.8)); if (c) c.cutIn = rnd(40, 70); }
+      if (free.length) { const c = spawnCar(pick(free), drv.dist - (LH - PY()) - 20, drv.v * rnd(1.5, 1.8) * (1 + 0.4 * apoc())); if (c) c.cutIn = rnd(40, 70); }
+    }
+    // Apokalypse: Geisterfahrer kommen dir auf deiner Seite entgegen
+    if (apocStage() && roadOK && (drv.nGhost = (drv.nGhost ?? rnd(250, 500)) - step) <= 0) {
+      drv.nGhost = apocStage() === 2 ? rnd(350, 650) : rnd(900, 1500);
+      const lane = pick([2, 3]), wy = ahead + 20;
+      if (laneFree(lane, wy, 70)) drv.obs.push({ type: 'car', ghost: true, lane: null, to: null, x: laneX(lane), gx0: laneX(lane), wy, s: -rnd(70, 100), vx: 0, dir: -1, col: pick(CAR_COLS), blink: 0, cool: 1e9, ws: rnd(0, 6) });
     }
     if (roadOK && (drv.nTruck -= step) <= 0) {
       drv.nTruck = rnd(900, 1600) / Math.sqrt(diff);
@@ -2028,6 +2034,7 @@ function updateDrive(dt) {
     if (o.dead) drv.obs.splice(i, 1);
   }
   npcRunOver();
+  carChaos(dt);
   if (drv.dist >= drv.D) drv.outro = { t: 0, stop: 0 };
 }
 function updateOutro(dt) {
@@ -2279,15 +2286,39 @@ function wreckSmoke(x, sy, sd) {
   }
 }
 // Flammen (Häuser, Windmühle)
+// Feuer: warmer Schein, züngelnde Flammen mit hellem Kern, aufsteigende Funken und eine dicke Rauchsäule
 function flames(x, y, w, h, sd) {
-  for (let k = 0; k < w; k++) {
-    const f = (Math.sin(t * 11 + k * 1.7 + sd) + 1) * 0.5, hh = Math.round(h * (0.45 + 0.55 * f) * (1 - Math.abs(k - w / 2) / (w * 0.75)));
-    if (hh <= 0) continue;
-    R(x + k, y - hh, 1, hh, '#e04020'); R(x + k, y - Math.round(hh * 0.7), 1, Math.round(hh * 0.7), '#ff9a30'); R(x + k, y - Math.round(hh * 0.3), 1, Math.round(hh * 0.3), '#ffe060');
+  x = Math.round(x); y = Math.round(y);
+  const cx = x + w / 2;
+  // Schein ums Feuer
+  { const rr = (w + h) * 0.75 + 4, gl = g.createRadialGradient(cx, y - h * 0.35, 1, cx, y - h * 0.35, rr), a = 0.26 + 0.06 * Math.sin(t * 9 + sd);
+    gl.addColorStop(0, 'rgba(255,140,40,' + a.toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,90,20,0)');
+    g.fillStyle = gl; g.fillRect(Math.round(cx - rr), Math.round(y - h * 0.35 - rr), Math.round(rr * 2), Math.round(rr * 2)); }
+  // Rauch (hinter den Flammen)
+  for (let k = 0; k < 7; k++) {
+    const ph = (t * 0.32 + k / 7 + hash(sd, k)) % 1, r = Math.round(2 + ph * (5 + w * 0.35));
+    const px = Math.round(cx + Math.sin(ph * 4 + k) * 4 + ph * 18), py = Math.round(y - h * 0.8 - ph * (55 + h));
+    g.fillStyle = 'rgba(' + (ph < 0.25 ? '58,40,30' : '36,36,40') + ',' + (0.6 * (1 - ph)).toFixed(2) + ')';
+    g.fillRect(px - r, py - r + 1, r * 2, r * 2 - 2); g.fillRect(px - r + 1, py - r, r * 2 - 2, r * 2);
   }
-  for (let k = 0; k < 4; k++) {
-    const ph = (t * 0.5 + k / 4 + hash(sd, k)) % 1, r = 2 + Math.round(ph * 6), px = Math.round(x + w / 2 + Math.sin(ph * 5 + k) * 5 + ph * 10), py = Math.round(y - h - ph * 40);
-    R(px - r, py - r, r * 2, r * 2, 'rgba(40,40,40,' + (0.5 * (1 - ph)).toFixed(2) + ')');
+  // Flammenzungen
+  for (let k = 0; k < w; k++) {
+    const u = (k + 0.5) / w, env = Math.max(0, 1 - Math.pow(Math.abs(u - 0.5) * 2, 1.6));
+    const tongue = 0.55 + 0.45 * Math.sin(k * 0.9 + sd * 1.3 + t * 7) * Math.sin(k * 0.37 - t * 4.3 + sd);
+    const hh = Math.round(h * env * (0.5 + 0.5 * tongue) * (0.82 + 0.18 * Math.sin(t * 23 + k * 2.1 + sd)));
+    if (hh <= 0) continue;
+    R(x + k, y - hh - 1, 1, 1, '#6a1406');
+    R(x + k, y - hh, 1, hh, '#d02c14');
+    const o = Math.round(hh * 0.72); if (o > 0) R(x + k, y - o, 1, o, '#ff7a1c');
+    const yl = Math.round(hh * 0.45 * env); if (yl > 0) R(x + k, y - yl, 1, yl, '#ffd040');
+    const wc = Math.round(hh * 0.18 * env); if (wc > 0) R(x + k, y - wc, 1, wc, '#fff6c8');
+    if (Math.sin(t * 13 + k * 1.9 + sd * 3) > 0.72) R(x + k, y - hh - 3 - (((t * 20 + k) % 3) | 0), 1, 2, '#ff9a30');   // abreißende Spitzen
+  }
+  // Funken
+  for (let k = 0; k < Math.max(3, Math.round(w / 3)); k++) {
+    const ph = (t * (0.6 + hash(sd, k + 20) * 0.6) + hash(k, sd)) % 1;
+    const px = x + w * hash(sd, k + 30) + Math.sin(ph * 9 + k) * 3 + ph * 7, py = y - h * 0.5 - ph * (h + 28);
+    R(Math.round(px), Math.round(py), 1, 1, ph < 0.45 ? '#ffe070' : ph < 0.8 ? '#ff8a30' : '#a03010');
   }
 }
 function drawWreck(x, sy, sd, col) {
@@ -2336,6 +2367,35 @@ function npcRunOver() {
     }
   }
   for (let i = drv.obs.length - 1; i >= 0; i--) if (drv.obs[i].dead) drv.obs.splice(i, 1);
+}
+// Apokalypse: Geisterfahrer schlingern und hupen; stoßen zwei Autos zusammen, bleiben beide als (oft brennende) Wracks liegen
+function carChaos(dt) {
+  if (!(apoc() > 0)) return;
+  for (const c of drv.obs) {
+    if (!c.ghost || c.type !== 'car' || c.hit) continue;
+    c.x = c.gx0 + Math.sin(t * 2.2 + c.ws) * 9;
+    const sy = scrY(c.wy);
+    if (!c.told && sy > 30) { c.told = true; addFloat(c.x, c.wy + 14, 'GEISTERFAHRER!', PAL.redHi); Snd.carHorn(); }
+    if (sy > 0 && (c.flashT = (c.flashT ?? 0) - dt) <= 0) { c.flash = 0.75; c.flashT = 1.2; }
+  }
+  const cars = drv.obs.filter(c => isCar(c) && !c.exit && !c.park && !c.convoy);
+  const hw = c => c.bike ? 3 : c.truck ? 9 : 7, hh = c => c.bike ? 9 : c.truck ? truckHH(c) : 12;
+  for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
+    const a = cars[i], b = cars[j];
+    if (a.type !== 'car' || b.type !== 'car') continue;
+    if (Math.abs(a.x - b.x) >= hw(a) + hw(b) - 2 || Math.abs(a.wy - b.wy) >= hh(a) + hh(b) - 4) continue;
+    if (!(a.ghost || b.ghost || a.dir !== b.dir || Math.abs(a.s - b.s) > 25)) continue;
+    const mx = (a.x + b.x) / 2, mwy = (a.wy + b.wy) / 2, sy = scrY(mwy);
+    carCrash(a); carCrash(b);
+    for (let k = 0; k < 30; k++) parts.push({ x: mx + rnd(-6, 6), y: sy + rnd(-6, 6), vx: rnd(-80, 80), vy: rnd(-80, 80), life: rnd(0.3, 0.9), col: pick([a.col || PAL.metal, b.col || PAL.metal, '#ffb030', '#ff6020', '#fff0a0', PAL.glassHi]), screen: true });
+    if (sy > -30 && sy < LH + 30) { Snd.crash(); Snd.boom(); shake = Math.max(shake, 0.3); addFloat(mx, mwy + 16, 'CRASH!', '#ffb030'); }
+  }
+  for (let i = drv.obs.length - 1; i >= 0; i--) if (drv.obs[i].dead) drv.obs.splice(i, 1);
+}
+function carCrash(o) {
+  if (o.bike) { o.dead = true; o.type = 'gone'; drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 }); return; }
+  const lane = laneOf(o.x);
+  Object.assign(o, { type: 'wreck', lane, to: lane, s: 0, vx: 0, ghost: false, sd: (Math.random() * 999) | 0, rot: rnd(-0.6, 0.6), flash: 0 });
 }
 function runOver(o) {
   const away = o.x < drv.px ? -1 : 1;
@@ -2692,7 +2752,14 @@ function drawHouse(x0, x1, y, h, col, colDk, mirror, sd = 0) {
     }
     R(cx + 1, y + 7, 2, 3, '#111'); R(cx + 1, y + 8, 1, 1, PAL.glassHi);
   }
-  if (fire) flames(x0 + Math.round(w * 0.2), y + Math.round(h * 0.55), Math.max(6, Math.round(w * 0.5)), 16, sd);
+  if (fire) {   // Dach brennt durch: schwarzes Loch mit Glut, Ruß drumherum, großes Feuer plus kleiner Brandherd
+    const fw = Math.max(6, Math.round(w * 0.5)), fx = x0 + Math.round(w * 0.2), fy = y + Math.round(h * 0.55);
+    R(fx - 4, fy - 11, fw + 8, 14, 'rgba(20,10,6,0.45)');
+    R(fx - 1, fy - 7, fw + 2, 9, '#1a0c06');
+    for (let k = 0; k < fw; k += 2) R(fx + k, fy - 6 + ((hash(sd, k) * 7) | 0), 1, 1, Math.sin(t * 8 + k + sd) > 0 ? '#ff6020' : '#ffb030');
+    flames(fx, fy + 2, fw, 18 + Math.round(h * 0.12), sd);
+    if (w > 28) { const sx = mirror ? x0 + Math.round(w * 0.78) : x0 + Math.round(w * 0.12); R(sx - 1, y + 4, 8, 5, '#1a0c06'); flames(sx, y + 9, 7, 10, sd + 7); }
+  }
 }
 // Lichthupe der Autos (über allem, auch nachts sichtbar)
 function drawFlashes() {
@@ -2950,7 +3017,7 @@ function drawFactory(x, by) {
   }
   R(x - wb / 2 - 1, by - 1, wb + 2, 2, PAL.out);
   // Fenster (in der Apokalypse dunkel und kaputt)
-  for (const [wx, wy] of [[x - 4, top + 14], [x - 4, top + 32]]) { R(wx - 1, wy - 1, 10, 10, PAL.out); R(wx, wy, 8, 8, zk > 0.5 ? '#1a1410' : '#ffe8a0'); R(wx + 3, wy, 1, 8, PAL.out); R(wx, wy + 3, 8, 1, PAL.out); }
+  for (const [wx, wy] of [[x - 4, top + 14], [x - 4, top + 32]]) { R(wx - 1, wy - 1, 10, 10, PAL.out); R(wx, wy, 8, 8, zk > 0.5 ? (Math.sin(t * 9 + wy) > 0 ? '#ff7a1c' : '#d83a14') : '#ffe8a0'); R(wx + 3, wy, 1, 8, PAL.out); R(wx, wy + 3, 8, 1, PAL.out); }
   if (zk > 0) {   // Löcher und Brandspuren im Turm
     for (let k = 0; k < Math.round(zk * 7); k++) { const hx = x - 14 + Math.round(hash(k, 70) * 24), hy = top + 6 + Math.round(hash(71, k) * (H - 36)), s2 = 3 + ((hash(k, 72) * 5) | 0); R(hx, hy, s2, s2 - 1, '#2a2018'); R(hx + 1, hy + 1, s2 - 2, 1, '#100c08'); }
     for (let y2 = top; y2 < by - 26; y2 += 2) if (hash(y2, 73) < zk * 0.5) R(x - 10 + Math.round(hash(74, y2) * 18), y2, 4, 2, 'rgba(30,20,10,0.6)');
@@ -2981,10 +3048,16 @@ function drawFactory(x, by) {
     }
   }
   R(hx - 3, hy - 3, 6, 6, PAL.out); R(hx - 2, hy - 2, 4, 4, '#4a3a2a'); R(hx - 1, hy - 1, 1, 1, '#a08a6a');   // Nabe
-  if (zk > 0) {   // brennt immer mehr
-    flames(x - 14, capY + 6, 12 + Math.round(zk * 16), Math.round(10 + zk * 22), 5);
+  if (zk > 0) {   // brennt immer mehr: Kappe, Fenster, Tor und am Ende auch ein Flügel
+    if (zk >= 0.6 && lost < 4) {   // brennender Flügel, Glut tropft herunter
+      const a = rot, dx = Math.cos(a), dy = Math.sin(a);
+      for (let r = 18; r < 50; r += 8) flames(hx + dx * r + Math.cos(a + Math.PI / 2) * 5 - 3, hy + dy * r + Math.sin(a + Math.PI / 2) * 5 + 2, 6, 7 + (r % 3), r);
+      for (let k = 0; k < 4; k++) { const ph = (t * 0.8 + k / 4) % 1, r = 22 + k * 7; R(Math.round(hx + dx * r), Math.round(hy + dy * r + ph * 40), 1, 1, ph < 0.6 ? '#ffb030' : '#a03010'); }
+    }
+    flames(x - 14, capY + 6, 12 + Math.round(zk * 16), Math.round(12 + zk * 24), 5);
+    if (zk > 0.5) for (const wy of [top + 14, top + 32]) flames(x - 4, wy + 3, 8, Math.round(6 + zk * 10), wy);
     if (zk > 0.5) flames(x + 4, top + 30, 12, Math.round(zk * 18), 9);
-    if (zk >= 0.85) flames(x - 20, by - 6, 14, 14, 13);
+    if (zk >= 0.85) flames(x - 20, by - 6, 18, 18, 13);
   }
 }
 // Feldweg über die Wiese und Übergang zur Landstraße (Bildschirm rY..LH)
@@ -3123,6 +3196,13 @@ function drawDriveWorld() {
       const tp = drv.tp[k]; if (!tp) continue;
       const lv = wagonLvl(k), w = rotFine('w_' + wf + '_' + lv, () => buildWagon(wf, lv), -Math.PI / 2 + tp.a), x = Math.round(tp.x) - RSPR / 2, y = Math.round(scrY(tp.wy)) - RSPR / 2;
       g.drawImage(w.sh, x + 2, y + 3); g.drawImage(w.spr, x, y);
+    }
+    { // Anhängerkupplung hinten am Trecker: kurzer Zugbalken bis zum Kupplungsmaul, dort hängt der erste Hänger
+      const bx = -Math.sin(drv.th), by = Math.cos(drv.th), px = drv.px, py = PY();
+      for (let d = 6; d <= HITCH_T + 1; d++) R(Math.round(px + bx * d) - 1, Math.round(py + by * d) - 1, 3, 3, PAL.out);
+      for (let d = 6; d <= HITCH_T; d++) R(Math.round(px + bx * d), Math.round(py + by * d), 1, 1, PAL.metal);
+      const hx = Math.round(px + bx * HITCH_T), hy = Math.round(py + by * HITCH_T);
+      R(hx - 2, hy - 2, 5, 5, PAL.out); R(hx - 1, hy - 1, 3, 3, '#d02818'); R(hx, hy, 1, 1, PAL.metal);
     }
     const st = steerVis(drv, drv.th), s = rotFine('t_' + wf + '_' + st, () => buildTractor('none', 0, wf, st), -Math.PI / 2 + drv.th);
     g.drawImage(s.sh, Math.round(drv.px) - RSPR / 2 + 2, PY() - RSPR / 2 + 3);
