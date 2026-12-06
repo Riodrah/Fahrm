@@ -4188,9 +4188,16 @@ function drawFinale() {
   // Glückwunsch
   if (F.done) {
     for (const c of F.conf) R(Math.round(c.x), Math.round(c.y), 2, 2, c.c);
-    const gs = Math.max(1, Math.min(3, Math.floor((LW - 20) / titleUnits('GLÜCKWUNSCH!')))), gy = safeY + 56, bob = Math.round(Math.sin(t * 4) * 2);
-    drawGameTitle(LW / 2, gy + bob, gs, 'GLÜCKWUNSCH!');
-    drawText(F.newHS ? 'NEUER HIGHSCORE!' : 'HIGHSCORE: ' + getHigh() + ' €', LW / 2, gy + 9 * gs + 24, 1, F.newHS && Math.floor(t * 4) % 2 ? '#fff' : '#9fe08a', PAL.out, 'center');
+    if (F.newHS) {   // nur bei echtem neuen Highscore: beides in Blutschrift
+      const gs = Math.max(1, Math.min(3, Math.floor((LW - 20) / titleUnits('GLÜCKWUNSCH!')))), gy = safeY + 52, bob = Math.round(Math.sin(t * 4) * 2);
+      drawGameTitle(LW / 2, gy + bob, gs, 'GLÜCKWUNSCH!');
+      const hs = Math.max(1, Math.min(2, Math.floor((LW - 20) / titleUnits('NEUER HIGHSCORE!'))));
+      drawGameTitle(LW / 2, gy + 9 * gs + 22, hs, 'NEUER HIGHSCORE!');
+    } else {   // Rekord nicht geknackt: an derselben Stelle der alte, ungeschlagene Highscore als rote Tafel
+      const l1 = 'UNGESCHLAGENER HIGHSCORE:', l2 = getHigh() + ' €', hw = Math.min(LW - 8, Math.max(190, textW(l1, 1) + 16, textW(l2, 2) + 16)), hy = safeY + 54;
+      panel(Math.round((LW - hw) / 2), hy, hw, 40, UI_RED);
+      drawText(l1, LW / 2, hy + 7, 1, '#fff', PAL.out, 'center'); drawText(l2, LW / 2, hy + 20, 2, PAL.y1, PAL.out, 'center');
+    }
     if (t - F.t0 - F.eEnd > 0.6) {   // Knopf ganz unten wie überall
       const lbl = 'ZUM MENÜ', bw = textW(lbl, 3) + 44, bh = 40, bx = Math.round((LW - bw) / 2), by = LH - safeB - bh - 6;
       panel(bx, by, bw, bh); drawText(lbl, LW / 2, by + 10, 3, PAL.y1, PAL.out, 'center');
