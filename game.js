@@ -120,7 +120,6 @@ const hitDamage = o => o && o.truck ? 3 : o && (o.type === 'car' || o.type === '
 const rageMax = () => 4 * Math.pow(2, save.up.panzer);   // verdoppelt sich je Stufe: 4, 8, 16, 32, 64
 // Road Rage verbraucht sich: Kleinkram (Zombies, Passanten, Tiere, Bäume, Radfahrer) kostet 1, Autos 2, LKW 3
 const rageCost = o => hitDamage(o);
-// Menschen, Zombies, Hasen, Rehe und Radfahrer schaden dem Trecker selbst nicht – nur die Hänger nehmen Schaden
 const softTarget = o => o.type === 'ped' || o.type === 'hare' || o.type === 'deer' || o.type === 'cyclist';
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
 const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
@@ -2119,8 +2118,7 @@ function updateDrive(dt) {
     const rearCar = isCar(o) && o.dir > 0 && !o.bike && drv.trailers > 0 && o.wy < trailerWy(drv.trailers - 1) - 4;
     for (let k = 0; k < drv.trailers && !trHit && !rearCar; k++) trHit = Math.abs(o.x - trailerX(k)) < hw + 8 && Math.abs(o.wy - trailerWy(k)) < hh + 10;
     const tHit = !trHit && Math.abs(o.x - drv.px) < hw + 7 && Math.abs(o.wy - drv.dist) < hh + 12;
-    if (tHit && softTarget(o)) softSplat(o);   // Trecker walzt Kleinkram ohne Schaden und ohne Road-Rage-Kosten platt
-    else if (trHit || tHit) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }
+    if (trHit || tHit) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }
     if (o.dead) drv.obs.splice(i, 1);
   }
   npcRunOver();
