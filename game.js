@@ -1211,7 +1211,7 @@ function setupDay(i) {
     wk.kornEur = Math.floor(wk.delivered * EUR_PER_KORN);
     wk.baleBonus = (wk.balesDelivered || 0) * baleEur();
     wk.earned = wk.kornEur + wk.baleBonus;
-    const costs = wk.earned > 0 ? [['MÄHDRESCHER', (wk.costZ || 0) * 20], ['TRECKER', wk.costVeh || 0], ['HÄNGER', Math.max(0, wk.trailersStart - wk.trailersLeft) * 50]].filter(c => c[1] > 0) : [];
+    const costs = wk.earned > 0 ? [['REPARATUR DRESCHER', (wk.costZ || 0) * 20, 'w'], ['REPARATUR TRECKER', wk.costVeh || 0, 'w'], ['HÄNGER VERLOREN', Math.max(0, wk.trailersStart - wk.trailersLeft) * 50, 'h']].filter(c => c[1] > 0) : [];
     startPay(save.money, wk.earned, costs);
     save.money = pay.final; save.bought = [];
     if (wk.earned > 0) saveDay(i + 1); else storeSave();
@@ -3959,14 +3959,16 @@ function drawDayEnd() {
   let ly = y + 10; for (const l of lines) { drawText(l[0], LW / 2, ly, l[2] || 1, l[1], PAL.out, 'center'); ly += lh(l); }
 }
 let pay = { coins: [], n: 0, done: true };
-const walletPos = () => ({ x: Math.round(LW / 2), y: Math.round(Math.min(LH - safeB - 120, LH * 0.65)) });   // Portemonnaie + Betrag etwas tiefer im Bild
+const walletPos = () => { const y0 = Math.min(LH - safeB - 120, LH * 0.65), top = Math.max(safeT + 30, LH * 0.13) + 9 * 4 + 52, k = pay.lift || 0, e = k * k * (3 - 2 * k);   // bei Kosten rutscht alles nach oben
+  return { x: Math.round(LW / 2), y: Math.round(y0 - e * Math.max(0, y0 - top)) }; };   // Portemonnaie + Betrag etwas tiefer im Bild
 function startPay(from, earned, costs = []) {
   const n = earned > 0 ? clamp(Math.round(earned / 4), 6, 70) : 0;
   pay = { from, target: from + earned, shown: from, earned, n, spawned: 0, landed: 0, acc: 0, coins: [], bump: 0, pop: 0,
           fast: false, go: false, done: false, doneAt: 0, sparks: [] };
   // Kosten (Reparaturen): fallen nach dem Zahltag wieder aus dem Portemonnaie – höchstens so viel, wie drin ist
-  const cost = Math.min(from + earned, costs.reduce((a, c) => a + c[1], 0));
-  Object.assign(pay, { costs, cost, final: from + earned - cost, phase: 0, nOut: cost > 0 ? clamp(Math.round(cost / 4), 5, 50) : 0, outN: 0, outAcc: 0, out: [], t1: 0 });
+  let left = from + earned; costs = costs.map(c => { const e = Math.min(left, c[1]); left -= e; return { label: c[0], eur: e, icon: c[2] || 'w', n: Math.max(1, Math.min(e, clamp(Math.round(e / 5), 3, 24))), out: 0, t0: 0, endAt: 0 }; }).filter(c => c.eur > 0);
+  const cost = costs.reduce((a, c) => a + c.eur, 0);
+  Object.assign(pay, { costs, cost, final: from + earned - cost, phase: 0, idx: -1, lift: 0, outAcc: 0, out: [], t1: 0 });
 }
 function updatePay(dt) {
   const P = pay;
@@ -3991,20 +3993,28 @@ function updatePay(dt) {
   }
   P.bump = Math.max(0, P.bump - dt * 7); P.pop = Math.max(0, P.pop - dt * 5);
   for (let i = P.sparks.length - 1; i >= 0; i--) { const k = P.sparks[i]; k.x += k.vx * dt; k.y += k.vy * dt; k.vy += 160 * dt; if ((k.life -= dt) <= 0) P.sparks.splice(i, 1); }
-  if (P.phase >= 1) {   // Kosten: rote Münzen fallen unten raus
-    if (P.phase === 1 && t - P.t1 > (P.fast ? 0.3 : 1.1)) { P.phase = 2; Snd.buzz(); }
-    if (P.phase === 2) {
-      P.outAcc += dt * (P.fast ? 70 : Math.max(5, P.nOut / 3.5));
-      while (P.outAcc >= 1 && P.outN < P.nOut) {
-        P.outAcc -= 1;
-        const i = P.outN++, val = Math.floor(P.cost * (i + 1) / P.nOut) - Math.floor(P.cost * i / P.nOut);
-        P.out.push({ x: w.x + rnd(-14, 14), y: w.y + 12, vx: rnd(-45, 45), vy: rnd(-30, 30), t: 0, spin: rnd(0, 8) });
-        P.shown -= val; P.bump = 1; P.red = 1; Snd.clink(1 - i / P.nOut); vibrate(20);
+  if (P.phase >= 1) {   // Kosten: erst rutscht alles hoch, dann kommt Posten für Posten, jeweils mit roten Münzen nach unten
+    const q = P.fast ? 4 : 1;
+    if (P.phase === 1) { if (t - P.t1 > 0.5 / q) P.lift = Math.min(1, P.lift + dt * 1.6 * q); if (P.lift >= 1) { P.phase = 2; P.idx = 0; P.costs[0].t0 = t; Snd.ratchet && Snd.ratchet(); } }
+    const c0 = P.phase === 2 ? P.costs[P.idx] : null;
+    if (c0) {
+      if (t - c0.t0 > 0.9 / q && c0.out < c0.n) {   // erst wird geschraubt, dann fallen die Münzen einzeln
+        P.outAcc += dt * (P.fast ? 60 : 7);
+        while (P.outAcc >= 1 && c0.out < c0.n) {
+          P.outAcc -= 1;
+          const i = c0.out++, val = Math.floor(c0.eur * (i + 1) / c0.n) - Math.floor(c0.eur * i / c0.n);
+          P.out.push({ x: w.x + rnd(-14, 14), y: w.y + 12, vx: rnd(-45, 45), vy: rnd(-30, 30), t: 0, spin: rnd(0, 8) });
+          P.shown -= val; P.bump = 1; P.red = 1; Snd.clink(1 - i / c0.n); vibrate(20);
+          if (c0.out >= c0.n) c0.endAt = t;
+        }
+      }
+      if (c0.out >= c0.n && t - c0.endAt > 0.5 / q) {
+        if (P.idx < P.costs.length - 1) { P.idx++; P.costs[P.idx].t0 = t; P.outAcc = 0; Snd.buzz(); }
+        else if (!P.out.length && !P.done) { P.done = true; P.doneAt = t; P.shown = P.final; }
       }
     }
     for (let i = P.out.length - 1; i >= 0; i--) { const c = P.out[i]; c.t += dt; c.x += c.vx * dt; c.vy += 420 * dt; c.y += c.vy * dt; c.spin += dt * 12; if (c.y > LH + 20) P.out.splice(i, 1); }
     P.red = Math.max(0, (P.red || 0) - dt * 4);
-    if (!P.done && P.phase === 2 && P.outN >= P.nOut && !P.out.length) { P.done = true; P.doneAt = t; P.shown = P.final; }
     return;
   }
   if (!P.done && P.landed >= P.n) {
@@ -4260,6 +4270,20 @@ function drawCoin(x, y, spin, red = 0) {   // red 0..1: Münze läuft rot an (Ko
   R(l, tp, w, h, c2); R(l, tp, w, 1, hi); R(l, tp, 1, h, c1);
   if (w >= 9) { R(l + 2, tp + 2, w - 4, h - 4, c1); R(l + 2, tp + 2, w - 4, 1, hi); R(x - 1, tp + 4, 2, 5, c2); R(x - 2, tp + 4, 4, 1, c2); R(x - 2, tp + 8, 4, 1, c2); }
 }
+// Schraubenschlüssel zieht eine Mutter fest: tt >= 0 dreht ruckweise, -1 = fertig
+function drawWrench(cx, cy, tt) {
+  const k = tt < 0 ? 1 : (tt * 2.6) % 1, a = -2.2 + (tt < 0 ? 1.3 : (k < 0.6 ? k / 0.6 : 1 - (k - 0.6) / 0.4) * 1.3), ca = Math.cos(a), sa = Math.sin(a);
+  for (let d = 2; d <= 10; d++) { const x = Math.round(cx + ca * d), y = Math.round(cy + sa * d); R(x - 1, y - 1, 3, 3, PAL.out); }
+  for (let d = 2; d <= 10; d++) { const x = Math.round(cx + ca * d), y = Math.round(cy + sa * d); R(x, y, 1, 1, d > 8 ? '#e8ecf0' : '#aab2ba'); }
+  R(cx - 4, cy - 4, 8, 8, PAL.out); R(cx - 3, cy - 3, 6, 6, '#c8ced4'); R(cx - 3, cy - 3, 6, 1, '#f0f4f8'); R(cx - 3, cy + 2, 6, 1, '#7a828a');
+  R(cx - 1, cy - 1, 2, 2, '#3a4048');
+  if (tt >= 0 && k < 0.15) { R(cx - 6, cy - 6, 1, 1, '#fff6b0'); R(cx + 5, cy + 4, 1, 1, '#fff6b0'); }
+}
+function drawLostTrailer(cx, cy) {
+  R(cx - 7, cy - 5, 14, 9, PAL.out); R(cx - 6, cy - 4, 12, 7, '#8a5a2a'); R(cx - 6, cy - 4, 12, 1, '#c08a4a'); R(cx - 6, cy - 1, 12, 1, '#5a3a18');
+  R(cx - 5, cy + 4, 3, 3, PAL.out); R(cx + 2, cy + 4, 3, 3, PAL.out);
+  for (let d = -4; d <= 4; d++) { R(cx + d, cy + d - 1, 2, 1, PAL.redHi); R(cx + d, cy - d - 1, 2, 1, PAL.redHi); }
+}
 function drawWallet(cx, cy, bump, fill) {
   const w = 56 + Math.round(bump * 4), h = 34 - Math.round(bump * 3);
   const x = Math.round(cx - w / 2), y = Math.round(cy - 12 + bump * 3);
@@ -4288,15 +4312,18 @@ function drawPay() {
   // Münzen hinter der Vorderseite, dann Portemonnaie
   for (const c of P.coins) drawCoin(c.x, c.y, c.spin);
   drawWallet(w.x, w.y, P.bump, P.n ? P.landed / P.n : 0);
-  for (const c of P.out || []) drawCoin(c.x, c.y, c.spin, Math.min(1, c.t * 2));   // verlorene Münzen laufen rot an
-  if (P.phase >= 1 && P.costs.length) {   // Kosten-Tafel zwischen Überschrift und Portemonnaie
-    const rows = P.costs.map(c => [c[0], '-' + c[1] + ' €']);
-    const pw = Math.min(LW - 8, Math.max(textW('KOSTEN', 2) + 24, ...rows.map(r => textW(r[0], 1) + textW(r[1], 1) + 34))), ph = 34 + rows.length * 13;
-    const px = Math.round((LW - pw) / 2), py = Math.round(Math.max(safeT + 30, LH * 0.13) + 9 * 4 + 26);
-    panel(px, py, pw, ph, UI_RED);
-    drawText('KOSTEN', LW / 2, py + 8, 2, PAL.redHi, PAL.out, 'center');
-    rows.forEach((r, k) => { const ry = py + 30 + k * 13; drawText(r[0], px + 10, ry, 1, '#fff', PAL.out, 'left'); drawText(r[1], px + pw - 10, ry, 1, PAL.y1, PAL.out, 'right'); });
+  if (P.phase === 2) {   // Kosten-Posten nacheinander unter dem Betrag
+    const pw = Math.min(LW - 6, Math.max(...P.costs.map(c => textW(c.label, 1) + textW('-' + c.eur + ' €', 1) + 44))), px = Math.round((LW - pw) / 2);
+    for (let k = 0; k <= P.idx; k++) {
+      const c = P.costs[k], age = t - c.t0, ry = w.y + 84 + k * 27 + Math.round(Math.max(0, 1 - age * 6) * 8);
+      panel(px, ry, pw, 23, UI_RED);
+      if (c.icon === 'h') drawLostTrailer(px + 14, ry + 11); else drawWrench(px + 14, ry + 11, k === P.idx && c.out < c.n ? age : -1);
+      drawText(c.label, px + 28, ry + 8, 1, '#fff', PAL.out, 'left');
+      const sh = Math.floor(c.eur * c.out / c.n);
+      drawText('-' + sh + ' €', px + pw - 8, ry + 8, 1, c.out ? PAL.redHi : PAL.y1, PAL.out, 'right');
+    }
   }
+  for (const c of P.out || []) drawCoin(c.x, c.y, c.spin, Math.min(1, c.t * 2));   // verlorene Münzen laufen rot an
   for (const k of P.sparks) R(Math.round(k.x), Math.round(k.y), k.life > 0.3 ? 2 : 1, k.life > 0.3 ? 2 : 1, k.col);
   if (P.done) {
     if (P.earned <= 0) drawText('KEIN KORN GELIEFERT', LW / 2, w.y + 82, 1, PAL.redHi, PAL.out, 'center');
