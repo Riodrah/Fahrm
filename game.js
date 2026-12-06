@@ -742,7 +742,12 @@ const Snd = (() => {
     groan() { tone(90, 0.7, { type: 'sawtooth', slide: 55, vol: 0.08 }); tone(97, 0.6, { type: 'square', slide: 60, vol: 0.04, when: 0.05 }); },
     gush() { noise(0.5, { vol: 0.18, freq: 500, type: 'lowpass' }); tone(70, 0.4, { type: 'triangle', slide: 40, vol: 0.2 }); },
     bikeBell() { tone(2100, 0.12, { vol: 0.06 }); tone(2100, 0.12, { vol: 0.05, when: 0.14 }); },
-    carHorn() { tone(330, 0.18, { vol: 0.08, hold: true }); tone(415, 0.18, { vol: 0.08, hold: true }); },
+    carHorn(p = 1, len = 0.18, vol = 0.08) { tone(330 * p, len, { vol, hold: true }); tone(415 * p, len, { vol, hold: true }); },
+    explode(v = 1) {   // Explosion: Knall, Grollen, Nachhall – v = Lautstärke (Entfernung)
+      noise(0.12, { vol: 0.9 * v, freq: 2600, type: 'lowpass' }); noise(0.9, { vol: 0.75 * v, freq: 420, type: 'lowpass' });
+      tone(120, 0.7, { type: 'triangle', vol: 0.4 * v, slide: 32 }); noise(1.6, { when: 0.15, vol: 0.2 * v, freq: 180, type: 'lowpass' });
+    },
+    crackle() { noise(0.05, { vol: 0.07, freq: rnd(2200, 4200), type: 'bandpass', q: 3 }); },
     sad() {   // trauriges Wah-wah-wah-waaah (absteigende Posaune)
       [[233, 0.34, 220], [220, 0.34, 207], [207, 0.34, 196], [196, 1.1, 138]].forEach(([f, d, to], i) => { const w = 0.55 + i * 0.4; tone(f, d, { when: w, type: 'sawtooth', vol: 0.13, slide: to, hold: true }); tone(f / 2, d, { when: w, type: 'triangle', vol: 0.16, slide: to / 2, hold: true }); });
     },
@@ -1212,7 +1217,7 @@ function setupDay(i) {
     preloadSets('combine');
   }
   else if (m === 'drive') {
-    resetDrive(); wk.costVeh = 0; drv.heli = null;
+    resetDrive(); wk.costVeh = 0; drv.heli = null; drv.booms = []; drv.fires = [];
     // Hubschrauber: ab Woche 3 mit Glück jede zweite Fahrt, ab Woche 6 meist einmal, ab Woche 9 zwei- bis dreimal am Tag
     const w = save.week || 1, r = Math.random(), n = w < 3 ? 0 : w < 6 ? (r < 0.5 ? 1 : 0) : w < 9 ? (r < 0.3 ? 2 : 1) : (r < 0.7 ? 2 : 1);   // höchstens zweimal am Tag
     const a = ruralEnd() + 500, b = drv.D - 500;
@@ -2978,7 +2983,45 @@ function drawHeli() {
   B(-5, -5, 10, 10, OUT); B(-4, -4, 8, 8, '#5a646c'); B(-4, -4, 8, 2, '#8a949c'); B(-2, -2, 4, 4, OUT); B(-1, -1, 2, 2, '#c8ced4');
   g.restore();
 }
+// Apokalypse-Kulisse: je schlimmer es wird, desto mehr Gehupe, dazu immer wieder Explosionen und Brände
+function apocAmbience(dt) {
+  const hz = horde(), zk = apoc();
+  // Hupen: Woche 1 selten, am Ende Dauerhupen
+  if (Math.random() < dt * (0.12 + 3.2 * hz * hz + 0.9 * hz)) {
+    const cs = drv.obs.filter(o => isCar(o) && !o.crump && !o.bike && Math.abs(o.wy - drv.dist) < 260);
+    if (cs.length) { const c = pick(cs), long = Math.random() < 0.25 + 0.4 * hz; Snd.carHorn(c.truck ? rnd(0.5, 0.62) : rnd(0.85, 1.25), long ? rnd(0.45, 0.9) : rnd(0.12, 0.22), 0.05 + 0.04 * Math.random()); c.flash = Math.max(c.flash || 0, 0.3); }
+  }
+  // Explosionen: ab Woche 3, immer häufiger
+  drv.booms ??= []; drv.fires ??= [];
+  if (zk > 0 && Math.random() < dt * (0.05 + 0.3 * hz)) {
+    const { L, R: Rr } = roadGeom(), wrecks = drv.obs.filter(o => o.type === 'wreck' && scrY(o.wy) > 20 && scrY(o.wy) < LH * 0.6 && Math.abs(o.x - drv.px) > 24);
+    const far = Math.random() < 0.3;   // manchmal nur zu hören, irgendwo außerhalb des Bildes
+    if (far) Snd.explode(rnd(0.15, 0.4));
+    else {
+      const w = wrecks.length && Math.random() < 0.5 ? pick(wrecks) : null, side = Math.random() < 0.5 ? -1 : 1;
+      const x = w ? w.x : side < 0 ? L - rnd(8, Math.max(10, L - 6)) : Rr + rnd(8, Math.max(10, LW - Rr - 6)), wy = w ? w.wy : drv.dist + rnd(60, LH * 0.75);
+      drv.booms.push({ x, wy, t: 0, r: rnd(16, 28), sd: (Math.random() * 999) | 0 });
+      drv.fires.push({ x, wy, t: 0, life: rnd(5, 11), sd: (Math.random() * 999) | 0 });
+      const sy = scrY(wy);
+      for (let j = 0; j < 26; j++) parts.push({ x: x + rnd(-4, 4), y: sy + rnd(-4, 4), vx: rnd(-90, 90), vy: rnd(-110, 50), life: rnd(0.4, 1.1), col: pick(['#fff6b0', '#ffd040', '#ff8020', '#e03010', '#3a3a3a', '#1a1a1a']), screen: true });
+      Snd.explode(rnd(0.55, 1)); shake = Math.max(shake, 0.3); vibrate([60, 30, 90]);
+    }
+  }
+  for (let i = drv.booms.length - 1; i >= 0; i--) if ((drv.booms[i].t += dt) > 0.7) drv.booms.splice(i, 1);
+  for (let i = drv.fires.length - 1; i >= 0; i--) { const f = drv.fires[i]; if ((f.t += dt) > f.life || scrY(f.wy) > LH + 40) drv.fires.splice(i, 1); else if (Math.random() < dt * 5) Snd.crackle(); }
+}
+function drawApocFx() {
+  for (const f of drv.fires || []) { const sy = scrY(f.wy); if (sy < -30 || sy > LH + 30) continue;
+    R(Math.round(f.x) - 7, Math.round(sy) - 3, 14, 7, 'rgba(10,8,6,0.5)'); R(Math.round(f.x) - 5, Math.round(sy) - 5, 10, 11, 'rgba(10,8,6,0.4)');   // Brandfleck
+    const k = clamp((f.life - f.t) / 1.5, 0.3, 1), w = Math.round(12 * k), h = Math.round(13 * k);
+    flames(Math.round(f.x) - (w >> 1), Math.round(sy) - h + 4, w, h, f.sd); wreckSmoke(f.x, sy - 4, f.sd); }
+  for (const b of drv.booms || []) { const sy = scrY(b.wy), p = b.t / 0.7, r = b.r * (0.35 + 0.65 * Math.min(1, p * 2.4));
+    if (p < 0.12) { g.fillStyle = 'rgba(255,240,200,' + (0.35 * (1 - p / 0.12)).toFixed(2) + ')'; g.fillRect(0, 0, LW, LH); }   // Blitz übers ganze Bild
+    disc(b.x, sy, r, p < 0.5 ? '#e03010' : '#3a3a3a'); if (p < 0.55) disc(b.x, sy, r * 0.75, '#ff8020'); if (p < 0.4) disc(b.x, sy, r * 0.5, '#ffd040'); if (p < 0.22) disc(b.x, sy, r * 0.28, '#fff6b0');
+    if (p >= 0.5) { g.globalAlpha = 1 - (p - 0.5) / 0.5; disc(b.x + 2, sy - (p - 0.5) * 30, r * 0.8, '#2a2a2a'); g.globalAlpha = 1; } }
+}
 function carChaos(dt) {
+  apocAmbience(dt);
   if (drv.heli) { drv.heli.t += dt; shake = Math.max(shake, 0.06 * clamp((drv.heli.t - 2.2) / 1.5, 0, 1)); if (drv.heli.t > HELI.tgo + drv.heli.hov + HELI.out) drv.heli = null; }
   if (!(apoc() > 0)) return;
   for (const c of drv.obs) {
@@ -3867,6 +3910,7 @@ function drawDriveWorld() {
     else if (o.type === 'cargo') drawCargo(o, sy);
     else drawPed(o.x, sy, o.col, o.anim, o.type === 'walker' && o.s === 0, o.z);
   }
+  drawApocFx();   // Brände und Explosionen
   // Zug: Hänger + Trecker
   const blink = drv.inv > 0 && Math.floor(t * 12) % 2, bk = drv.blinkK ?? -1;
   {
