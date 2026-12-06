@@ -2890,7 +2890,7 @@ function startHeli() {
   Snd.heli(HELI.tgo + HELI.hov + HELI.out);
 }
 function heliPos(h, tt) {   // Bildschirm-Position zur Zeit tt
-  const cx = LW / 2, cy = LH * 0.45, Rr = Math.hypot(LW, LH) * 0.5 + 330, e = k => k * k * (3 - 2 * k);
+  const cx = LW / 2, cy = LH * 0.45, Rr = Math.hypot(LW, LH) * 0.5 + 470, e = k => k * k * (3 - 2 * k);
   const hx = cx + Math.sin(tt * 0.85 + h.ph) * LW * 0.24, hy = cy + Math.sin(tt * 1.15 + h.ph * 2) * LH * 0.1;   // schwebt hin und her
   if (tt < HELI.tgo) { const k = e(clamp((tt - 0.4) / (HELI.tgo - 0.4), 0, 1)); return [cx + Math.cos(h.a0) * Rr * (1 - k) + (hx - cx) * k, cy + Math.sin(h.a0) * Rr * (1 - k) + (hy - cy) * k]; }
   if (tt < HELI.tgo + HELI.hov) return [hx, hy];
@@ -2913,8 +2913,8 @@ function drawHeli() {
   // Nase immer ungefähr in Fahrtrichtung des Treckers (nach oben), neigt sich nur leicht in die Seitwärtsbewegung
   const want = clamp((x2 - x) / 0.05 * 0.0035, -0.3, 0.3); h.ang = (h.ang ?? want) + (want - (h.ang ?? want)) * 0.05;
   // Schatten am Boden
-  g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.ellipse(x + 46, y + 60, 60, 150, h.ang, 0, 6.283); g.fill();
-  g.translate(Math.round(x), Math.round(y)); g.rotate(h.ang + Math.sin(h.t * 1.1) * 0.05); g.scale(2.6, 2.6);
+  g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.ellipse(x + 60, y + 80, 85, 215, h.ang, 0, 6.283); g.fill();
+  g.translate(Math.round(x), Math.round(y)); g.rotate(h.ang + Math.sin(h.t * 1.1) * 0.05); g.scale(3.7, 3.7);
   const B = (bx, by, w, hh, c) => { g.fillStyle = c; g.fillRect(bx, by, w, hh); };
   const OUT = '#0a0c0e', C0 = '#34443a', C1 = '#4c6050', C2 = '#222c26', C3 = '#2a362e';
   // Kufen mit Querrohren und Trittstufen
