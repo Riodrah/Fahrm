@@ -3369,14 +3369,31 @@ function fillPat(pat, x, y, w, h, off) {
   if (h <= 0 || w <= 0) return;
   g.save(); g.translate(0, off); g.fillStyle = pat; g.fillRect(x, y - off, w, h); g.restore();
 }
-function drawTree(x, y, r) {
+// Baum von oben. Mit der Apokalypse verfärbt sich das Laub krank (gelb-braun, fahl), manche Bäume stehen kahl und ästelig da
+function drawTree(x, y, r, sd = x) {
+  const zk = apoc(), h1 = hash(sd * 3 + 1, r + 7), h2 = hash(sd + 5, r * 3 + 2);
+  if (zk > 0 && h1 < zk * 0.4) {   // kahl: Stamm, Äste, Zweige, ein paar tote Blätter
+    const br = (ox, oy, c) => { for (let k = 0; k < 7; k++) { const a = k * 0.898 + h2 * 6.283 + (hash(sd + k, r) - 0.5) * 0.5, L = r * (0.75 + 0.45 * hash(sd, k + 3)), ex = Math.cos(a) * L, ey = Math.sin(a) * L;
+      line(x + ox, y + oy, Math.round(x + ex) + ox, Math.round(y + ey) + oy, c); if (!ox) line(x + 1, y, Math.round(x + ex * 0.5) + 1, Math.round(y + ey * 0.5), c);
+      for (const tw of [-0.7, 0.6]) { const m = 0.55 + 0.2 * hash(k, sd + tw), tl = r * 0.42; line(Math.round(x + ex * m) + ox, Math.round(y + ey * m) + oy, Math.round(x + ex * m + Math.cos(a + tw) * tl) + ox, Math.round(y + ey * m + Math.sin(a + tw) * tl) + oy, c); } } };
+    br(3, 3, 'rgba(0,0,0,0.22)'); br(0, 0, '#2a1c12');
+    R(x - 2, y - 2, 5, 5, '#1a100a'); R(x - 1, y - 1, 3, 3, '#4a3424'); R(x - 1, y - 1, 2, 1, '#6a4c34');
+    for (let k = 0; k < 4; k++) if (hash(sd + k, 41) < 0.6) { const a = hash(k, sd + 9) * 6.283, d = r * (0.4 + 0.5 * hash(sd, k + 50)); R(Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d), 2, 1, k & 1 ? '#7a5a22' : '#8a3a1a'); }
+    return;
+  }
+  // Laubfarben: je weiter die Apokalypse, desto kränker – jeder Baum kippt in eine andere Richtung
+  const sick = [['#6a6020', '#a89a34', '#847a28', '#3e3a14'], ['#5a4426', '#8a6a3a', '#6e5430', '#33261a'], ['#4a5040', '#6e7a5a', '#58604a', '#2a2e26'], ['#5a2e20', '#8a4a2c', '#6e3a24', '#33180f']][(h2 * 4) | 0];
+  const k = zk * (0.45 + 0.55 * hash(sd, r + 19)), mx = (c, q) => k > 0 ? mixHex(c, sick[q], k) : c;
+  const cM = mx('#2f7a2a', 0), cH = mx('#4fa040', 1), cS = mx('#3a8a34', 2), cE = mx('#1e4a1a', 3), hole = zk > 0 ? 0.03 + 0.14 * k : 0;
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const d = Math.hypot(dx, dy); if (d > r) continue;
     R(x + dx + 3, y + dy + 3, 1, 1, 'rgba(0,0,0,0.25)');
   }
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const d = Math.hypot(dx, dy); if (d > r) continue;
-    R(x + dx, y + dy, 1, 1, d > r - 1.2 ? '#1e4a1a' : (dx + dy < -r * 0.4 ? '#4fa040' : (hash(x + dx, y + dy) < 0.2 ? '#3a8a34' : '#2f7a2a')));
+    const hh = hash(sd + dx, r * 31 + dy);
+    if (hole && d < r - 1.2 && hh > 1 - hole) { R(x + dx, y + dy, 1, 1, '#2a1c12'); continue; }   // lichte Stellen: Äste scheinen durch
+    R(x + dx, y + dy, 1, 1, d > r - 1.2 ? cE : (dx + dy < -r * 0.4 ? cH : (hh < 0.2 ? cS : cM)));
   }
 }
 function drawHouse(x0, x1, y, h, col, colDk, mirror, sd = 0) {
@@ -3836,7 +3853,7 @@ function drawDriveWorld() {
     }
     else if (o.type === 'car') drawCar(o.x, sy, o.col, o.dir, o.spin, o);
     else if (o.type === 'deer') drawDeer(o.x, sy, o.vx ? (o.vx > 0 ? 1 : -1) : (o.dir || 1), o.anim, o.z);
-    else if (o.type === 'tree') { o.shake = Math.max(0, (o.shake || 0) - 1 / 60); drawTree(Math.round(o.x + (o.shake > 0 ? Math.sin(t * 50) * 2 : 0)), Math.round(sy), o.r); }
+    else if (o.type === 'tree') { o.shake = Math.max(0, (o.shake || 0) - 1 / 60); drawTree(Math.round(o.x + (o.shake > 0 ? Math.sin(t * 50) * 2 : 0)), Math.round(sy), o.r, Math.round(o.x)); }
     else if (o.type === 'hare') drawHare(o.x, sy, o.dir || 1, o.hop || 0, o.z);
     else if (o.type === 'cyclist') drawCyclist(o, sy);
     else if (o.type === 'wreck') { o.shake = Math.max(0, (o.shake || 0) - 1 / 60); const sx = o.x + (o.shake > 0 ? Math.sin(t * 50) * 2 : 0); if (o.truck) drawTruckWreck(sx, sy, o.sd, o.col, o.semi, o.ang); else if (o.bike) drawMotoWreck(sx, sy, o.sd, o.col, o.ang); else drawWreck(sx, sy, o.sd, o.col, false, o.ang); wreckSmoke(o.x, sy, o.sd); if (!o.bike && hash(o.sd, 3) < 0.55) flames(Math.round(o.x) - 5, Math.round(sy) + (o.truck ? -6 : 0), 10, o.truck ? 12 : 9, o.sd); }
