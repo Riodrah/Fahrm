@@ -260,10 +260,10 @@ function uiBands() {
   }
   return uiBandsC;
 }
-function panel(x, y, w, h) {
+function panel(x, y, w, h, bandsIn) {
   x = Math.round(x); y = Math.round(y);
   R(x - 1, y - 1, w + 2, h + 2, PAL.out); R(x, y, w, h, PAL.white);
-  const bands = uiBands();
+  const bands = bandsIn || uiBands();
   for (let i = 0; i < 4; i++) {
     const y0 = y + 2 + Math.floor((h - 4) * i / 4), y1 = y + 2 + Math.floor((h - 4) * (i + 1) / 4);
     R(x + 2, y0, w - 4, y1 - y0, bands[i]);
@@ -3683,8 +3683,8 @@ function drawMenu() {
   y += 7 * sc + (compact ? 14 : 30);
   const hs = getHigh(), pw = Math.min(LW - 12, 150), ph = hs ? 43 : 31;
   { const bh0 = 28, by0 = LH - safeB - bh0 - 8, above = App.offer ? by0 - bh0 - 8 : by0; y = Math.max(y, above - 10 - ph); }   // unten über den Knöpfen
-  panel((LW - pw) / 2, y, pw, ph);
-  { const r = save.resume, d = r && r.week === save.week && r.idx > 0 ? ' · ' + DAYS[r.idx].k : '';
+  panel((LW - pw) / 2, y, pw, ph, UI_RED);   // im Hauptmenü immer dunkelrot
+  { const r = save.resume, d = r && r.week === save.week && r.idx > 0 ? ' - ' + DAYS[r.idx].k : '';
     drawText('WOCHE ' + save.week + d, LW / 2, y + 6, 1, '#fff', PAL.out, 'center'); }
   drawText('KONTO: ' + save.money + ' €', LW / 2, y + 18, 1, PAL.y1, PAL.out, 'center');
   if (hs) drawText('HIGHSCORE: ' + hs + ' €', LW / 2, y + 30, 1, '#9fe08a', PAL.out, 'center');
