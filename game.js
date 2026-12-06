@@ -1244,7 +1244,7 @@ function musicFile(name, stage) {
   if (name === 'plow' || name === 'harvest') return 'music/farm-2.mp3';   // Pflügen und Ernten: immer Farm mittel
   if (name === 'bale') return 'music/farm-3.mp3';                          // Ballen: immer Farm schnell
   if (name === 'sow') return 'music/farm-' + n + '.mp3';
-  if (name === 'drive') return 'music/drive-' + n + '.mp3';
+  if (name === 'drive') return 'music/drive-1.mp3';                        // Liefern: immer das langsame Stück
   if (name === 'shop') return 'music/shop.mp3';
   if (name === 'pay') return 'music/pay.mp3';
   if (name === 'title') return 'music/title.mp3';
