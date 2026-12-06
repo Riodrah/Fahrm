@@ -356,7 +356,7 @@ function uiBands() {
 function panel(x, y, w, h, bandsIn) {
   x = Math.round(x); y = Math.round(y);
   R(x - 1, y - 1, w + 2, h + 2, PAL.out); R(x, y, w, h, PAL.white);
-  const bands = bandsIn || (uiForceRed ? UI_RED : uiBands());
+  const bands = bandsIn || UI_RED;   // alle Tafeln, Kacheln und Knöpfe dunkelrot
   for (let i = 0; i < 4; i++) {
     const y0 = y + 2 + Math.floor((h - 4) * i / 4), y1 = y + 2 + Math.floor((h - 4) * (i + 1) / 4);
     R(x + 2, y0, w - 4, y1 - y0, bands[i]);
