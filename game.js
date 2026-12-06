@@ -960,7 +960,7 @@ const rotSet = base => Array.from({ length: ROT_STEPS }, (_, i) => rotateSprite(
 // Blut am eigenen Fahrzeug: jeden Tag sauber, mit jedem Umgefahrenen (Zombie, Mensch, Tier, Radfahrer) blutiger
 let gore = 0;
 const addGore = () => { gore++; };
-const goreLv = () => gore >= 14 ? 4 : gore >= 8 ? 3 : gore >= 4 ? 2 : gore >= 1 ? 1 : 0;
+const goreLv = (n = gore) => n >= 14 ? 4 : n >= 8 ? 3 : n >= 4 ? 2 : n >= 1 ? 1 : 0;
 function goreify(c, lv) {
   if (!lv) return c;
   const x2 = c.getContext('2d'), im = x2.getImageData(0, 0, SPR, SPR), d = im.data, H = SPR / 2;
@@ -1197,7 +1197,7 @@ function setupDay(i) {
   else if (m === 'bale') {
     drawField(); placeVehicle('loader', true); cb.carry = false;
     buildSowPath(laneGap(), false, true); const p0 = sowPos(0);
-    Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / baleTime(), odo: 0, home: null, made: 0 });
+    Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / baleTime(), odo: 0, home: null, made: 0, gore: 0 });
     wk.baleEnd = null; wk.baleFull = false; wk.bales = []; wk.balesDelivered = 0; baler.parked = false;
     trailers = Array.from({ length: 1 + (save.up.ballen || 0) }, (_, k) => ({ x: TRAIN_X, y: trainY(k), fill: 0, head: k === 0, bales: 0 }));
     preloadSets('loader');
@@ -1699,7 +1699,7 @@ function drawBaleTrailer(tr) {
 }
 function drawBalerVehicle() {
   const wf = wheelFrame(baler.odo), w = laneGap() / 2, st = steerVis(baler, baler.a);
-  const s0 = rotFine('b' + w + '_' + wf + '_' + st, () => buildTractor('baler', w, wf, st), baler.a);
+  const gl = goreLv(baler.gore || 0), s0 = rotFine('b' + w + '_' + wf + '_' + st + 'g' + gl, () => goreify(buildTractor('baler', w, wf, st), gl), baler.a);
   const x = Math.round(baler.x) - RSPR / 2, y = Math.round(baler.y) - RSPR / 2;
   g.drawImage(s0.sh, x + 2, y + 3); g.drawImage(s0.spr, x, y);
 }
@@ -1791,6 +1791,8 @@ function updateFieldZombies(dt) {
     }
     const dx = gx - z.x, dy = gy - z.y, d = Math.hypot(dx, dy) || 1, wob = Math.sin(t * 1.3 + z.wob) * 0.6;
     z.x += (dx / d * Math.cos(wob) - dy / d * Math.sin(wob)) * sp * dt; z.y += (dy / d * Math.cos(wob) + dx / d * Math.sin(wob)) * sp * dt;
+    // die automatische Presse walzt Zombies einfach platt (auch bevor du losfährst)
+    if (!z.dead && mode() === 'bale' && !baler.parked && Math.hypot(z.x - baler.x, z.y - baler.y) < 16) { squashZombie(z); baler.gore = (baler.gore || 0) + 1; continue; }   // fährt einfach weiter, wird nur blutiger
     if (!cb.started) continue;
     const ox = z.x - cb.x, oy = z.y - cb.y, lx = ox * rx + oy * ry, fw = ox * fx + oy * fy;
     const body = Math.abs(lx) < 11 && fw > -18 && fw < 16;
@@ -1817,8 +1819,6 @@ function updateFieldZombies(dt) {
       if (!cb.imp && Math.abs(lx) < 9 && fw > 28 && fw < 46) { z.dead = true; addGore(); cb.imp = { ph: 'stop', t: 0, sd: z.sd, anim: 0, bale: !!cb.carry }; if (cb.carry) cb.redBale = true; Snd.splat(); Snd.groan(); vibrate([60, 30, 60]); shake = 0.3; burst(z.x, z.y, 12, ['#b41c1c', '#e04848', '#6a0c0c'], 40); }
       else if (body) { squashZombie(z); addGore(); }
     }
-    // die automatische Presse walzt Zombies einfach platt
-    if (!z.dead && mode() === 'bale' && Math.hypot(z.x - baler.x, z.y - baler.y) < 16) squashZombie(z);
   }
   // Blutstropfen fliegen und malen eine Spur auf den Boden
   const D = wk.drops || (wk.drops = []);
