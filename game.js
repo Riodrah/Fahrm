@@ -32,7 +32,7 @@ const DAYS = [
   { k: 'DI', name: 'SÄEN', mode: 'sow', hint: ['DER TRECKER FÄHRT VON ALLEIN', 'TIPPEN = SAMEN SÄEN', 'NUR AUF GEPFLÜGTEM ACKER'] },
   { k: 'MI', name: 'ERNTEN', mode: 'harvest', hint: ['KORN ERNTEN', 'ZUM HÄNGER LINKS BRINGEN', 'STEINEN AUSWEICHEN!'] },
   { k: 'DO', name: 'LIEFERN', mode: 'drive', hint: ['MIT DEN HÄNGERN ZUR SCHEUNE', 'DIE HÄNGER DÜRFEN', 'NICHTS BERÜHREN!'] },
-  { k: 'FR', name: 'STROH PRESSEN', mode: 'bale', hint: [] },
+  { k: 'FR', name: 'BALLEN', mode: 'bale', hint: [] },
   { k: 'SA', name: 'ZAHLTAG', mode: 'pay', hint: ['1 KORN = 2 €', '1 BALLEN = 50 €'] },
   { k: 'SO', name: 'HÄNDLER', mode: 'shop', hint: ['GELD AUSGEBEN'] }
 ];
@@ -247,25 +247,55 @@ const TFONT = {
   E: ['######', '######', '##....', '##....', '#####.', '#####.', '##....', '######', '######'],
   D: ['#####.', '######', '##..##', '##..##', '##..##', '##..##', '##..##', '######', '#####.'],
   O: ['.####.', '######', '##..##', '##..##', '##..##', '##..##', '##..##', '######', '.####.'],
-  N: ['##..##', '###.##', '######', '######', '##.###', '##..##', '##..##', '##..##', '#....#']
+  N: ['##..##', '###.##', '######', '######', '##.###', '##..##', '##..##', '##..##', '#....#'],
+  B: ['#####.', '######', '##..##', '##..##', '#####.', '######', '##..##', '######', '#####.'],
+  C: ['.#####', '######', '##....', '##....', '##....', '##....', '##....', '######', '.#####'],
+  H: ['##..##', '##..##', '##..##', '##..##', '######', '######', '##..##', '##..##', '#....#'],
+  I: ['##', '##', '##', '##', '##', '##', '##', '##', '#.'],
+  J: ['....##', '....##', '....##', '....##', '....##', '##..##', '##..##', '######', '.####.'],
+  K: ['##..##', '##.##.', '####..', '###...', '####..', '##.##.', '##..##', '##..##', '#....#'],
+  L: ['##....', '##....', '##....', '##....', '##....', '##....', '##....', '######', '######'],
+  P: ['#####.', '######', '##..##', '##..##', '######', '#####.', '##....', '##....', '#.....'],
+  Q: ['.####.', '######', '##..##', '##..##', '##..##', '##.###', '##..##', '######', '.###.#'],
+  S: ['.#####', '######', '##....', '#####.', '.#####', '....##', '....##', '######', '#####.'],
+  T: ['######', '######', '..##..', '..##..', '..##..', '..##..', '..##..', '..##..', '..#...'],
+  U: ['##..##', '##..##', '##..##', '##..##', '##..##', '##..##', '##..##', '######', '.####.'],
+  V: ['##..##', '##..##', '##..##', '##..##', '##..##', '##..##', '.####.', '.####.', '..##..'],
+  W: ['##...##', '##...##', '##...##', '##.#.##', '##.#.##', '#######', '###.###', '##...##', '#.....#'],
+  X: ['##..##', '##..##', '.####.', '..##..', '..##..', '.####.', '##..##', '##..##', '#....#'],
+  Y: ['##..##', '##..##', '##..##', '.####.', '..##..', '..##..', '..##..', '..##..', '..#...'],
+  Z: ['######', '######', '....##', '...##.', '..##..', '.##...', '##....', '######', '######'],
+  0: ['.####.', '######', '##..##', '##.###', '###.##', '##..##', '##..##', '######', '.####.'],
+  1: ['..##', '.###', '####', '..##', '..##', '..##', '..##', '..##', '..#.'],
+  2: ['.####.', '######', '##..##', '....##', '..###.', '.###..', '##....', '######', '######'],
+  3: ['#####.', '######', '....##', '..###.', '..####', '....##', '....##', '######', '#####.'],
+  4: ['##..##', '##..##', '##..##', '######', '######', '....##', '....##', '....##', '.....#'],
+  5: ['######', '######', '##....', '#####.', '######', '....##', '....##', '######', '#####.'],
+  6: ['.####.', '######', '##....', '#####.', '######', '##..##', '##..##', '######', '.####.'],
+  7: ['######', '######', '....##', '...##.', '..##..', '..##..', '.##...', '.##...', '.#....'],
+  8: ['.####.', '######', '##..##', '.####.', '######', '##..##', '##..##', '######', '.####.'],
+  9: ['.####.', '######', '##..##', '##..##', '######', '.#####', '....##', '######', '.####.']
 };
 const TITLE_FIRE = ['#fffbe0', '#ffec90', '#ffcc48', '#ffa024', '#ff7414', '#f04a10', '#d02a0e', '#a8160a', '#780c06'];
-let TMASK = null;
-function titleMask() {
-  if (TMASK) return TMASK;
-  const px = [], set = new Set(); let x = 0;
-  for (const ch of 'FARMAGEDDON') {
-    const gl = TFONT[ch];
-    gl.forEach((row, y) => [...row].forEach((c, b) => { if (c === '#') { px.push([x + b, y]); set.add((x + b) + ',' + y); } }));
+const TMASKS = new Map();
+function titleMask(str = 'FARMAGEDDON') {   // Pixelmaske eines Wortes in der Horror-Schrift (Umlaute bekommen zwei Punkte obendrauf)
+  if (TMASKS.has(str)) return TMASKS.get(str);
+  const px = [], set = new Set(), add = (a, b) => { if (!set.has(a + ',' + b)) { px.push([a, b]); set.add(a + ',' + b); } }; let x = 0;
+  for (const ch0 of str) {
+    if (ch0 === ' ') { x += 4; continue; }
+    const ch = { 'Ä': 'A', 'Ö': 'O', 'Ü': 'U' }[ch0] || ch0, gl = TFONT[ch];
+    if (!gl) { x += 4; continue; }
+    gl.forEach((row, y) => [...row].forEach((c, b) => { if (c === '#') add(x + b, y); }));
+    if (ch !== ch0) { add(x + 1, -2); add(x + 4, -2); }
     x += gl[0].length + 1;
   }
   const has = (a, b) => set.has(a + ',' + b);
-  TMASK = { px, w: x - 1, h: 9, has, bottoms: px.filter(([a, b]) => b >= 7 && !has(a, b + 1)) };
-  return TMASK;
+  const M = { px, w: x - 1, h: 9, has, bottoms: px.filter(([a, b]) => b >= 7 && !has(a, b + 1)) };
+  TMASKS.set(str, M); return M;
 }
-const titleUnits = () => titleMask().w;   // Breite in Schrift-Pixeln (für die Skalierung)
-function drawGameTitle(cx, y, sc) {
-  const M = titleMask(), x0 = Math.round(cx - M.w * sc / 2);
+const titleUnits = (str) => titleMask(str).w;   // Breite in Schrift-Pixeln (für die Skalierung)
+function drawGameTitle(cx, y, sc, str = 'FARMAGEDDON') {
+  const M = titleMask(str), x0 = Math.round(cx - M.w * sc / 2);
   y = Math.round(y);
   const P = (ux, uy, c, ox = 0, oy = 0) => R(x0 + ux * sc + ox, y + uy * sc + oy, sc, sc, c);
   // glühender Schein dahinter (pulsiert)
@@ -280,7 +310,7 @@ function drawGameTitle(cx, y, sc) {
   // Fläche mit Feuerverlauf, Glanzkante oben/links, Schatten rechts
   const e = Math.max(1, sc >> 1);
   for (const [ux, uy] of M.px) {
-    P(ux, uy, TITLE_FIRE[uy]);
+    P(ux, uy, TITLE_FIRE[clamp(uy, 0, 8)]);
     const X = x0 + ux * sc, Y = y + uy * sc;
     if (!M.has(ux, uy - 1)) R(X, Y, sc, e, 'rgba(255,255,235,0.55)');
     if (!M.has(ux - 1, uy)) R(X, Y, e, sc, 'rgba(255,255,220,0.3)');
@@ -291,7 +321,7 @@ function drawGameTitle(cx, y, sc) {
   for (const [ux, uy] of M.px) { const d = ux + uy * 0.6 - sw; if (d > -1.5 && d < 1.5) P(ux, uy, 'rgba(255,255,255,' + (0.5 - Math.abs(d) * 0.3).toFixed(2) + ')'); }
   // Risse
   const c = Math.max(1, sc >> 1);
-  for (let k = 0; k < 22; k++) { const [ux, uy] = M.px[Math.floor(hash(k, 77) * M.px.length)]; R(x0 + ux * sc + Math.floor(hash(78, k) * (sc - c + 1)), y + uy * sc + Math.floor(hash(k, 79) * (sc - c + 1)), c, c, '#4a0604'); }
+  for (let k = 0, nc = Math.round(M.px.length / 18); k < nc; k++) { const [ux, uy] = M.px[Math.floor(hash(k, 77) * M.px.length)]; R(x0 + ux * sc + Math.floor(hash(78, k) * (sc - c + 1)), y + uy * sc + Math.floor(hash(k, 79) * (sc - c + 1)), c, c, '#4a0604'); }
   // Blut tropft unten raus
   const dw = Math.max(1, sc - 1);
   M.bottoms.forEach(([ux, uy], i) => {
@@ -3874,12 +3904,14 @@ function drawIntro() {
   const d = DAYS[dayIdx];
   const sc = Math.min(14, Math.floor((LW - 30) / 11));
   let y = Math.round(LH / 2 - 9 * sc / 2) - 14;
-  drawText('WOCHE ' + save.week, LW / 2, Math.max(safeT + 6, y - 30), 2, '#ddd', PAL.out, 'center');
-  const pop = Math.min(1, (t - introAt) / 0.25);
-  const s2 = Math.max(2, Math.round(sc * (0.6 + 0.4 * pop)));
-  drawTitle(d.k, LW / 2, y + Math.round((sc - s2) * 3.5) + Math.round(Math.sin(t * 2.5) * 3), s2);   // schwebt wie der Titel
-  y += 9 * sc + 48;  // Name deutlich unter den großen Buchstaben
-  drawText(d.name, LW / 2, y, 2, '#fff', PAL.out, 'center');
+  const fit = (str, mx) => Math.max(1, Math.min(mx, Math.floor((LW - 24) / titleUnits(str))));   // alles in der Titel-Schrift, passend zur Breite
+  const wk = 'WOCHE ' + save.week, sw = fit(wk, 3);
+  drawGameTitle(LW / 2, Math.max(safeT + 8, y - 12 - 9 * sw), sw, wk);
+  const pop = Math.min(1, (t - introAt) / 0.25), sk = fit(d.k, sc);
+  const s2 = Math.max(2, Math.round(sk * (0.6 + 0.4 * pop)));
+  drawGameTitle(LW / 2, y + Math.round((sk - s2) * 4.5) + Math.round(Math.sin(t * 2.5) * 3), s2, d.k);   // schwebt wie der Titel
+  y += 9 * sk + 40;  // Name deutlich unter den großen Buchstaben
+  drawGameTitle(LW / 2, y, fit(d.name, 3), d.name);
 }
 function summaryLines() {
   const m = mode(), tot = COLS * ROWS;
