@@ -1219,7 +1219,7 @@ function setupDay(i) {
     wk.kornEur = Math.floor(wk.delivered * EUR_PER_KORN);
     wk.baleBonus = (wk.balesDelivered || 0) * baleEur();
     wk.earned = wk.kornEur + wk.baleBonus;
-    const costs = true ? [['REPARATUR|MÄHDRESCHER', (wk.costZ || 0) * 50, 'w'], ['REPARATUR|TRECKER', wk.costVeh || 0, 'w'], ['HÄNGER|VERLOREN', Math.max(0, wk.trailersStart - wk.trailersLeft) * 200, 'h']].filter(c => c[1] > 0) : [];
+    const costs = true ? [['REPARATUR|MÄHDRESCHER', ((wk.costZ || 0) + (wk.costS || 0)) * 50, 'w'], ['REPARATUR|TRECKER', wk.costVeh || 0, 'w'], ['HÄNGER|VERLOREN', Math.max(0, wk.trailersStart - wk.trailersLeft) * 200, 'h']].filter(c => c[1] > 0) : [];
     startPay(save.money, wk.earned, costs);
     save.money = pay.final; save.bought = [];
     if (pay.final > 0) saveDay(i + 1); else storeSave();
@@ -1518,7 +1518,7 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
       addFloat(s.x, s.y - 12, 'ZERBROCHEN! NOCH ' + wk.crush, '#ffe060');
       continue;
     }
-    s.cool = t + 4;
+    wk.stones.splice(i, 1); crumbleStone(s); wk.costS = (wk.costS || 0) + 1;   // ohne Brecher: Stein geht trotzdem kaputt, kostet aber Reparatur am Zahltag
     { const dx = cb.x - s.x, dy = cb.y - s.y, d = Math.hypot(dx, dy) || 1; cb.x += dx / d * 10 - fx * 6; cb.y += dy / d * 10 - fy * 6; }
     burst(s.x, s.y, 16, [PAL.stone, PAL.stoneHi, PAL.stoneDk, '#fff']);
     shake = 0.6; Snd.stone(); vibrate([90, 40, 90, 40, 140]);
@@ -2910,8 +2910,8 @@ function drawHeli() {
   g.fillStyle = 'rgba(255,248,200,0.10)'; g.beginPath(); g.moveTo(x - 6, y); g.lineTo(lx - 70, ly); g.lineTo(lx + 70, ly); g.lineTo(x + 6, y); g.fill();   // Lichtkegel
   g.globalAlpha = 1;
   // Schatten und Maschine, in Flugrichtung gedreht, 3-fach vergrößert
-  const mv = Math.hypot(x2 - x, y2 - y), want = mv > 0.4 ? Math.atan2(y2 - y, x2 - x) + Math.PI / 2 : (h.ang ?? 0);
-  let d = want - (h.ang ?? want); d = Math.atan2(Math.sin(d), Math.cos(d)); h.ang = (h.ang ?? want) + d * 0.035;
+  // Nase immer ungefähr in Fahrtrichtung des Treckers (nach oben), neigt sich nur leicht in die Seitwärtsbewegung
+  const want = clamp((x2 - x) / 0.05 * 0.0035, -0.3, 0.3); h.ang = (h.ang ?? want) + (want - (h.ang ?? want)) * 0.05;
   // Schatten am Boden
   g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.ellipse(x + 46, y + 60, 60, 150, h.ang, 0, 6.283); g.fill();
   g.translate(Math.round(x), Math.round(y)); g.rotate(h.ang + Math.sin(h.t * 1.1) * 0.05); g.scale(2.6, 2.6);
