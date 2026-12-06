@@ -1074,22 +1074,33 @@ function barnExitPts(y) {
   }
   return q;
 }
-function buildSowPath(gap = LANE_GAP, fromBarn = false) {
-  const pts = [], x0 = MARGIN + 16, x1 = MARGIN + FW - 16, r = gap / 2;
-  let y = MARGIN + FH - gap / 2;
-  const lanes = Math.max(1, Math.round(FH / gap));
+function buildSowPath(gap = LANE_GAP, fromBarn = false, endRight = false) {
+  const ov = endRight ? -18 : 16, pts = [], x0 = MARGIN + ov, x1 = MARGIN + FW - ov;   // Presse fährt über den Rand hinaus, damit die Pick-up hinten auch die Ecken erwischt
+  const yB = MARGIN + FH - gap / 2, yT = MARGIN + gap / 2;
+  const lanes = Math.max(1, Math.ceil((yB - yT) / gap - 0.001) + 1);   // genug Bahnen, dass auch der oberste Rand ganz drankommt
+  const step = lanes > 1 ? (yB - yT) / (lanes - 1) : gap, r = step / 2;   // Bahnen gleichmäßig verteilt, eher etwas überlappend
+  let y = yB;
   if (fromBarn) pts.push(...barnExitPts(y)); else pts.push([MARGIN - 50, y]);
   const exitN = pts.length - 1;
   for (let i = 0; i < lanes; i++) {
     const right = i % 2 === 0, ex = right ? x1 : x0;
+    if (i === lanes - 1) {
+      if (endRight) {   // Presse: am Feldende sofort rechts abbiegen (weg von den parkenden Hängern links)
+        const ex2 = right ? MARGIN + FW + 20 : MARGIN - 20, rr = 22;
+        pts.push([ex2, y]);
+        const cx = ex2, cy = right ? y + rr : y - rr;
+        for (let k = 1; k <= 8; k++) { const th = right ? -Math.PI / 2 + Math.PI / 2 * k / 8 : Math.PI / 2 + Math.PI / 2 * k / 8; pts.push([cx + Math.cos(th) * rr, cy + Math.sin(th) * rr]); }
+        pts.push([cx + (right ? rr : -rr), cy + (right ? 30 : -30)]);
+      } else { pts.push([ex, y]); pts.push([right ? W - 20 : 20, y]); }
+      break;
+    }
     pts.push([ex, y]);
-    if (i === lanes - 1) { pts.push([right ? W - 20 : 20, y]); break; }
     const cy = y - r;
     for (let k = 1; k <= 12; k++) {
       const th = right ? Math.PI / 2 - Math.PI * k / 12 : Math.PI / 2 + Math.PI * k / 12;
       pts.push([ex + Math.cos(th) * r, cy + Math.sin(th) * r]);
     }
-    y -= gap;
+    y -= step;
   }
   let len = 0; sow.path = pts.map((p, i) => { if (i) len += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]); return { x: p[0], y: p[1], d: len }; });
   sow.exitD = sow.path[exitN].d;   // bis hier: Ausfahrt aus der Scheune
@@ -1130,7 +1141,7 @@ function setupDay(i) {
   else if (m === 'drive') resetDrive();
   else if (m === 'bale') {
     drawField(); placeVehicle('loader', true); cb.carry = false;
-    buildSowPath(laneGap()); const p0 = sowPos(0);
+    buildSowPath(laneGap(), false, true); const p0 = sowPos(0);
     Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / baleTime(), odo: 0, home: null, made: 0 });
     wk.baleEnd = null; wk.baleFull = false; wk.bales = []; wk.balesDelivered = 0; baler.parked = false;
     trailers = Array.from({ length: 1 + (save.up.ballen || 0) }, (_, k) => ({ x: TRAIN_X, y: trainY(k), fill: 0, head: k === 0, bales: 0 }));
