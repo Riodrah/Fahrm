@@ -1654,7 +1654,9 @@ function updateFieldZombies(dt) {
       if (body || (Math.abs(lx) < w + 3 && bk > 8 && bk < 28)) { squashZombie(z); wk.seeds++; addFloat(z.x, z.y - 10, '+1', '#9fe08a', false, 'sprout'); Snd.pling(); }
     } else if (cb.kind === 'combine') {
       const hh = headerHalf();
-      if (body || (Math.abs(lx) < hh + 2 && fw > 14 && fw < 33)) {
+      const header = Math.abs(lx) < hh + 2 && fw > 14 && fw < 33;
+      if (body && !header) squashZombie(z);   // unter den Drescher selbst: einfach platt, Ernte bleibt sauber
+      else if (header) {   // nur das Mähwerk macht die Ernte rot und kaputt
         squashZombie(z, true);
         if (cb.tank >= 1 && !cb.dump) { cb.dump = true; cb.blood = true; cb.unloading = null; Snd.gush(); vibrate([120, 40, 160]); }
         // Schaden wie beim Stein: ein Zahn vom Sägeblatt bricht ab, ohne Zähne geht kurz der Motor aus
