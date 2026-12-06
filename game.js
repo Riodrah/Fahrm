@@ -118,7 +118,7 @@ const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
 // Schaden/Road-Rage-Kosten pro Treffer: LKW 3, Auto und Motorrad 2 – alles andere (Fußgänger, Tiere, Bäume) 1; ab 6 Schaden fällt ein Hänger ab
 const DMG_MAX = 6;
 const truckHH = o => o.semi ? 35 : 23;   // halbe Länge des LKW (Sattelzug länger)
-const hitDamage = o => o && o.truck ? 3 : o && (o.type === 'car' || o.type === 'wreck') ? 2 : 1;
+const hitDamage = o => o && o.truck ? 3 : o && (o.type === 'car' || o.type === 'wreck') ? (o.type === 'wreck' && o.bike ? 1 : 2) : 1;
 const rageMax = () => 4 * (save.up.panzer + 1);   // je Stufe +4: 4, 8, 12, 16, 20
 // Road Rage verbraucht sich: Kleinkram (Zombies, Passanten, Tiere, Bäume, Radfahrer) kostet 1, Autos 2, LKW 3
 const rageCost = o => hitDamage(o);
@@ -2158,11 +2158,13 @@ function updateDrive(dt) {
       }
       Snd.bikeBell && Snd.bikeBell();
     }
-    // ab Woche 3: Auto- und LKW-Wracks stehen auf der Straße
+    // ab Woche 3: Auto-, LKW- und Motorrad-Wracks stehen auf der Straße – auch mal schief oder quer
     if (apocStage() && roadOK && (drv.nWreck -= step) <= 0) {
       drv.nWreck = (apocStage() === 2 ? rnd(380, 700) : rnd(900, 1500));
-      const lane = (Math.random() * 4) | 0, truck = Math.random() < 0.3, wy = ahead + 40;
-      if (laneFree(lane, wy, truck ? 70 : 50)) drv.obs.push({ type: 'wreck', truck, lane, to: lane, x: laneX(lane) + rnd(-5, 5), wy, s: 0, vx: 0, col: pick(CAR_COLS), sd: (Math.random() * 999) | 0, rot: rnd(-0.5, 0.5) });
+      const lane = (Math.random() * 4) | 0, kr = Math.random(), truck = kr < 0.3, bike = !truck && kr < 0.5, wy = ahead + 40;
+      const quer = !truck && !bike && Math.random() < 0.35, flip = Math.random() < 0.5 ? Math.PI : 0;
+      const ang = bike ? rnd(0, 6.283) : quer ? (Math.random() < 0.5 ? 1 : -1) * (Math.PI / 2 + rnd(-0.3, 0.3)) : truck ? rnd(-0.6, 0.6) + flip : rnd(-0.8, 0.8) + flip;
+      if (laneFree(lane, wy, truck ? 70 : 50)) drv.obs.push({ type: 'wreck', truck, bike, quer, ang, jc: pick(SHIRTS), hc: '#202020', lane, to: lane, x: laneX(lane) + rnd(-5, 5), wy, s: 0, vx: 0, col: pick(CAR_COLS), sd: (Math.random() * 999) | 0, rot: rnd(-0.5, 0.5) });
     }
     if (city && (drv.nZebra -= step) <= 0) {
       drv.nZebra = rnd(320, 460);
@@ -2210,7 +2212,7 @@ function updateDrive(dt) {
       if (o.dead) drv.obs.splice(i, 1);
       continue;
     }
-    const hw = o.type === 'cargo' ? cargoHW(o) : o.type === 'wreck' ? (o.truck ? 10 : 8) : o.bike ? 3 : o.truck ? 9 : o.type === 'car' ? 7 : o.type === 'deer' ? 6 : o.type === 'tree' ? o.r - 1 : 2, hh = o.type === 'cargo' ? cargoHH(o) : o.type === 'wreck' ? (o.truck ? 20 : 11) : o.truck ? truckHH(o) : o.type === 'car' ? 12 : o.type === 'deer' ? 4 : o.type === 'tree' ? o.r - 1 : 3;
+    const hw = o.type === 'cargo' ? cargoHW(o) : o.type === 'wreck' ? (o.truck ? 10 : o.bike ? 5 : o.quer ? 12 : 8) : o.bike ? 3 : o.truck ? 9 : o.type === 'car' ? 7 : o.type === 'deer' ? 6 : o.type === 'tree' ? o.r - 1 : 2, hh = o.type === 'cargo' ? cargoHH(o) : o.type === 'wreck' ? (o.truck ? 20 : o.bike ? 6 : o.quer ? 8 : 11) : o.truck ? truckHH(o) : o.type === 'car' ? 12 : o.type === 'deer' ? 4 : o.type === 'tree' ? o.r - 1 : 3;
     let trHit = false;
     // Auto, das von hinten auf den letzten Hänger aufläuft, bremst nur – kein Zusammenstoß
     const rearCar = isCar(o) && o.dir > 0 && !o.bike && drv.trailers > 0 && o.wy < trailerWy(drv.trailers - 1) - 4;
@@ -2673,8 +2675,8 @@ function wreckSemiPx(R, col, part, v) {
   Q(2, 4, 6, 9, '#2a2622'); Q(3, 6, 3, 4, '#141210');   // Brandfleck
   Q(-9, 35, 3, 1, '#4a1010'); Q(6, 35, 3, 1, '#e03030');
 }
-function drawTruckWreck(x, sy, sd, col, semi) {
-  const v = sd % 3, a = (hash(sd, 7) - 0.5) * 0.7 + (hash(sd, 5) < 0.5 ? Math.PI : 0);
+function drawTruckWreck(x, sy, sd, col, semi, ang) {
+  const v = sd % 3, a = ang ?? (hash(sd, 7) - 0.5) * 0.7 + (hash(sd, 5) < 0.5 ? Math.PI : 0);
   if (!semi) {
     wreckGround(x, sy, sd, 11, 22);
     drawWreckSpr('wt' + col + v, () => sprCanvas(Rr => wreckTruckPx(Rr, col, v)), x, sy, a);
@@ -2691,8 +2693,25 @@ function drawTruckWreck(x, sy, sd, col, semi) {
   }
   wreckDebris(x, sy, sd, 18, col);
 }
-function drawWreck(x, sy, sd, col, flat) {
-  const v = sd % 3, a = (hash(sd, 7) - 0.5) * 0.9 + (hash(sd, 5) < 0.5 ? Math.PI : 0);
+// Motorrad-Wrack: liegt auf der Seite, Lenker verbogen
+function wreckMotoPx(R, col) {
+  const hi = shadeCol(col, 1.25), dk = shadeCol(col, 0.6);
+  R(-3, -11, 5, 6, PAL.out); R(-2, -10, 3, 4, '#3a3a3a'); R(-1, -9, 1, 2, '#8a8a8a');   // Vorderrad
+  R(-1, 5, 5, 6, PAL.out); R(0, 6, 3, 4, '#3a3a3a'); R(1, 7, 1, 2, '#8a8a8a');          // Hinterrad
+  R(-6, -6, 10, 1, PAL.out); R(4, -7, 1, 2, PAL.out); R(-6, -5, 1, 2, PAL.out);        // Lenker, verbogen
+  R(-3, -5, 6, 11, PAL.out);
+  R(-2, -4, 4, 4, col); R(-2, -4, 4, 1, hi); R(-2, -1, 4, 1, dk);                      // Tank
+  R(-2, 0, 4, 4, '#2a2a2a'); R(-2, 0, 4, 1, '#4a4a4a');                                 // Sitzbank
+  R(2, -2, 3, 4, PAL.out); R(2, -1, 2, 2, PAL.metal);                                  // Motorblock
+  R(-5, 1, 2, 7, PAL.out); R(-4, 2, 1, 5, '#9a9a9a');                                  // Auspuff
+}
+function drawMotoWreck(x, sy, sd, col, ang) {
+  wreckGround(x, sy, sd, 6, 9);
+  drawWreckSpr('wm' + col, () => sprCanvas(Rr => wreckMotoPx(Rr, col)), x, sy, ang ?? hash(sd, 7) * 6.283);
+  wreckDebris(x, sy, sd, 8, col);
+}
+function drawWreck(x, sy, sd, col, flat, ang) {
+  const v = sd % 3, a = ang ?? (hash(sd, 7) - 0.5) * 0.9 + (hash(sd, 5) < 0.5 ? Math.PI : 0);
   wreckGround(x, sy, sd, 9, 13);
   drawWreckSpr('wc' + col + v + (flat ? 'f' : ''), () => sprCanvas(Rr => wreckCarPx(Rr, col, v, flat)), x, sy, a);
   wreckDebris(x, sy, sd, 13, col);
@@ -2810,7 +2829,7 @@ function rageSmash(o, free) {   // free: ohne Road Rage - wird trotzdem platt ge
   if (!free) drv.rage = Math.max(0, drv.rage - rageCost(o)); o.dead = true; if (victim(o).kind) addGore();
   const car = o.type === 'car', tree = o.type === 'tree', sy = scrY(o.wy);
   const wreck = o.type === 'wreck';
-  drv.splats.push(Object.assign({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0, car: (car && !o.bike) || wreck ? o.col : null, tree, truck: !!o.truck, semi: !!o.semi, flat: wreck }, victim(o)));
+  drv.splats.push(Object.assign({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0, car: (car || wreck) && !o.bike ? o.col : null, tree, truck: !!o.truck, semi: !!o.semi, flat: wreck && !o.bike }, victim(o)));
   const cols = car || wreck ? [o.col, PAL.metal, '#ffb030', '#ff6020', PAL.glassHi] : tree ? ['#2f7a2a', '#4fa040', '#1e4a1a', '#8a5a2a'] : ['#b41c1c', '#e04848', '#6a0c0c', '#ff9a30'];
   for (let j = 0; j < (car ? 26 : 16); j++) parts.push({ x: o.x + rnd(-4, 4), y: sy + rnd(-4, 4), vx: rnd(-60, 60), vy: rnd(-60, 60), life: rnd(0.3, 0.8), col: pick(cols), screen: true });
   if (car || wreck) { Snd.crash(); shake = 0.35; vibrate([40, 30, 60]); } else { shake = 0.15; vibrate(50); }
@@ -3684,14 +3703,14 @@ function drawDriveWorld() {
   // Hindernisse (hinter dem Zug)
   for (const o of drv.obs) {
     const sy = scrY(o.wy);
-    if (o.bike) drawBike(o, sy);
-    else if (o.truck) drawTruck(o, sy);
+    if (o.bike && o.type !== 'wreck') drawBike(o, sy);
+    else if (o.truck && o.type !== 'wreck') drawTruck(o, sy);
     else if (o.type === 'car') drawCar(o.x, sy, o.col, o.dir, o.spin, o);
     else if (o.type === 'deer') drawDeer(o.x, sy, o.vx ? (o.vx > 0 ? 1 : -1) : (o.dir || 1), o.anim, o.z);
     else if (o.type === 'tree') { o.shake = Math.max(0, (o.shake || 0) - 1 / 60); drawTree(Math.round(o.x + (o.shake > 0 ? Math.sin(t * 50) * 2 : 0)), Math.round(sy), o.r); }
     else if (o.type === 'hare') drawHare(o.x, sy, o.dir || 1, o.hop || 0, o.z);
     else if (o.type === 'cyclist') drawCyclist(o, sy);
-    else if (o.type === 'wreck') { o.shake = Math.max(0, (o.shake || 0) - 1 / 60); const sx = o.x + (o.shake > 0 ? Math.sin(t * 50) * 2 : 0); if (o.truck) drawTruckWreck(sx, sy, o.sd, o.col, o.semi); else drawWreck(sx, sy, o.sd, o.col); wreckSmoke(o.x, sy, o.sd); if (hash(o.sd, 3) < 0.55) flames(Math.round(o.x) - 5, Math.round(sy) + (o.truck ? -6 : 0), 10, o.truck ? 12 : 9, o.sd); }
+    else if (o.type === 'wreck') { o.shake = Math.max(0, (o.shake || 0) - 1 / 60); const sx = o.x + (o.shake > 0 ? Math.sin(t * 50) * 2 : 0); if (o.truck) drawTruckWreck(sx, sy, o.sd, o.col, o.semi, o.ang); else if (o.bike) drawMotoWreck(sx, sy, o.sd, o.col, o.ang); else drawWreck(sx, sy, o.sd, o.col, false, o.ang); wreckSmoke(o.x, sy, o.sd); if (!o.bike && hash(o.sd, 3) < 0.55) flames(Math.round(o.x) - 5, Math.round(sy) + (o.truck ? -6 : 0), 10, o.truck ? 12 : 9, o.sd); }
     else if (o.type === 'cargo') drawCargo(o, sy);
     else drawPed(o.x, sy, o.col, o.anim, o.type === 'walker' && o.s === 0, o.z);
   }
