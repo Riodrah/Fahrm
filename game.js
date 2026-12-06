@@ -2884,14 +2884,14 @@ function npcRunOver() {
 }
 // Apokalypse: Geisterfahrer schlingern und hupen; stoßen zwei Autos zusammen, bleiben beide als (oft brennende) Wracks liegen
 // ---------- Hubschrauber: versperrt kurz die Sicht ----------
-const HELI = { tin: 1.5, tgo: 2.7, hov: 3, out: 1.3 };   // Scheinwerfer voraus, Anflug, 3 s Schweben, Abflug
+const HELI = { tin: 1.5, tgo: 4.6, hov: 5.5, out: 2.8 };   // Scheinwerfer voraus, Anflug, 3 s Schweben, Abflug
 function startHeli() {
   drv.heli = { t: 0, a0: rnd(0, 6.283), a1: rnd(0, 6.283), ph: rnd(0, 6), lp: rnd(0, 6) };
   Snd.heli(HELI.tgo + HELI.hov + HELI.out);
 }
 function heliPos(h, tt) {   // Bildschirm-Position zur Zeit tt
-  const cx = LW / 2, cy = LH * 0.45, Rr = Math.hypot(LW, LH) * 0.5 + 150, e = k => k * k * (3 - 2 * k);
-  const hx = cx + Math.sin(tt * 1.9 + h.ph) * LW * 0.2, hy = cy + Math.sin(tt * 2.6 + h.ph * 2) * LH * 0.09;   // schwebt hin und her
+  const cx = LW / 2, cy = LH * 0.45, Rr = Math.hypot(LW, LH) * 0.5 + 330, e = k => k * k * (3 - 2 * k);
+  const hx = cx + Math.sin(tt * 0.85 + h.ph) * LW * 0.24, hy = cy + Math.sin(tt * 1.15 + h.ph * 2) * LH * 0.1;   // schwebt hin und her
   if (tt < HELI.tgo) { const k = e(clamp((tt - 0.4) / (HELI.tgo - 0.4), 0, 1)); return [cx + Math.cos(h.a0) * Rr * (1 - k) + (hx - cx) * k, cy + Math.sin(h.a0) * Rr * (1 - k) + (hy - cy) * k]; }
   if (tt < HELI.tgo + HELI.hov) return [hx, hy];
   const k = e(clamp((tt - HELI.tgo - HELI.hov) / HELI.out, 0, 1)); return [hx + Math.cos(h.a1) * Rr * k, hy + Math.sin(h.a1) * Rr * k];
@@ -2900,37 +2900,73 @@ function drawHeli() {
   const h = drv.heli; if (!h) return;
   const [x, y] = heliPos(h, h.t), [x2, y2] = heliPos(h, h.t + 0.05);
   // Suchscheinwerfer: eilt voraus und tastet dabei selbst hin und her
-  const [fx, fy] = heliPos(h, Math.min(h.t + 1.1, HELI.tgo + HELI.hov + HELI.out));
-  const lx = fx + Math.sin(h.t * 3.1 + h.lp) * 34 + Math.sin(h.t * 1.3) * 18, ly = fy + 30 + Math.cos(h.t * 2.4 + h.lp) * 30;
+  const [fx, fy] = heliPos(h, Math.min(h.t + 1.6, HELI.tgo + HELI.hov + HELI.out));
+  const lx = fx + Math.sin(h.t * 1.7 + h.lp) * 46 + Math.sin(h.t * 0.7) * 24, ly = fy + 20 + Math.cos(h.t * 1.3 + h.lp) * 44;
   const fade = clamp(h.t / 0.5, 0, 1) * clamp((HELI.tgo + HELI.hov + HELI.out - h.t) / 0.6, 0, 1);
   g.save();
   g.globalAlpha = fade;
-  const gr = g.createRadialGradient(lx, ly, 4, lx, ly, 62); gr.addColorStop(0, 'rgba(255,252,220,0.75)'); gr.addColorStop(0.55, 'rgba(255,246,190,0.4)'); gr.addColorStop(1, 'rgba(255,240,170,0)');
-  g.fillStyle = gr; g.beginPath(); g.arc(lx, ly, 62, 0, 6.283); g.fill();
-  g.fillStyle = 'rgba(255,248,200,0.10)'; g.beginPath(); g.moveTo(x - 6, y); g.lineTo(lx - 50, ly); g.lineTo(lx + 50, ly); g.lineTo(x + 6, y); g.fill();   // Lichtkegel
+  const gr = g.createRadialGradient(lx, ly, 6, lx, ly, 84); gr.addColorStop(0, 'rgba(255,252,220,0.75)'); gr.addColorStop(0.55, 'rgba(255,246,190,0.4)'); gr.addColorStop(1, 'rgba(255,240,170,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(lx, ly, 84, 0, 6.283); g.fill();
+  g.fillStyle = 'rgba(255,248,200,0.10)'; g.beginPath(); g.moveTo(x - 6, y); g.lineTo(lx - 70, ly); g.lineTo(lx + 70, ly); g.lineTo(x + 6, y); g.fill();   // Lichtkegel
   g.globalAlpha = 1;
   // Schatten und Maschine, in Flugrichtung gedreht, 3-fach vergrößert
   const mv = Math.hypot(x2 - x, y2 - y), want = mv > 0.4 ? Math.atan2(y2 - y, x2 - x) + Math.PI / 2 : (h.ang ?? 0);
-  let d = want - (h.ang ?? want); d = Math.atan2(Math.sin(d), Math.cos(d)); h.ang = (h.ang ?? want) + d * 0.08;
-  g.translate(Math.round(x), Math.round(y)); g.rotate(h.ang + Math.sin(h.t * 2.2) * 0.06); g.scale(3, 3);
+  let d = want - (h.ang ?? want); d = Math.atan2(Math.sin(d), Math.cos(d)); h.ang = (h.ang ?? want) + d * 0.035;
+  // Schatten am Boden
+  g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.ellipse(x + 46, y + 60, 60, 150, h.ang, 0, 6.283); g.fill();
+  g.translate(Math.round(x), Math.round(y)); g.rotate(h.ang + Math.sin(h.t * 1.1) * 0.05); g.scale(2.6, 2.6);
   const B = (bx, by, w, hh, c) => { g.fillStyle = c; g.fillRect(bx, by, w, hh); };
-  B(-9, -14, 2, 34, '#0c0e10'); B(7, -14, 2, 34, '#0c0e10'); B(-9, -10, 18, 1, '#1a1e22'); B(-9, 10, 18, 1, '#1a1e22');   // Kufen
-  B(-7, -22, 14, 3, '#0c0e10'); B(-8, -19, 16, 34, '#0c0e10'); B(-6, 15, 12, 5, '#0c0e10'); B(-3, 20, 6, 30, '#0c0e10');     // Umriss Rumpf + Heck
-  B(-6, -21, 12, 2, '#3c4a40'); B(-7, -19, 14, 33, '#2f3d34'); B(-5, 14, 10, 5, '#2a362e'); B(-2, 19, 4, 30, '#263029');
-  B(-7, -19, 2, 33, '#46584a'); B(5, -19, 2, 33, '#1e2822');                                                                // Licht- und Schattenkante
-  B(-5, -19, 10, 9, '#0c0e10'); B(-4, -18, 8, 7, '#6fb8d8'); B(-4, -18, 8, 2, '#c8ecf8'); B(-1, -18, 1, 7, '#0c0e10');     // Kanzel
-  B(-7, -4, 14, 2, '#e8e8e8'); B(-7, 4, 14, 1, '#b41c1c');                                                                  // Streifen
-  B(-8, 44, 16, 3, '#0c0e10'); B(-7, 45, 14, 1, '#3c4a40'); B(2, 40, 2, 12, '#0c0e10');                                    // Leitwerk, Heckrotor
-  if (Math.floor(h.t * 4) % 2) B(-1, 49, 2, 2, '#ff3030'); B(-2, -23, 4, 2, '#fff6b0');                                    // Blinklicht, Scheinwerfer
-  // Rotor: Scheibe mit schnell drehenden Blättern
-  g.fillStyle = 'rgba(20,24,28,0.16)'; g.beginPath(); g.arc(0, 0, 40, 0, 6.283); g.fill();
-  g.rotate(h.t * 31);
-  for (let k = 0; k < 3; k++) { g.rotate(Math.PI * 2 / 3); g.fillStyle = 'rgba(12,14,16,0.6)'; g.fillRect(-1.5, 0, 3, 40); g.fillStyle = 'rgba(200,210,220,0.25)'; g.fillRect(-1.5, 30, 3, 10); }
-  g.fillStyle = '#0c0e10'; g.fillRect(-3, -3, 6, 6); g.fillStyle = '#8a929a'; g.fillRect(-1, -1, 2, 2);
+  const OUT = '#0a0c0e', C0 = '#34443a', C1 = '#4c6050', C2 = '#222c26', C3 = '#2a362e';
+  // Kufen mit Querrohren und Trittstufen
+  for (const sx of [-19, 17]) { B(sx, -30, 3, 74, OUT); B(sx + 1, -29, 1, 72, '#5a646c'); B(sx, -32, 3, 3, OUT); }
+  for (const qy of [-18, 22]) { B(-19, qy, 38, 3, OUT); B(-18, qy + 1, 36, 1, '#4a545c'); }
+  B(-22, -6, 4, 12, OUT); B(-21, -5, 2, 10, '#6a747c'); B(18, -6, 4, 12, OUT); B(19, -5, 2, 10, '#6a747c');
+  // Rumpf Zeile für Zeile: runde Nase, gerade Kabine, Verjüngung zum Heck
+  const hw = yy => yy < -28 ? 6 + (yy + 42) * 0.62 : yy > 20 ? 14.7 - (yy - 20) * 0.62 : 14.7;
+  for (let yy = -42; yy <= 36; yy++) { const w = Math.round(hw(yy)); B(-w - 1, yy, 2 * w + 2, 1, OUT); }
+  B(-5, -43, 10, 1, OUT);
+  for (let yy = -41; yy <= 35; yy++) { const w = Math.round(hw(yy)); B(-w, yy, 2 * w, 1, C0); B(-w, yy, 3, 1, C1); B(w - 4, yy, 4, 1, C2); if ((yy & 7) === 0) B(-w + 3, yy, 2 * w - 7, 1, C3); }
+  // Kanzel: Scheiben mit Streben, Spiegelung, zwei Piloten
+  for (let yy = -39; yy <= -19; yy++) { const w = Math.round(hw(yy)) - 2; B(-w - 1, yy, 2 * w + 2, 1, OUT); }
+  for (let yy = -38; yy <= -20; yy++) { const w = Math.round(hw(yy)) - 3; B(-w, yy, 2 * w, 1, yy < -30 ? '#8fd0e8' : '#5fa6c6'); B(-w, yy, 2, 1, '#c8ecf8'); }
+  for (let k = 0; k < 9; k++) { B(-8 + k, -37 + k, 2, 1, 'rgba(255,255,255,0.55)'); B(-3 + k, -37 + k, 1, 1, 'rgba(255,255,255,0.35)'); }
+  B(-1, -39, 2, 20, OUT); B(-12, -29, 24, 1, OUT);
+  for (const px of [-7, 4]) { B(px - 1, -27, 5, 5, OUT); B(px, -26, 3, 3, '#e8e8e8'); B(px, -26, 3, 1, '#ffffff'); B(px, -22, 3, 2, '#3a3a44'); }
+  // Türen, Seitenfenster, Griffe
+  for (const sd of [-1, 1]) { const dx = sd < 0 ? -14 : 12; B(dx, -17, 2, 26, OUT); B(sd < 0 ? -12 : 11, -16, 1, 24, C2); B(sd < 0 ? -13 : 10, -14, 3, 8, OUT); B(sd < 0 ? -13 : 11, -13, 2, 6, '#6fb8d8'); B(sd < 0 ? -11 : 10, -2, 1, 3, '#c8ced4'); }
+  // Triebwerksverkleidung mit Lüftungsgittern, Auspuffrohren, Nieten
+  B(-9, -8, 18, 28, OUT); B(-8, -7, 16, 26, C3); B(-8, -7, 16, 1, C1); B(-8, -7, 1, 26, C1); B(7, -7, 1, 26, OUT);
+  for (let k = 0; k < 6; k++) { B(-6, 4 + k * 2, 5, 1, OUT); B(1, 4 + k * 2, 5, 1, OUT); }
+  for (const ex of [-7, 4]) { B(ex, 17, 4, 5, OUT); B(ex + 1, 18, 2, 3, '#6a5a4a'); B(ex + 1, 19, 2, 1, '#1a1410'); }
+  for (let k = 0; k < 5; k++) { B(-7 + k * 3, -5, 1, 1, '#8a949c'); B(-12, -12 + k * 9, 1, 1, '#6a747c'); B(11, -12 + k * 9, 1, 1, '#6a747c'); }
+  // Streifen und Kennung
+  B(-14, 24, 28, 3, '#e8e8e8'); B(-13, 27, 26, 1, '#b41c1c'); B(-14, 24, 28, 1, '#ffffff');
+  B(-4, -4, 8, 8, OUT); B(-3, -3, 6, 6, '#e8e8e8'); B(-1, -3, 2, 6, '#b41c1c'); B(-3, -1, 6, 2, '#b41c1c');
+  // Heckausleger mit Ringen, Höhenleitwerk, Seitenflosse, Heckrotor
+  for (let yy = 36; yy <= 98; yy++) { const w = yy < 60 ? 5 : yy < 84 ? 4 : 3; B(-w - 1, yy, 2 * w + 2, 1, OUT); }
+  for (let yy = 36; yy <= 97; yy++) { const w = yy < 60 ? 5 : yy < 84 ? 4 : 3; B(-w, yy, 2 * w, 1, C0); B(-w, yy, 2, 1, C1); B(w - 2, yy, 2, 1, C2); if (yy % 12 === 0) B(-w, yy, 2 * w, 1, OUT); }
+  B(-2, 50, 4, 14, '#e8e8e8'); B(-2, 50, 4, 1, '#ffffff');
+  B(-17, 80, 34, 6, OUT); B(-16, 81, 32, 4, C0); B(-16, 81, 32, 1, C1); B(-18, 77, 3, 12, OUT); B(15, 77, 3, 12, OUT);
+  B(-17, 78, 1, 2, '#ff3030'); B(16, 78, 1, 2, '#30e060');
+  B(-2, 92, 4, 14, OUT); B(-1, 93, 2, 12, C3);
+  { const tl = 6 + Math.abs(Math.sin(h.t * 40)) * 9; B(4, 98 - tl, 3, 2 * tl, 'rgba(10,12,14,0.45)'); B(3, 96, 5, 4, OUT); B(4, 97, 3, 2, '#8a929a'); }
+  if (Math.floor(h.t * 3) % 2) { B(-2, 104, 4, 4, '#ff3030'); g.fillStyle = 'rgba(255,60,40,0.25)'; g.beginPath(); g.arc(0, 106, 9, 0, 6.283); g.fill(); }
+  // Suchscheinwerfer unter der Nase
+  B(-4, -47, 8, 5, OUT); B(-3, -46, 6, 3, '#fff6b0'); B(-2, -46, 4, 1, '#ffffff');
+  g.fillStyle = 'rgba(255,246,190,0.3)'; g.beginPath(); g.arc(0, -45, 10, 0, 6.283); g.fill();
+  // Rotor: Wischscheibe, vier Blätter mit gelben Spitzen, Nachzieher, Rotorkopf
+  g.fillStyle = 'rgba(20,24,28,0.13)'; g.beginPath(); g.arc(0, 0, 82, 0, 6.283); g.fill();
+  g.strokeStyle = 'rgba(240,200,60,0.18)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 80, 0, 6.283); g.stroke();
+  g.save(); g.rotate(h.t * 23);
+  for (let gh = 2; gh >= 0; gh--) { g.save(); g.rotate(-gh * 0.16);
+    for (let k = 0; k < 4; k++) { g.rotate(Math.PI / 2); g.fillStyle = 'rgba(10,12,14,' + (gh ? 0.16 : 0.62) + ')'; g.fillRect(-2, 4, 4, 78); if (!gh) { g.fillStyle = 'rgba(160,170,180,0.35)'; g.fillRect(-2, 4, 1, 78); g.fillStyle = 'rgba(240,200,60,0.7)'; g.fillRect(-2, 74, 4, 8); } }
+    g.restore(); }
+  g.restore();
+  B(-5, -5, 10, 10, OUT); B(-4, -4, 8, 8, '#5a646c'); B(-4, -4, 8, 2, '#8a949c'); B(-2, -2, 4, 4, OUT); B(-1, -1, 2, 2, '#c8ced4');
   g.restore();
 }
 function carChaos(dt) {
-  if (drv.heli) { drv.heli.t += dt; shake = Math.max(shake, 0.06 * clamp((drv.heli.t - 1.2) / 1, 0, 1)); if (drv.heli.t > HELI.tgo + HELI.hov + HELI.out) drv.heli = null; }
+  if (drv.heli) { drv.heli.t += dt; shake = Math.max(shake, 0.06 * clamp((drv.heli.t - 2.2) / 1.5, 0, 1)); if (drv.heli.t > HELI.tgo + HELI.hov + HELI.out) drv.heli = null; }
   if (!(apoc() > 0)) return;
   for (const c of drv.obs) {
     if (!c.ghost || c.type !== 'car' || c.hit) continue;
