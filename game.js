@@ -1083,25 +1083,29 @@ function endDay(reason) {
 }
 function startWeek() { newWeek(); save.bought = []; setupDay(0); }
 function goMenu() { demoWeek(); drawField(); placeVehicle('combine', false); state = 'menu'; playMusic('title'); }
-// Liegen Dateien im Ordner music/, laufen sie je nach Phase statt der eingebauten Musik
+// Eigene Musikstücke je Spielphase und Abschnitt (1 = Woche 1–4, 2 = Woche 5–7, 3 = Woche 8–10).
+// Fehlt ein Stück, läuft die eingebaute Musik.
+const MUSIC_FILES = {
+  'drive-1': 'music/drive-1.mp3',
+  'drive-2': 'music/drive-2.mp3'
+};
 const StageMusic = (() => {
-  const files = ['music/woche1-4.mp3', 'music/woche5-7.mp3', 'music/woche8-10.mp3'], ok = [false, false, false];
-  files.forEach((f, i) => { try { fetch(f, { method: 'HEAD' }).then(r => { ok[i] = r.ok; }).catch(() => {}); } catch (e) {} });
-  let el = null, cur = -1;
+  let el = null, cur = '';
   const vol = () => (Snd.muted || Snd.musicOff ? 0 : 0.55);
   return {
-    play(i) {
-      if (!ok[i]) return false;
-      if (cur === i && el) { el.volume = vol(); if (el.paused) el.play().catch(() => {}); return true; }
-      this.stop(); el = new Audio(files[i]); el.loop = true; el.volume = vol(); el.play().catch(() => {}); cur = i; return true;
+    play(name, stage) {
+      const key = name + '-' + (stage + 1), f = MUSIC_FILES[key];
+      if (!f) return false;
+      if (cur === key && el) { el.volume = vol(); if (el.paused) el.play().catch(() => {}); return true; }
+      this.stop(); el = new Audio(f); el.loop = true; el.volume = vol(); el.play().catch(() => {}); cur = key; return true;
     },
-    stop() { if (el) { el.pause(); el = null; } cur = -1; },
+    stop() { if (el) { el.pause(); el = null; } cur = ''; },
     sync() { if (el) el.volume = vol(); },
     pause() { if (el) el.pause(); }, resume() { if (el) el.play().catch(() => {}); }
   };
 })();
 function playMusic(name) {
-  if (name !== 'title' && StageMusic.play(apocStage())) { Snd.stopMusic(); return; }
+  if (StageMusic.play(name, name === 'title' ? 0 : apocStage())) { Snd.stopMusic(); return; }
   StageMusic.stop(); Snd.startMusic(name);
 }
 
