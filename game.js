@@ -3916,7 +3916,7 @@ function drawIntro() {
 function summaryLines() {
   const m = mode(), tot = COLS * ROWS;
   if (m === 'plow') return [endReason === 'done' ? 'ALLES GEPFLÜGT!' : 'FEIERABEND!', [['GEPFLÜGT: ' + Math.floor(100 * cellCount(PLOWED) / tot) + '%', '#fff'], ['STEINE: ' + wk.stonesCollected, '#fff'], ['SAMEN: ' + wk.seeds, '#9fe08a']]];
-  if (m === 'sow') { const pl = cellCount(PLOWED) + cellCount(SPROUT); return [endReason === 'noseed' ? 'KEINE SAAT MEHR!' : 'GESÄT!', [['BEPFLANZT: ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, pl)) + '%', '#9fe08a'], ['SAMEN ÜBRIG: ' + wk.seeds, '#fff']]]; }
+  if (m === 'sow') { const pl = cellCount(PLOWED) + cellCount(SPROUT); return [endReason === 'noseed' ? 'KEINE SAAT MEHR!' : 'GESÄT!', [['BEPFLANZT: ' + Math.floor(100 * cellCount(SPROUT) / Math.max(1, pl)) + '%', '#9fe08a', 2]]]; }
   if (m === 'bale') return [endReason === 'done' ? 'ALLES GEPRESST!' : endReason === 'full' ? 'HÄNGER VOLL!' : 'FEIERABEND!', [['BALLEN: ' + wk.balesDelivered, PAL.y1], ['BONUS: ' + wk.balesDelivered * baleEur() + ' €', '#9fe08a']]];
   if (m === 'harvest') return [endReason === 'broken' ? 'KAPUTT!' : endReason === 'done' ? 'FELD FERTIG!' : endReason === 'full' ? 'HÄNGER VOLL!' : 'FEIERABEND!', [['KORN: ' + Math.round(wk.harvest), PAL.y1]]];
   return [endReason === 'turned' ? 'ALLE HÄNGER WEG!' : 'ANGEKOMMEN!', [['HÄNGER: ' + drv.trailers + ' / ' + wk.trailersStart, drv.trailers ? '#fff' : PAL.redHi], ['KORN: ' + Math.round(loadsSum(drv.trailers)), PAL.y1]]];
@@ -3924,11 +3924,12 @@ function summaryLines() {
 function drawDayEnd() {
   R(0, 0, LW, LH, 'rgba(8,16,4,0.5)');
   const [title, lines] = summaryLines();
-  const pw = Math.min(LW - 8, Math.max(190, textW(title, 2) + 16)), ph = 44 + lines.length * 13, ts = textW(title, 2) <= pw - 10 ? 2 : 1;
+  const lh = l => (l[2] || 1) === 2 ? 22 : 13;   // Zeilen mit Größe 2 brauchen mehr Platz
+  const pw = Math.min(LW - 8, Math.max(190, textW(title, 2) + 16, ...lines.map(l => textW(l[0], l[2] || 1) + 16))), ph = 44 + lines.reduce((a, l) => a + lh(l), 0), ts = textW(title, 2) <= pw - 10 ? 2 : 1;
   const x = Math.round((LW - pw) / 2), y = Math.round(Math.max(safeT + 30, (LH - ph) / 2 - 10));
-  panel(x, y, pw, ph);
+  panel(x, y, pw, ph, UI_RED);   // Tagesende-Tafel immer dunkelrot
   drawText(title, LW / 2, y + (ts === 2 ? 8 : 11), ts, '#ffb347', PAL.out, 'center');
-  lines.forEach(([s, c], i) => drawText(s, LW / 2, y + 30 + i * 13, 1, c, PAL.out, 'center'));
+  let ly = y + 30; for (const l of lines) { drawText(l[0], LW / 2, ly, l[2] || 1, l[1], PAL.out, 'center'); ly += lh(l); }
 }
 let pay = { coins: [], n: 0, done: true };
 const walletPos = () => ({ x: Math.round(LW / 2), y: Math.round(Math.min(LH - safeB - 150, LH * 0.46)) });
