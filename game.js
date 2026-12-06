@@ -4286,16 +4286,14 @@ function drawWrench(cx, cy, tt) {
   const k = tt < 0 ? 1 : (tt * 2.2) % 1, sw = tt < 0 ? 1 : k < 0.35 ? k / 0.35 : 1 - (k - 0.35) / 0.65;   // kurzer Ruck im Uhrzeigersinn, langsam zurück
   const a = -2.5 + sw * 1.5, ca = Math.cos(a), sa = Math.sin(a), nx = -sa, ny = ca;
   const dot = (d, o, c) => R(Math.round(cx + ca * d + nx * o), Math.round(cy + sa * d + ny * o), 2, 2, c);
-  // Schaft mit Umriss, Lichtkante und Schatten
-  for (let d = 9; d <= 30; d += 0.5) for (const o of [-3.5, 3]) dot(d, o, PAL.out);
-  for (let d = 9; d <= 30; d += 0.5) { dot(d, -2, '#eef2f6'); dot(d, -1, '#c2cad2'); dot(d, 0, '#aab2ba'); dot(d, 1, '#8a929a'); dot(d, 2, '#5e666e'); }
-  for (let d = 14; d <= 25; d += 0.5) dot(d, 0, '#6e767e');   // eingeprägte Rille
-  // Maul am freien Ende
-  const ex = cx + ca * 33, ey = cy + sa * 33;
-  disc(ex, ey, 7, PAL.out); disc(ex, ey, 6, '#aab2ba'); disc(ex - 1, ey - 1, 4, '#c8d0d8');
-  for (let d = 33; d <= 42; d += 0.5) for (let o = -2; o <= 1.5; o += 0.5) R(Math.round(cx + ca * d + nx * o), Math.round(cy + sa * d + ny * o), 2, 2, '#2a1c10');
-  // Ringkopf um die Mutter
-  disc(cx, cy, 12, PAL.out); disc(cx, cy, 11, '#aab2ba'); disc(cx - 1, cy - 1, 9, '#c8d0d8'); disc(cx, cy, 7, PAL.out); disc(cx, cy, 6, '#2a1c10');
+  // umgedreht: das Maul sitzt am Drehpunkt, der Schaft zeigt nach außen und endet rund
+  disc(cx + ca * 32, cy + sa * 32, 4, PAL.out);
+  for (let d = 6; d <= 32; d += 0.5) for (const o of [-3.5, 3]) dot(d, o, PAL.out);
+  for (let d = 6; d <= 32; d += 0.5) { dot(d, -2, '#eef2f6'); dot(d, -1, '#c2cad2'); dot(d, 0, '#aab2ba'); dot(d, 1, '#8a929a'); dot(d, 2, '#5e666e'); }
+  disc(cx + ca * 32, cy + sa * 32, 3, '#aab2ba');
+  for (let d = 12; d <= 26; d += 0.5) dot(d, 0, '#6e767e');   // eingeprägte Rille
+  disc(cx, cy, 8, PAL.out); disc(cx, cy, 7, '#aab2ba'); disc(cx - 1, cy - 1, 5, '#c8d0d8');
+  for (let d = -1; d <= 10; d += 0.5) for (let o = -2.5; o <= 2; o += 0.5) R(Math.round(cx - ca * d + nx * o), Math.round(cy - sa * d + ny * o), 2, 2, '#2a1c10');   // Maulöffnung
   if (tt >= 0 && sw > 0.85) for (let q = 0; q < 4; q++) { const b = q * 1.57 + tt * 9; R(Math.round(cx + Math.cos(b) * 15), Math.round(cy + Math.sin(b) * 15), 2, 2, '#fff6b0'); }   // Funken beim Festziehen
 }
 function drawLostTrailer(cx, cy) {
@@ -4330,13 +4328,13 @@ function drawPay() {
   let y = safeT + 12;
   { const zs = Math.max(2, Math.min(4, Math.floor((LW - 24) / titleUnits('ZAHLTAG')))); drawGameTitle(LW / 2, Math.round(Math.max(safeT + 30, LH * 0.13)) - 4, zs, 'ZAHLTAG'); }   // in der blutigen Titel-Schrift
   // Kontostand groß unter dem Portemonnaie
-  const zb = Math.round((P.zoom || 0) * 14), big = P.pop > 0.5 || P.zoom >= 1 ? 5 : 4, col = P.red > 0.2 ? PAL.redHi : P.pop > 0.2 ? '#fff6b0' : PAL.y1, ky = w.y + 40 + zb;
+  const zb = 0, big = P.pop > 0.5 ? 5 : 4, col = P.red > 0.2 ? PAL.redHi : P.pop > 0.2 ? '#fff6b0' : PAL.y1, ky = w.y + 40 + zb;
   const txt = Math.floor(P.shown) + ' €', sc = Math.min(big, Math.max(2, Math.floor((LW - 12) / (textW(txt, 1) + 1))));
   drawText(txt, LW / 2, ky - (sc - 4) * 3, sc, col, PAL.y3, 'center');
   // Münzen hinter der Vorderseite, dann Portemonnaie
   for (const c of P.coins) drawCoin(c.x, c.y, c.spin);
   if (P.tilt > 0) { const e = P.tilt * P.tilt * (3 - 2 * P.tilt); g.save(); g.translate(w.x, w.y); g.rotate(e * WTILT); drawWallet(0, 0, P.bump, 1); g.restore(); }   // gekippt: Münzen fallen raus
-  else if (P.zoom > 0) { const z = 1 + 0.6 * P.zoom * P.zoom * (3 - 2 * P.zoom); g.save(); g.translate(w.x, w.y); g.scale(z, z); drawWallet(0, 0, P.bump, 1); g.restore(); }   // zum Schluss groß
+  else if (P.zoom > 0) { const z = 1; g.save(); g.translate(w.x, w.y); g.scale(z, z); drawWallet(0, 0, P.bump, 1); g.restore(); }   // zum Schluss wieder an alter Stelle, gleiche Größe
   else drawWallet(w.x, w.y, P.bump, P.n ? P.landed / P.n : 0);
   for (const c of P.out || []) drawCoin(c.x, c.y, c.spin, Math.min(1, c.t * 2));   // verlorene Münzen laufen rot an
   if (P.phase === 2) {   // immer nur ein Kosten-Posten: großes Symbol, Blutschrift, Betrag
