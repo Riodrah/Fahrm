@@ -746,6 +746,11 @@ const Snd = (() => {
     sad() {   // trauriges Wah-wah-wah-waaah (absteigende Posaune)
       [[233, 0.34, 220], [220, 0.34, 207], [207, 0.34, 196], [196, 1.1, 138]].forEach(([f, d, to], i) => { const w = 0.55 + i * 0.4; tone(f, d, { when: w, type: 'sawtooth', vol: 0.13, slide: to, hold: true }); tone(f / 2, d, { when: w, type: 'triangle', vol: 0.16, slide: to / 2, hold: true }); });
     },
+    heli(dur = 6.6) {   // Rotor-Knattern: schwillt an, bleibt kurz, zieht wieder ab
+      const n = Math.floor(dur / 0.085);
+      for (let i = 0; i < n; i++) { const p = i / n, env = Math.min(1, p / 0.28, (1 - p) / 0.2); noise(0.07, { when: i * 0.085, vol: 0.05 + 0.5 * env, freq: 260 + 120 * env, type: 'lowpass' }); if (i % 2 === 0) tone(62, 0.09, { when: i * 0.085, type: 'triangle', vol: 0.04 + 0.2 * env }); }
+      noise(dur, { vol: 0.12, freq: 1400, type: 'bandpass', q: 0.6, swell: true });
+    },
     boom() { noise(0.9, { vol: 0.9, freq: 500, type: 'lowpass' }); tone(160, 0.8, { vol: 0.3, slide: 30 }); },
     pick() { noise(0.05, { vol: 0.3, freq: 2400, type: 'bandpass', q: 2 }); tone(520, 0.08, { type: 'square', vol: 0.08, slide: 780 }); },
     baleDrop() { tone(95, 0.18, { type: 'triangle', vol: 0.4, slide: 45 }); noise(0.15, { vol: 0.35, freq: 350, type: 'lowpass' }); },
@@ -1199,7 +1204,7 @@ function setupDay(i) {
       for (let tr = 0; tr < 6 && added < want; tr++) for (const st of makeStones(want - added)) if (added < want && !wk.stones.some(o => Math.hypot(o.x - st.x, o.y - st.y) < 24)) { wk.stones.push(st); added++; } }
     preloadSets('combine');
   }
-  else if (m === 'drive') { resetDrive(); wk.costVeh = 0; }
+  else if (m === 'drive') { resetDrive(); wk.costVeh = 0; drv.heli = null; }
   else if (m === 'bale') {
     drawField(); placeVehicle('loader', true); cb.carry = false;
     buildSowPath(laneGap(), false, true); const p0 = sowPos(0);
@@ -2146,6 +2151,8 @@ function updateDrive(dt) {
       const d = Math.random() < 0.5 ? 1 : -1;
       drv.obs.push({ type: 'cyclist', cross: d, x: d > 0 ? L - 16 : Rr + 16, wy: ahead + rnd(10, 60), s: rnd(-8, 22), vx: d * rnd(26, 40), col: pick(CAR_COLS), jc: pick(SHIRTS), dir: 1, wob: 0 });
     }
+    // ganz selten: ein Hubschrauber mit Suchscheinwerfer fliegt groß vor der Kamera durchs Bild
+    if (roadOK && !drv.heli && (drv.nHeli = (drv.nHeli ?? rnd(2500, 14000)) - step) <= 0) { drv.nHeli = rnd(9000, 20000); startHeli(); }
     // Landstraße: kleine Grüppchen (2–4) am Fahrbahnrand, manchmal im Gegenverkehr
     if (!city && roadOK && (drv.nCycL = (drv.nCycL ?? rnd(150, 400)) - step) <= 0) {
       drv.nCycL = rnd(420, 800);
@@ -2876,7 +2883,54 @@ function npcRunOver() {
   for (let i = drv.obs.length - 1; i >= 0; i--) if (drv.obs[i].dead) drv.obs.splice(i, 1);
 }
 // Apokalypse: Geisterfahrer schlingern und hupen; stoßen zwei Autos zusammen, bleiben beide als (oft brennende) Wracks liegen
+// ---------- Hubschrauber: versperrt kurz die Sicht ----------
+const HELI = { tin: 1.5, tgo: 2.7, hov: 3, out: 1.3 };   // Scheinwerfer voraus, Anflug, 3 s Schweben, Abflug
+function startHeli() {
+  drv.heli = { t: 0, a0: rnd(0, 6.283), a1: rnd(0, 6.283), ph: rnd(0, 6), lp: rnd(0, 6) };
+  Snd.heli(HELI.tgo + HELI.hov + HELI.out);
+}
+function heliPos(h, tt) {   // Bildschirm-Position zur Zeit tt
+  const cx = LW / 2, cy = LH * 0.45, Rr = Math.hypot(LW, LH) * 0.5 + 150, e = k => k * k * (3 - 2 * k);
+  const hx = cx + Math.sin(tt * 1.9 + h.ph) * LW * 0.2, hy = cy + Math.sin(tt * 2.6 + h.ph * 2) * LH * 0.09;   // schwebt hin und her
+  if (tt < HELI.tgo) { const k = e(clamp((tt - 0.4) / (HELI.tgo - 0.4), 0, 1)); return [cx + Math.cos(h.a0) * Rr * (1 - k) + (hx - cx) * k, cy + Math.sin(h.a0) * Rr * (1 - k) + (hy - cy) * k]; }
+  if (tt < HELI.tgo + HELI.hov) return [hx, hy];
+  const k = e(clamp((tt - HELI.tgo - HELI.hov) / HELI.out, 0, 1)); return [hx + Math.cos(h.a1) * Rr * k, hy + Math.sin(h.a1) * Rr * k];
+}
+function drawHeli() {
+  const h = drv.heli; if (!h) return;
+  const [x, y] = heliPos(h, h.t), [x2, y2] = heliPos(h, h.t + 0.05);
+  // Suchscheinwerfer: eilt voraus und tastet dabei selbst hin und her
+  const [fx, fy] = heliPos(h, Math.min(h.t + 1.1, HELI.tgo + HELI.hov + HELI.out));
+  const lx = fx + Math.sin(h.t * 3.1 + h.lp) * 34 + Math.sin(h.t * 1.3) * 18, ly = fy + 30 + Math.cos(h.t * 2.4 + h.lp) * 30;
+  const fade = clamp(h.t / 0.5, 0, 1) * clamp((HELI.tgo + HELI.hov + HELI.out - h.t) / 0.6, 0, 1);
+  g.save();
+  g.globalAlpha = fade;
+  const gr = g.createRadialGradient(lx, ly, 4, lx, ly, 62); gr.addColorStop(0, 'rgba(255,252,220,0.75)'); gr.addColorStop(0.55, 'rgba(255,246,190,0.4)'); gr.addColorStop(1, 'rgba(255,240,170,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(lx, ly, 62, 0, 6.283); g.fill();
+  g.fillStyle = 'rgba(255,248,200,0.10)'; g.beginPath(); g.moveTo(x - 6, y); g.lineTo(lx - 50, ly); g.lineTo(lx + 50, ly); g.lineTo(x + 6, y); g.fill();   // Lichtkegel
+  g.globalAlpha = 1;
+  // Schatten und Maschine, in Flugrichtung gedreht, 3-fach vergrößert
+  const mv = Math.hypot(x2 - x, y2 - y), want = mv > 0.4 ? Math.atan2(y2 - y, x2 - x) + Math.PI / 2 : (h.ang ?? 0);
+  let d = want - (h.ang ?? want); d = Math.atan2(Math.sin(d), Math.cos(d)); h.ang = (h.ang ?? want) + d * 0.08;
+  g.translate(Math.round(x), Math.round(y)); g.rotate(h.ang + Math.sin(h.t * 2.2) * 0.06); g.scale(3, 3);
+  const B = (bx, by, w, hh, c) => { g.fillStyle = c; g.fillRect(bx, by, w, hh); };
+  B(-9, -14, 2, 34, '#0c0e10'); B(7, -14, 2, 34, '#0c0e10'); B(-9, -10, 18, 1, '#1a1e22'); B(-9, 10, 18, 1, '#1a1e22');   // Kufen
+  B(-7, -22, 14, 3, '#0c0e10'); B(-8, -19, 16, 34, '#0c0e10'); B(-6, 15, 12, 5, '#0c0e10'); B(-3, 20, 6, 30, '#0c0e10');     // Umriss Rumpf + Heck
+  B(-6, -21, 12, 2, '#3c4a40'); B(-7, -19, 14, 33, '#2f3d34'); B(-5, 14, 10, 5, '#2a362e'); B(-2, 19, 4, 30, '#263029');
+  B(-7, -19, 2, 33, '#46584a'); B(5, -19, 2, 33, '#1e2822');                                                                // Licht- und Schattenkante
+  B(-5, -19, 10, 9, '#0c0e10'); B(-4, -18, 8, 7, '#6fb8d8'); B(-4, -18, 8, 2, '#c8ecf8'); B(-1, -18, 1, 7, '#0c0e10');     // Kanzel
+  B(-7, -4, 14, 2, '#e8e8e8'); B(-7, 4, 14, 1, '#b41c1c');                                                                  // Streifen
+  B(-8, 44, 16, 3, '#0c0e10'); B(-7, 45, 14, 1, '#3c4a40'); B(2, 40, 2, 12, '#0c0e10');                                    // Leitwerk, Heckrotor
+  if (Math.floor(h.t * 4) % 2) B(-1, 49, 2, 2, '#ff3030'); B(-2, -23, 4, 2, '#fff6b0');                                    // Blinklicht, Scheinwerfer
+  // Rotor: Scheibe mit schnell drehenden Blättern
+  g.fillStyle = 'rgba(20,24,28,0.16)'; g.beginPath(); g.arc(0, 0, 40, 0, 6.283); g.fill();
+  g.rotate(h.t * 31);
+  for (let k = 0; k < 3; k++) { g.rotate(Math.PI * 2 / 3); g.fillStyle = 'rgba(12,14,16,0.6)'; g.fillRect(-1.5, 0, 3, 40); g.fillStyle = 'rgba(200,210,220,0.25)'; g.fillRect(-1.5, 30, 3, 10); }
+  g.fillStyle = '#0c0e10'; g.fillRect(-3, -3, 6, 6); g.fillStyle = '#8a929a'; g.fillRect(-1, -1, 2, 2);
+  g.restore();
+}
 function carChaos(dt) {
+  if (drv.heli) { drv.heli.t += dt; shake = Math.max(shake, 0.06 * clamp((drv.heli.t - 1.2) / 1, 0, 1)); if (drv.heli.t > HELI.tgo + HELI.hov + HELI.out) drv.heli = null; }
   if (!(apoc() > 0)) return;
   for (const c of drv.obs) {
     if (!c.ghost || c.type !== 'car' || c.hit) continue;
@@ -4762,6 +4816,7 @@ function render() {
   else if (state === 'shop') drawShop();
   else {
     if (m === 'drive') drawDriveWorld(); else drawFieldWorld();
+    if (state === 'play' && m === 'drive') drawHeli();   // ganz vorne, versperrt die Sicht
     if (state === 'play') drawHUD();
     else if (state === 'intro') drawIntro();
     else if (state === 'dayend') drawDayEnd();
