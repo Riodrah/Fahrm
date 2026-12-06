@@ -4167,7 +4167,7 @@ function drawWeekend() {
   drawText(mt, LW / 2, y + Math.round((ph - 7 * ms) / 2), ms, PAL.y1, PAL.y3, 'center');
   // großer Weiter-Knopf weiter unten
   const lbl = 'WEITER', bw = textW(lbl, 3) + 44, bh = 40, bx = Math.round((LW - bw) / 2);
-  const by = Math.round(Math.max(y + ph + 30, LH * 0.72 - bh / 2));
+  const by = LH - safeB - bh - 6;   // ganz unten wie beim Händler
   panel(bx, by, bw, bh);
   drawText(lbl, LW / 2, by + 10, 3, PAL.y1, PAL.out, 'center');
   ui.cont = { x: bx - 10, y: by - 10, w: bw + 20, h: bh + 20 };
