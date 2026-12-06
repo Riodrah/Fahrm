@@ -3878,9 +3878,9 @@ function drawMenuInner() {
   let y = compact ? safeT + 8 : Math.max(safeT + 10, Math.round(LH * 0.1));
   drawGameTitle(LW / 2, y + Math.round(Math.sin(t * 2.5) * 2), sc);
   y += 9 * sc + (compact ? 14 : 30);
-  // Spielstand-Zeile: mitten im Spiel steht "WOCHE x TAG y FORTSETZEN", ganz am Anfang nur "WOCHE 1"
+  // Spielstand-Zeile: mitten im Spiel steht "WOCHE x MO FORTSETZEN" (Tag mit zwei Buchstaben), ganz am Anfang nur "WOCHE 1"
   const rs = save.resume, rIdx = rs && rs.week === save.week && rs.idx > 0 ? rs.idx : 0;
-  const wkLine = save.week > 1 || rIdx > 0 ? 'WOCHE ' + save.week + ' TAG ' + (rIdx + 1) + ' FORTSETZEN' : 'WOCHE 1';
+  const wkLine = save.week > 1 || rIdx > 0 ? 'WOCHE ' + save.week + ' ' + DAYS[rIdx].k + ' FORTSETZEN' : 'WOCHE 1';
   const hs = getHigh(), pw = Math.min(LW - 12, Math.max(150, textW(wkLine, 1) + 16)), ph = hs ? 43 : 31;
   { const bh0 = 34, by0 = LH - safeB - bh0 - 40; y = Math.max(y, by0 - 10 - ph); }   // unten über den Knöpfen
   panel((LW - pw) / 2, y, pw, ph);
