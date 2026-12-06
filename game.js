@@ -2434,10 +2434,11 @@ function carAI(c, dt) {
     if (lead && gap < 70 && Math.abs(lead.s) < Math.abs(c.s) - 4) go = true;                 // Langsamen überholen
     if (lead && lead.type === 'wreck' && gap < 110) go = true;                                // um Wracks herum
     else if (c.cutIn != null && rel > c.cutIn) { go = trainInLane(other); c.cutIn = null; }   // vor dir einscheren
-    else if (Math.random() < dt * (0.3 + 0.8 * horde())) go = true;                           // einfach so (öfter, in der Apokalypse ständig)
+    else if (Math.random() < dt * (0.8 + 1.4 * horde())) go = true;                           // einfach so (oft, in der Apokalypse ständig)
     if (c.truck) go = Math.random() < 0.3;   // LKW: nur ab und zu
-    if (go && laneFree(other, c.wy, c.truck ? 60 : 40, c) && !(rel > -90 && rel < 90 && trainInLane(other) && c.truck) && !(c.dir > 0 && rel < 20 && trainInLane(other))) { c.to = other; c.blink = c.truck ? 1.2 : 0.6; }
-    c.cool = c.truck ? rnd(8, 16) : rnd(0.8, 2) * (1 - 0.4 * horde());
+    const rude = !c.truck && Math.random() < 0.35 + 0.3 * horde();   // Rüpel: kein Blinker, reißt quer rüber
+    if (go && laneFree(other, c.wy, c.truck ? 60 : rude ? 28 : 40, c) && !(rel > -90 && rel < 90 && trainInLane(other) && c.truck) && !(c.dir > 0 && rel < 20 && trainInLane(other))) { c.to = other; c.blink = rude ? 0 : c.truck ? 1.2 : 0.6; c.rude = rude; }
+    c.cool = c.truck ? rnd(8, 16) : rnd(0.5, 1.4) * (1 - 0.4 * horde());
   }
   // Apokalypse: Autos schlingern und geben unberechenbar Gas
   if (!c.truck && horde() > 0) {
@@ -2447,9 +2448,9 @@ function carAI(c, dt) {
   }
   if (c.to !== c.lane) {
     if (c.blink > 0) { c.blink -= dt; return; }
-    const d = laneX(c.to) - c.x, st = (c.truck ? 13 : 30) * dt;
+    const d = laneX(c.to) - c.x, st = (c.truck ? 13 : c.rude ? 62 : 30) * dt;
     c.x += clamp(d, -st, st);
-    if (Math.abs(d) < 0.5) { c.lane = c.to; c.cool = c.truck ? rnd(10, 18) : rnd(1, 2.5); }
+    if (Math.abs(d) < 0.5) { c.lane = c.to; c.rude = false; c.cool = c.truck ? rnd(10, 18) : rnd(0.6, 1.6); }
   }
 }
 // Radfahrer von oben: Rad, Fahrer mit Shirt, neigt sich in die Lenkrichtung
