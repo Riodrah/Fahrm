@@ -2216,7 +2216,7 @@ function updateDrive(dt) {
     const rearCar = isCar(o) && o.dir > 0 && !o.bike && drv.trailers > 0 && o.wy < trailerWy(drv.trailers - 1) - 4;
     for (let k = 0; k < drv.trailers && !trHit && !rearCar; k++) { trHit = Math.abs(o.x - trailerX(k)) < hw + 8 && Math.abs(o.wy - trailerWy(k)) < hh + 10; if (trHit) drv.hitK = k; }
     const tHit = !trHit && Math.abs(o.x - drv.px) < hw + 7 && Math.abs(o.wy - drv.dist) < hh + 12;
-    if (tHit) { drv.hitK = -1; wk.costVeh = (wk.costVeh || 0) + (o.type === 'car' ? (o.truck || o.semi ? 30 : o.bike ? 10 : 20) : 1); }   // Trecker-Reparatur: nur Treffer am Trecker selbst
+    if (tHit) { drv.hitK = -1; wk.costVeh = (wk.costVeh || 0) + (o.type === 'car' || o.type === 'wreck' ? (o.truck || o.semi ? 30 : o.bike ? 10 : 20) : 1); }   // Trecker-Reparatur: nur Treffer am Trecker selbst
     if (trHit || tHit) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }
     if (o.dead) drv.obs.splice(i, 1);
   }
