@@ -1211,7 +1211,7 @@ function setupDay(i) {
     wk.kornEur = Math.floor(wk.delivered * EUR_PER_KORN);
     wk.baleBonus = (wk.balesDelivered || 0) * baleEur();
     wk.earned = wk.kornEur + wk.baleBonus;
-    const costs = wk.earned > 0 ? [['REPARATUR DRESCHER', (wk.costZ || 0) * 20, 'w'], ['REPARATUR TRECKER', wk.costVeh || 0, 'w'], ['HÄNGER VERLOREN', Math.max(0, wk.trailersStart - wk.trailersLeft) * 50, 'h']].filter(c => c[1] > 0) : [];
+    const costs = wk.earned > 0 ? [['REPARATUR|DRESCHER', (wk.costZ || 0) * 20, 'w'], ['REPARATUR|TRECKER', wk.costVeh || 0, 'w'], ['HÄNGER|VERLOREN', Math.max(0, wk.trailersStart - wk.trailersLeft) * 50, 'h']].filter(c => c[1] > 0) : [];
     startPay(save.money, wk.earned, costs);
     save.money = pay.final; save.bought = [];
     if (wk.earned > 0) saveDay(i + 1); else storeSave();
@@ -4272,17 +4272,37 @@ function drawCoin(x, y, spin, red = 0) {   // red 0..1: Münze läuft rot an (Ko
 }
 // Schraubenschlüssel zieht eine Mutter fest: tt >= 0 dreht ruckweise, -1 = fertig
 function drawWrench(cx, cy, tt) {
-  const k = tt < 0 ? 1 : (tt * 2.6) % 1, a = -2.2 + (tt < 0 ? 1.3 : (k < 0.6 ? k / 0.6 : 1 - (k - 0.6) / 0.4) * 1.3), ca = Math.cos(a), sa = Math.sin(a);
-  for (let d = 2; d <= 10; d++) { const x = Math.round(cx + ca * d), y = Math.round(cy + sa * d); R(x - 1, y - 1, 3, 3, PAL.out); }
-  for (let d = 2; d <= 10; d++) { const x = Math.round(cx + ca * d), y = Math.round(cy + sa * d); R(x, y, 1, 1, d > 8 ? '#e8ecf0' : '#aab2ba'); }
-  R(cx - 4, cy - 4, 8, 8, PAL.out); R(cx - 3, cy - 3, 6, 6, '#c8ced4'); R(cx - 3, cy - 3, 6, 1, '#f0f4f8'); R(cx - 3, cy + 2, 6, 1, '#7a828a');
-  R(cx - 1, cy - 1, 2, 2, '#3a4048');
-  if (tt >= 0 && k < 0.15) { R(cx - 6, cy - 6, 1, 1, '#fff6b0'); R(cx + 5, cy + 4, 1, 1, '#fff6b0'); }
+  cx = Math.round(cx); cy = Math.round(cy);
+  const k = tt < 0 ? 1 : (tt * 2.2) % 1, sw = tt < 0 ? 1 : k < 0.55 ? k / 0.55 : 1 - (k - 0.55) / 0.45;
+  const a = -2.5 + sw * 1.5, ca = Math.cos(a), sa = Math.sin(a), nx = -sa, ny = ca;
+  const dot = (d, o, c) => R(Math.round(cx + ca * d + nx * o), Math.round(cy + sa * d + ny * o), 2, 2, c);
+  // Schaft mit Umriss, Lichtkante und Schatten
+  for (let d = 9; d <= 30; d += 0.5) for (const o of [-3.5, 3]) dot(d, o, PAL.out);
+  for (let d = 9; d <= 30; d += 0.5) { dot(d, -2, '#eef2f6'); dot(d, -1, '#c2cad2'); dot(d, 0, '#aab2ba'); dot(d, 1, '#8a929a'); dot(d, 2, '#5e666e'); }
+  for (let d = 14; d <= 25; d += 0.5) dot(d, 0, '#6e767e');   // eingeprägte Rille
+  // Maul am freien Ende
+  const ex = cx + ca * 33, ey = cy + sa * 33;
+  disc(ex, ey, 7, PAL.out); disc(ex, ey, 6, '#aab2ba'); disc(ex - 1, ey - 1, 4, '#c8d0d8');
+  for (let d = 33; d <= 42; d += 0.5) for (let o = -2; o <= 1.5; o += 0.5) R(Math.round(cx + ca * d + nx * o), Math.round(cy + sa * d + ny * o), 2, 2, '#2a1c10');
+  // Ringkopf um die Mutter
+  disc(cx, cy, 12, PAL.out); disc(cx, cy, 11, '#aab2ba'); disc(cx - 1, cy - 1, 9, '#c8d0d8'); disc(cx, cy, 8, '#3a4048');
+  // Sechskant-Mutter dreht sich mit
+  const na = a + 0.5;
+  for (let r = 0; r <= 7; r += 0.5) for (let q = 0; q < 6; q++) {
+    const a0 = na + q * Math.PI / 3, a1 = a0 + Math.PI / 3;
+    for (let u = 0; u <= 1; u += 0.125) { const x = Math.cos(a0) * (1 - u) + Math.cos(a1) * u, y = Math.sin(a0) * (1 - u) + Math.sin(a1) * u; R(Math.round(cx + x * r), Math.round(cy + y * r), 1, 1, r > 6 ? '#fff6b0' : q < 3 ? '#e8b838' : '#c9962a'); }
+  }
+  disc(cx, cy, 2, '#3a2a10'); R(cx - 1, cy - 1, 1, 1, '#8a6a20');
+  if (tt >= 0 && sw > 0.85) for (let q = 0; q < 4; q++) { const b = q * 1.57 + tt * 9; R(Math.round(cx + Math.cos(b) * 15), Math.round(cy + Math.sin(b) * 15), 2, 2, '#fff6b0'); }   // Funken beim Festziehen
 }
 function drawLostTrailer(cx, cy) {
-  R(cx - 7, cy - 5, 14, 9, PAL.out); R(cx - 6, cy - 4, 12, 7, '#8a5a2a'); R(cx - 6, cy - 4, 12, 1, '#c08a4a'); R(cx - 6, cy - 1, 12, 1, '#5a3a18');
-  R(cx - 5, cy + 4, 3, 3, PAL.out); R(cx + 2, cy + 4, 3, 3, PAL.out);
-  for (let d = -4; d <= 4; d++) { R(cx + d, cy + d - 1, 2, 1, PAL.redHi); R(cx + d, cy - d - 1, 2, 1, PAL.redHi); }
+  cx = Math.round(cx); cy = Math.round(cy);
+  R(cx - 21, cy - 13, 42, 24, PAL.out); R(cx - 20, cy - 12, 40, 22, '#8a5a2a'); R(cx - 20, cy - 12, 40, 2, '#c08a4a'); R(cx - 20, cy + 8, 40, 2, '#5a3a18');
+  for (let x = -12; x <= 12; x += 8) R(cx + x, cy - 10, 1, 18, '#5a3a18');
+  R(cx - 20, cy - 12, 40, 5, PAL.grain); R(cx - 20, cy - 12, 40, 1, PAL.grainHi);
+  R(cx - 28, cy + 2, 8, 2, PAL.out);
+  for (const x of [-14, 8]) { disc(cx + x + 3, cy + 13, 5, PAL.out); disc(cx + x + 3, cy + 13, 3, '#3a4048'); disc(cx + x + 3, cy + 13, 1, '#aab2ba'); }
+  for (let d = -13; d <= 13; d++) for (const o of [0, 1, 2]) { R(cx + d + o - 1, cy + d, 2, 2, PAL.redHi); R(cx - d + o - 1, cy + d, 2, 2, PAL.redHi); }
 }
 function drawWallet(cx, cy, bump, fill) {
   const w = 56 + Math.round(bump * 4), h = 34 - Math.round(bump * 3);
@@ -4312,18 +4332,14 @@ function drawPay() {
   // Münzen hinter der Vorderseite, dann Portemonnaie
   for (const c of P.coins) drawCoin(c.x, c.y, c.spin);
   drawWallet(w.x, w.y, P.bump, P.n ? P.landed / P.n : 0);
-  if (P.phase === 2) {   // Kosten-Posten nacheinander unter dem Betrag
-    const pw = Math.min(LW - 6, Math.max(...P.costs.map(c => textW(c.label, 1) + textW('-' + c.eur + ' €', 1) + 44))), px = Math.round((LW - pw) / 2);
-    for (let k = 0; k <= P.idx; k++) {
-      const c = P.costs[k], age = t - c.t0, ry = w.y + 84 + k * 27 + Math.round(Math.max(0, 1 - age * 6) * 8);
-      panel(px, ry, pw, 23, UI_RED);
-      if (c.icon === 'h') drawLostTrailer(px + 14, ry + 11); else drawWrench(px + 14, ry + 11, k === P.idx && c.out < c.n ? age : -1);
-      drawText(c.label, px + 28, ry + 8, 1, '#fff', PAL.out, 'left');
-      const sh = Math.floor(c.eur * c.out / c.n);
-      drawText('-' + sh + ' €', px + pw - 8, ry + 8, 1, c.out ? PAL.redHi : PAL.y1, PAL.out, 'right');
-    }
-  }
   for (const c of P.out || []) drawCoin(c.x, c.y, c.spin, Math.min(1, c.t * 2));   // verlorene Münzen laufen rot an
+  if (P.phase === 2) {   // immer nur ein Kosten-Posten: großes Symbol, Blutschrift, Betrag
+    const c = P.costs[P.idx], age = t - c.t0, pop = Math.round(Math.max(0, 1 - age * 5) * 10), y0 = w.y + 106 + pop;
+    if (c.icon === 'h') drawLostTrailer(LW / 2, y0 + 12); else drawWrench(LW / 2, y0 + 12, c.out < c.n ? age : -1);
+    const ls = c.label.split('|'), sc = Math.max(1, Math.min(2, ...ls.map(l => Math.floor((LW - 16) / titleUnits(l)))));
+    let ly = y0 + 44; for (const l of ls) { drawGameTitle(LW / 2, ly, sc, l, false); ly += 9 * sc + 6; }
+    drawText('-' + Math.floor(c.eur * c.out / c.n) + ' €', LW / 2, ly + 6, 3, PAL.redHi, PAL.out, 'center');
+  }
   for (const k of P.sparks) R(Math.round(k.x), Math.round(k.y), k.life > 0.3 ? 2 : 1, k.life > 0.3 ? 2 : 1, k.col);
   if (P.done) {
     if (P.earned <= 0) drawText('KEIN KORN GELIEFERT', LW / 2, w.y + 82, 1, PAL.redHi, PAL.out, 'center');
