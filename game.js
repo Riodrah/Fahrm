@@ -3933,7 +3933,7 @@ function drawDayEnd() {
   let ly = y + 30; for (const l of lines) { drawText(l[0], LW / 2, ly, l[2] || 1, l[1], PAL.out, 'center'); ly += lh(l); }
 }
 let pay = { coins: [], n: 0, done: true };
-const walletPos = () => ({ x: Math.round(LW / 2), y: Math.round(Math.min(LH - safeB - 150, LH * 0.46)) });
+const walletPos = () => ({ x: Math.round(LW / 2), y: Math.round(Math.min(LH - safeB - 150, LH * 0.56)) });   // Portemonnaie + Betrag etwas tiefer im Bild
 function startPay(from, earned) {
   const n = earned > 0 ? clamp(Math.round(earned / 4), 6, 70) : 0;
   pay = { from, target: from + earned, shown: from, earned, n, spawned: 0, landed: 0, acc: 0, coins: [], bump: 0, pop: 0,
