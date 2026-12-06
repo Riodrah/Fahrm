@@ -241,10 +241,24 @@ function drawGameTitle(cx, y, sc) {
   glyphs('F', x, y, sc, TITLE_WHITE);
   glyphs('ARMAGEDDON', x + 6 * sc, y, sc, TITLE_RED);
 }
+// Knopf-Hintergrund färbt sich Woche für Woche von Grün über Orange zu Dunkelrot
+const UI_GREEN = ['#2f7034', '#28622c', '#215425', '#1a461e'],
+  UI_ORANGE = ['#b0641e', '#9c5618', '#884a14', '#743e10'],
+  UI_RED = ['#7a1810', '#68140c', '#561008', '#460c06'];
+let uiBandsWk = -1, uiBandsC = UI_GREEN;
+function uiBands() {
+  const wkN = Math.min(10, Math.max(1, save.week || 1));
+  if (wkN !== uiBandsWk) {
+    const k = (wkN - 1) / 9;
+    uiBandsC = UI_GREEN.map((g, i) => k <= 0.5 ? mixHex(g, UI_ORANGE[i], k * 2) : mixHex(UI_ORANGE[i], UI_RED[i], k * 2 - 1));
+    uiBandsWk = wkN;
+  }
+  return uiBandsC;
+}
 function panel(x, y, w, h) {
   x = Math.round(x); y = Math.round(y);
   R(x - 1, y - 1, w + 2, h + 2, PAL.out); R(x, y, w, h, PAL.white);
-  const bands = [PAL.blue1, PAL.blue2, PAL.blue3, PAL.blue4];
+  const bands = uiBands();
   for (let i = 0; i < 4; i++) {
     const y0 = y + 2 + Math.floor((h - 4) * i / 4), y1 = y + 2 + Math.floor((h - 4) * (i + 1) / 4);
     R(x + 2, y0, w - 4, y1 - y0, bands[i]);
@@ -3125,7 +3139,7 @@ function drawTankGauge(cx, cy, r, level, full, ext = 0, blood = false) {
       if (blood) c = py - fillY < 1.5 ? '#ff5040' : ((x + py) % 5 === 0 ? '#c01818' : (y > r * 0.5 ? '#5a0808' : '#8a1010'));
       else if (py - fillY < 1.5) c = blink ? '#fff' : PAL.grainHi;
       else c = blink ? PAL.redHi : ((x + py) % 5 === 0 ? PAL.grainHi : (y > r * 0.5 ? PAL.y2 : PAL.grain));
-    } else c = PAL.blue4;
+    } else c = uiBands()[3];
     R(cx + x, py, 1, 1, c);
   }
   // Glanz als kleiner Bogen oben links
