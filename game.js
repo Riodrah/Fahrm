@@ -1211,7 +1211,7 @@ function setupDay(i) {
     wk.kornEur = Math.floor(wk.delivered * EUR_PER_KORN);
     wk.baleBonus = (wk.balesDelivered || 0) * baleEur();
     wk.earned = wk.kornEur + wk.baleBonus;
-    const costs = true ? [['REPARATUR|DRESCHER', (wk.costZ || 0) * 20, 'w'], ['REPARATUR|TRECKER', wk.costVeh || 0, 'w'], ['HÄNGER|VERLOREN', Math.max(0, wk.trailersStart - wk.trailersLeft) * 50, 'h']].filter(c => c[1] > 0) : [];
+    const costs = true ? [['REPARATUR|MÄHDRESCHER', (wk.costZ || 0) * 20, 'w'], ['REPARATUR|TRECKER', wk.costVeh || 0, 'w'], ['HÄNGER|VERLOREN', Math.max(0, wk.trailersStart - wk.trailersLeft) * 50, 'h']].filter(c => c[1] > 0) : [];
     startPay(save.money, wk.earned, costs);
     save.money = pay.final; save.bought = [];
     if (pay.final > 0) saveDay(i + 1); else storeSave();
