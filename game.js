@@ -4386,7 +4386,7 @@ function drawShop() {
   R(0, wallY, LW, 4, PAL.woodDk); R(0, wallY + 4, LW, 1, PAL.out);
   // Kopfzeile
   drawText('HÄNDLER', 6, safeT + 4, 2, PAL.y1, PAL.out);
-  drawText(save.money + ' €', LW - 6, safeT + 4, 2, '#fff', PAL.out, 'right');
+  drawText(save.money + ' €', LW - 6, safeT + 4, 2, PAL.y1, PAL.out, 'right');
   // Upgrade-Tafeln an der Wand (3 x 3)
   const nr = Math.ceil(UPG.length / 3), cw = (LW - 8) / 3, gy0 = wallY + 8, gy1 = ctrY - 44, chh = Math.min(100, Math.floor((gy1 - gy0) / nr));
   ui.rows = [];
