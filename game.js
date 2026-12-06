@@ -1308,7 +1308,7 @@ function onTap(lx, ly) {
   } else if (state === 'finale') {
     finaleTap(lx, ly);
   } else if (state === 'gameover') {
-    if (t - overAt > 1.5) { Snd.click(); goMenu(); }
+    if (t - overAt > 2.4) { Snd.click(); goMenu(); }
   } else if (state === 'weekend') {
     if (t - overAt < 0.6) return;   // kurz sperren, damit der Tipp vom Händler nicht gleich durchrutscht
     Snd.click(); startWeek();      // irgendwo tippen geht weiter
@@ -4039,24 +4039,57 @@ let fin = null, gOver = null;
 function gameOver() {
   const total = save.money + upgradeWorth(), old = getHigh();
   if (total > old) localStorage.setItem(HS_KEY, String(total));
-  gOver = { t0: t, week: save.week, total };
+  gOver = { t0: t, week: save.week, total, sn: 0 };
+  // Übergang: letztes Bild festhalten, Blutspritzer klatschen drauf, dann läuft das Blut nach unten ab
+  try { const c = document.createElement('canvas'); c.width = lo.width; c.height = lo.height; c.getContext('2d').drawImage(lo, 0, 0); gOver.snap = c; } catch (e) {}
+  gOver.spl = Array.from({ length: 30 }, (_, i) => ({ x: rnd(0, LW), y: rnd(0, LH), r: rnd(26, 58), at: i * 0.017, col: pick(['#8a1010', '#a01818', '#6a0c0c', '#b41c1c']),
+    dr: Array.from({ length: 7 }, () => ({ a: rnd(0, 6.283), d: rnd(1.0, 1.9), r: rnd(2, 7) })) }));
+  gOver.cols = Array.from({ length: Math.ceil(LW / 4) }, (_, i) => ({ d: 0.18 + 0.16 * Math.sin(i * 0.37) + rnd(0, 0.2), v: rnd(0.75, 1.3) }));
   save = newGame(); storeSave();
   state = 'gameover'; overAt = t; ui = {}; Snd.boom(); vibrate([200, 80, 300]); playMusic('gameover');
 }
+const GO_SPL = 0.6;   // so lange spritzt das Blut, bevor der Game-Over-Schirm darunter auftaucht
+function drawGameOverBlood() {
+  const G = gOver, age = t - G.t0;
+  if (age < GO_SPL) {
+    if (G.snap) g.drawImage(G.snap, 0, 0); else R(0, 0, LW, LH, '#140404');
+    for (const s of G.spl) {
+      const a = age - s.at; if (a < 0) continue;
+      const k = Math.min(1, a / 0.07), r = s.r * (0.35 + 0.65 * k);
+      disc(s.x, s.y, r, s.col); disc(s.x - r * 0.2, s.y - r * 0.25, r * 0.45, '#b41c1c');
+      for (const q of s.dr) disc(s.x + Math.cos(q.a) * s.r * q.d * k, s.y + Math.sin(q.a) * s.r * q.d * k, q.r, s.col);
+    }
+    if (age > GO_SPL - 0.12) { g.globalAlpha = (age - (GO_SPL - 0.12)) / 0.12; R(0, 0, LW, LH, '#8a1010'); g.globalAlpha = 1; }
+    const want = Math.min(5, Math.floor(age / 0.11) + 1); while (G.sn < want) { G.sn++; Snd.splat(); vibrate(40); shake = Math.max(shake, 0.3); }
+    return true;
+  }
+  return false;
+}
+function drawGameOverDrip() {   // rote Decke läuft in Bahnen nach unten ab
+  const G = gOver, age = t - G.t0 - GO_SPL; if (age > 2.2 || !G.cols) return;
+  G.cols.forEach((c, i) => {
+    const a = age - c.d, top = a <= 0 ? 0 : Math.round(a * a * 520 * c.v + a * 60);
+    if (top >= LH) return;
+    R(i * 4, top, 4, LH - top, i & 1 ? '#8a1010' : '#7c0e0e');
+    if (top > 0) { R(i * 4, top, 4, 3, '#b41c1c'); R(i * 4 + 1, top - 2, 2, 2, '#b41c1c'); }
+  });
+}
 function drawGameOver() {
+  if (drawGameOverBlood()) return;
   R(0, 0, LW, LH, '#140404');
   for (let y = 0; y < LH; y += 6) R(0, y, LW, 1, '#200808');
-  const k = Math.min(1, (t - gOver.t0) / 0.8), y0 = Math.round(LH * 0.3 - (1 - k) * 40);
+  const k = clamp((t - gOver.t0 - GO_SPL) / 0.8, 0, 1), y0 = Math.round(LH * 0.3 - (1 - k) * 40);
   const sc = Math.max(2, Math.min(6, Math.floor((LW - 24) / titleUnits('OVER'))));   // GAME OVER in Blutschrift
   drawGameTitle(LW / 2, y0, sc, 'GAME');
   drawGameTitle(LW / 2, y0 + 9 * sc + 14, sc, 'OVER');
   const y1 = y0 + 18 * sc + 64;
   { const wl = 'WERT: ' + gOver.total + ' €', pw = Math.max(190, textW(wl, 2) + 16); panel(Math.round((LW - pw) / 2), y1, pw, 38, UI_RED); drawText(wl, LW / 2, y1 + 12, 2, PAL.y1, PAL.out, 'center'); }   // Wert in roter Tafel wie am Tagesende
-  if (t - overAt > 1.5) {   // roter Knopf ganz unten
+  if (t - overAt > 2.4) {   // roter Knopf ganz unten
     const lbl = 'NOCHMAL VERSUCHEN', ls = textW(lbl, 2) + 32 <= LW - 12 ? 2 : 1, bw = textW(lbl, ls) + 32, bh = 40, bx = Math.round((LW - bw) / 2), by = LH - safeB - bh - 6;
     panel(bx, by, bw, bh);
     drawText(lbl, LW / 2, by + Math.round((bh - 7 * ls) / 2), ls, PAL.y1, PAL.out, 'center');
   }
+  drawGameOverDrip();
 }
 function upgradeWorth() { let sum = 0; for (const u of UPG) for (let k = 0; k < save.up[u.id]; k++) sum += COST[k]; return sum; }
 function startFinale() {
