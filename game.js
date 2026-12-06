@@ -4137,7 +4137,7 @@ function drawSafe(cx, cy, open, wheelA, stored, flash = 0) {
       disc(wx, wy, 3, PAL.out); disc(wx, wy, 2, PAL.y1);
       const hx = dx + dw - 9; R(hx - 1, wy - 9, 5, 18, PAL.out); R(hx, wy - 8, 3, 16, '#c8ced8'); R(hx, wy - 8, 1, 16, '#fff');   // Griff
       // Glanz läuft über die Tür
-      const sw = ((t * 0.6) % 2.2) - 0.2; if (sw < 1) { const sx = dx + Math.round(sw * dw); g.globalAlpha = 0.25; for (let r = 0; r < ih + 4; r++) R(sx + (r >> 1) - 10, iy - 2 + r, 4, 1, '#fff'); g.globalAlpha = 1; }
+      const sw = ((t * 0.6) % 2.2) - 0.2; if (sw < 1) { const sx = dx + Math.round(sw * dw); g.save(); g.beginPath(); g.rect(dx, iy - 2, dw, ih + 4); g.clip(); g.globalAlpha = 0.25; for (let r = 0; r < ih + 4; r++) R(sx + (r >> 1) - 10, iy - 2 + r, 4, 1, '#fff'); g.restore(); }   // nur auf der Tür
     }
   }
   if (flash > 0) { g.globalAlpha = flash * 0.5; disc(cx, cy, 60, '#ffd860'); g.globalAlpha = flash; disc(cx, cy, 30, '#fff6c0'); g.globalAlpha = 1; }   // Lichtblitz beim Zuschlagen
