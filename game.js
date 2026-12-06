@@ -294,7 +294,7 @@ function titleMask(str = 'FARMAGEDDON') {   // Pixelmaske eines Wortes in der Ho
   TMASKS.set(str, M); return M;
 }
 const titleUnits = (str) => titleMask(str).w;   // Breite in Schrift-Pixeln (für die Skalierung)
-function drawGameTitle(cx, y, sc, str = 'FARMAGEDDON') {
+function drawGameTitle(cx, y, sc, str = 'FARMAGEDDON', drips = true) {
   const M = titleMask(str), x0 = Math.round(cx - M.w * sc / 2);
   y = Math.round(y);
   const P = (ux, uy, c, ox = 0, oy = 0) => R(x0 + ux * sc + ox, y + uy * sc + oy, sc, sc, c);
@@ -324,7 +324,7 @@ function drawGameTitle(cx, y, sc, str = 'FARMAGEDDON') {
   for (let k = 0, nc = Math.round(M.px.length / 18); k < nc; k++) { const [ux, uy] = M.px[Math.floor(hash(k, 77) * M.px.length)]; R(x0 + ux * sc + Math.floor(hash(78, k) * (sc - c + 1)), y + uy * sc + Math.floor(hash(k, 79) * (sc - c + 1)), c, c, '#4a0604'); }
   // Blut tropft unten raus
   const dw = Math.max(1, sc - 1);
-  M.bottoms.forEach(([ux, uy], i) => {
+  if (drips) M.bottoms.forEach(([ux, uy], i) => {
     if (hash(i, 31) > 0.42) return;
     const ph = (t * (0.18 + hash(i, 32) * 0.15) + hash(i, 33)) % 1, max = (3 + hash(i, 34) * 6) * sc;
     const X = x0 + ux * sc + ((sc - dw) >> 1), Y = y + (uy + 1) * sc;
@@ -3909,7 +3909,7 @@ function drawIntro() {
   drawGameTitle(LW / 2, Math.max(safeT + 8, y - 70 - 9 * sw), sw, wk);
   const pop = Math.min(1, (t - introAt) / 0.25), sk = fit(d.k, sc);
   const s2 = Math.max(2, Math.round(sk * (0.6 + 0.4 * pop)));
-  drawGameTitle(LW / 2, y + Math.round((sk - s2) * 4.5) + Math.round(Math.sin(t * 2.5) * 3), s2, d.k);   // schwebt wie der Titel
+  drawGameTitle(LW / 2, y + Math.round((sk - s2) * 4.5) + Math.round(Math.sin(t * 2.5) * 3), s2, d.k, false);   // schwebt wie der Titel, ohne Bluttropfen
   y += 9 * sk + 100;  // Name deutlich unter den großen Buchstaben
   drawGameTitle(LW / 2, y, fit(d.name, 3), d.name);
 }
