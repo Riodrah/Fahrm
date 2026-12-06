@@ -2137,21 +2137,22 @@ function updateDrive(dt) {
       drv.nCyc = rnd(220, 420) / diff;
       const opp = Math.random() < 0.35, walk = Math.random() < 0.25;
       const ex = opp ? (walk ? L - 7 : L + 5) : (walk ? Rr + 6 : Rr - 5);
-      drv.obs.push({ type: 'cyclist', x: ex, ex, wy: ahead + rnd(0, 40), s: opp ? -rnd(25, 40) : rnd(28, 42), vx: 0, turnT: rnd(2, 5), col: pick(CAR_COLS), jc: pick(SHIRTS), dir: opp ? -1 : 1, wob: rnd(0, 6) });
+      { const n = 2 + ((Math.random() * 3) | 0), sp = opp ? -rnd(25, 40) : rnd(28, 42), wy0 = ahead + rnd(0, 40);   // nie allein: 2–4 hintereinander
+        for (let k = 0; k < n; k++) drv.obs.push({ type: 'cyclist', x: ex, ex, wy: wy0 + k * rnd(13, 18), s: sp + rnd(-2, 2), vx: 0, turnT: rnd(2, 5) + k, col: pick(CAR_COLS), jc: pick(SHIRTS), dir: opp ? -1 : 1, wob: rnd(0, 6) }); }
     }
-    // Landstraße: vereinzelte Radfahrer oder kleine Grüppchen (1–3) am Fahrbahnrand, manchmal im Gegenverkehr
+    // Landstraße: kleine Grüppchen (2–4) am Fahrbahnrand, manchmal im Gegenverkehr
     if (!city && roadOK && (drv.nCycL = (drv.nCycL ?? rnd(150, 400)) - step) <= 0) {
       drv.nCycL = rnd(420, 800);
-      const r = Math.random(), n = r < 0.55 ? 1 : r < 0.85 ? 2 : 3, opp = Math.random() < 0.3, sp = rnd(28, 40), wy0 = ahead + rnd(10, 40);
+      const r = Math.random(), n = r < 0.5 ? 2 : r < 0.8 ? 3 : 4, opp = Math.random() < 0.3, sp = rnd(28, 40), wy0 = ahead + rnd(10, 40);
       for (let k = 0; k < n; k++) {
         const ex = opp ? L + 5 : Rr - 5;
         drv.obs.push({ type: 'cyclist', grp: true, x: ex, ex, wy: wy0 + k * rnd(13, 18), s: opp ? -sp : sp, vx: 0, turnT: rnd(2, 5), col: pick(CAR_COLS), jc: pick(SHIRTS), dir: opp ? -1 : 1, wob: rnd(0, 6) });
       }
     }
-    // Rennrad-Gruppen (4–10): fahren paarweise versetzt am rechten Fahrbahnrand, langsamer als der Trecker
+    // Rennrad-Gruppen (2–10): fahren paarweise versetzt am rechten Fahrbahnrand, langsamer als der Trecker
     if (roadOK && (drv.nCycG = (drv.nCycG ?? rnd(500, 1100)) - step) <= 0) {
       drv.nCycG = rnd(1300, 2400);
-      const n = 4 + ((Math.random() * 7) | 0), sp = rnd(32, 42), wy0 = ahead + 30, kit = pick(SHIRTS), bike = pick(CAR_COLS);
+      const n = 2 + ((Math.random() * 9) | 0), sp = rnd(32, 42), wy0 = ahead + 30, kit = pick(SHIRTS), bike = pick(CAR_COLS);
       for (let k = 0; k < n; k++) {
         const ex = Rr - (k % 2 ? 10 : 4);
         drv.obs.push({ type: 'cyclist', grp: true, x: ex, ex, wy: wy0 + Math.floor(k / 2) * 15 + (k % 2) * 7, s: sp, vx: 0, turnT: rnd(2, 5), col: Math.random() < 0.6 ? bike : pick(CAR_COLS), jc: Math.random() < 0.7 ? kit : pick(SHIRTS), dir: 1, wob: rnd(0, 6) });
