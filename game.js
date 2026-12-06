@@ -1173,7 +1173,9 @@ function goMenu() { demoWeek(); drawField(); placeVehicle('combine', false); sta
 // Feldarbeit (Pflügen, Säen, Ernten, Pressen) teilt sich ein Stück je Abschnitt.
 function musicFile(name, stage) {
   const n = stage + 1;
-  if (name === 'plow' || name === 'sow' || name === 'harvest' || name === 'bale') return 'music/farm-' + n + '.mp3';
+  if (name === 'plow' || name === 'harvest') return 'music/farm-2.mp3';   // Pflügen und Ernten: immer Farm mittel
+  if (name === 'bale') return 'music/farm-3.mp3';                          // Ballen: immer Farm schnell
+  if (name === 'sow') return 'music/farm-' + n + '.mp3';
   if (name === 'drive') return 'music/drive-' + n + '.mp3';
   if (name === 'shop') return 'music/shop.mp3';
   if (name === 'pay') return 'music/pay.mp3';
