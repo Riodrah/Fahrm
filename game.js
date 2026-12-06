@@ -4138,7 +4138,7 @@ function drawPay() {
   for (let y = 0; y < LH; y += 8) R(0, y, LW, 1, '#3a2818');
   const P = pay, w = walletPos();
   let y = safeT + 12;
-  drawText('ZAHLTAG', LW / 2, Math.round(Math.max(safeT + 30, LH * 0.13)), 3, PAL.y1, PAL.y3, 'center');
+  { const zs = Math.max(2, Math.min(4, Math.floor((LW - 24) / titleUnits('ZAHLTAG')))); drawGameTitle(LW / 2, Math.round(Math.max(safeT + 30, LH * 0.13)) - 4, zs, 'ZAHLTAG'); }   // in der blutigen Titel-Schrift
   // Kontostand groß unter dem Portemonnaie
   const big = P.pop > 0.5 ? 5 : 4, col = P.pop > 0.2 ? '#fff6b0' : PAL.y1, ky = w.y + 40;
   const txt = Math.floor(P.shown) + ' €', sc = Math.min(big, Math.max(2, Math.floor((LW - 12) / (textW(txt, 1) + 1))));
