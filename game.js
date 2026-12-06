@@ -4172,7 +4172,7 @@ function drawFinale() {
   // Barren: aus dem Ofen (glühend) auf den Haufen, dann in den Tresor
   // am Ende wandert Tresor + Text nach oben in die Bildmitte zwischen Abrechnung und Knopf
   const gs = Math.max(1, Math.min(3, Math.floor((LW - 20) / titleUnits('GLÜCKWUNSCH!')))), hs = Math.max(1, Math.min(2, Math.floor((LW - 20) / titleUnits('NEUER HIGHSCORE!'))));
-  const below = F.newHS ? 52 + 9 * gs + 22 + 9 * hs + 16 : 54 + 40, gTop = P.sy - 40, gBot = P.sy + below;
+  const below = F.newHS ? 52 + 9 * gs + 22 + 9 * hs + 16 : 54 + 51, gTop = P.sy - 40, gBot = P.sy + below;
   const aTop = py + 50 + 10, aBot = LH - safeB - 52, lift = Math.max(0, Math.round((gTop + gBot) / 2 - (aTop + aBot) / 2));
   const safeY = P.sy - Math.round(lift * (F.done ? ease((e - F.eEnd) / 0.9) : 0)), open = e < F.eD ? 1 : Math.max(0, 1 - (e - F.eD) / 0.35);
   if (e >= F.eP - 0.2) {
@@ -4197,9 +4197,9 @@ function drawFinale() {
       drawGameTitle(LW / 2, gy + bob, gs, 'GLÜCKWUNSCH!');
       drawGameTitle(LW / 2, gy + 9 * gs + 22, hs, 'NEUER HIGHSCORE!');
     } else {   // Rekord nicht geknackt: an derselben Stelle der alte, ungeschlagene Highscore als rote Tafel
-      const l1 = 'IMMER NOCH UNGESCHLAGENER HIGHSCORE:', l2 = getHigh() + ' €', hw = Math.min(LW - 8, Math.max(190, textW(l1, 1) + 16, textW(l2, 2) + 16)), hy = safeY + 54;
-      panel(Math.round((LW - hw) / 2), hy, hw, 40, UI_RED);
-      drawText(l1, LW / 2, hy + 7, 1, '#fff', PAL.out, 'center'); drawText(l2, LW / 2, hy + 20, 2, PAL.y1, PAL.out, 'center');
+      const l0 = 'IMMER NOCH', l1 = 'UNGESCHLAGENER HIGHSCORE:', l2 = getHigh() + ' €', hw = Math.min(LW - 8, Math.max(190, textW(l1, 1) + 16, textW(l2, 2) + 16)), hy = safeY + 54;
+      panel(Math.round((LW - hw) / 2), hy, hw, 51, UI_RED);
+      drawText(l0, LW / 2, hy + 7, 1, '#fff', PAL.out, 'center'); drawText(l1, LW / 2, hy + 18, 1, '#fff', PAL.out, 'center'); drawText(l2, LW / 2, hy + 31, 2, PAL.y1, PAL.out, 'center');
     }
     if (t - F.t0 - F.eEnd > 0.6) {   // Knopf ganz unten wie überall
       const lbl = 'ZUM MENÜ', bw = textW(lbl, 3) + 44, bh = 40, bx = Math.round((LW - bw) / 2), by = LH - safeB - bh - 6;
