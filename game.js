@@ -4412,7 +4412,7 @@ function drawShop() {
   ui.undo = null;
   if ((save.bought || []).length) {
     // runder roter Knopf mit weißem Rückgängig-Pfeil (Bogen nach rechts, Spitze zeigt nach links), pulsiert leicht
-    const S = 24, ux = 6, uy = btnY + Math.round((btnH - S) / 2), glow = 0.5 + 0.5 * Math.sin(t * 4);
+    const S = 24, ux = Math.max(6, Math.round((bx - S) / 2)), uy = btnY + Math.round((btnH - S) / 2), glow = 0.5 + 0.5 * Math.sin(t * 4);
     R(ux + 2, uy + 3, S, S, 'rgba(0,0,0,0.35)');
     R(ux + 2, uy, S - 4, S, PAL.out); R(ux, uy + 2, S, S - 4, PAL.out); R(ux + 1, uy + 1, S - 2, S - 2, PAL.out);
     R(ux + 2, uy + 1, S - 4, S - 2, '#b02214'); R(ux + 1, uy + 2, S - 2, S - 4, '#b02214');
@@ -4424,7 +4424,7 @@ function drawShop() {
       for (let k = 0; k < 7; k++) R(ux + 5 + k + o, cy - k + o, 1, 2 * k + 2, c);   // Spitze
       R(ux + 12 + o, cy - 2 + o, 8, 6, c);                                           // Schaft
     }
-    ui.undo = { x: 0, y: btnY - 6, w: Math.min(bx - 2, 40), h: btnH + 12 };
+    ui.undo = { x: 0, y: btnY - 6, w: bx - 4, h: btnH + 12 };   // mittig zwischen Rand und WEITER
   }
 }
 function shopTap(lx, ly) {
