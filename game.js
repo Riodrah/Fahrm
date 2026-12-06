@@ -1415,7 +1415,7 @@ function homePilot() {
   return clamp(da * 2.5, -1, 1);
 }
 function updateField(dt, playing) {
-  if (playing && mode() === 'bale' && !cb.moving && !cb.home && t - (wk.baleT0 ?? t) >= 6) {   // eigener Trecker wartet 6 s in der Scheune, dann fährt er raus
+  if (playing && mode() === 'bale' && !cb.moving && !cb.home && t - (wk.baleT0 ?? t) >= 4) {   // eigener Trecker wartet 4 s in der Scheune, dann fährt er raus
     cb.moving = true; Snd.ignition(); setTimeout(() => { if (state === 'play' && !cb.home) { Snd.engineStart(); Snd.horn(); } }, 700);
   }
   if (cb.moving && door < 1) door = Math.min(1, door + dt * 2.5);
