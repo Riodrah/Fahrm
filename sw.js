@@ -1,7 +1,7 @@
 // Offline-Cache, damit das installierte Spiel auch ohne Netz startet.
 // Wichtig: Andere Apps unter riodrah.github.io teilen sich den Cache-Speicher,
 // darum werden nur Caches mit "fahrm-" gelöscht.
-const CACHE = 'fahrm-v214';
+const CACHE = 'fahrm-v215';
 const FILES = ['./', 'index.html', 'game.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png', 'img/menu.jpg'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });

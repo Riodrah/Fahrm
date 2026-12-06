@@ -1950,8 +1950,7 @@ function trackX(wy) {
 // Hase: hoppelt in kleinen Sprüngen schräg übers Feld
 function hareAI(o, dt) {
   o.ph = (o.ph || 0) + dt;
-  if (o.z) { const want = Math.sign(drv.px - o.x) || 1; if (Math.sign(o.hx) !== want && Math.random() < dt * 3) { o.hx = -o.hx; o.dir = want; } }
-  else if (Math.random() < dt * 0.4) { o.hx = -o.hx; o.dir = Math.sign(o.hx); }
+  if (Math.random() < dt * (o.z ? 1.4 : 0.4)) { o.hx = -o.hx; o.dir = Math.sign(o.hx); }
   const c = o.ph % 0.75, jump = c < 0.42, n = Math.floor(o.ph / 0.75);
   if (jump && o.jn !== n) {   // neuer Sprung: oft schräg nach vorn oder hinten
     o.jn = n;
@@ -1963,7 +1962,7 @@ function hareAI(o, dt) {
 }
 // Woche 1–2 etwas weniger los, ab Woche 3 wie bisher, danach jede Woche mehr
 // Liefer-Schwierigkeit: Stellschrauben für Hasen auf dem Feldweg und Zombie-Horden in der Stadt
-const TUNE = { hare: 3, hordeN: 0.6, hordeGap: 1.7, car: 1.8, ped: 2 };   // per Bot-Simulation: W3 ~1,8/2, W6 ~2,1/3, W8 ~3,4/4, W10 ~4,8/5 Hänger
+const TUNE = { hare: 2.2, hordeN: 1.3, hordeGap: 0.8, car: 1.4, ped: 1.4 };   // per Bot-Simulation (Zombies jagen nicht mehr): W3 ~1,8/2, W6 ~2/3, W8 ~3/4, W10 ~4,8/5 Hänger
 function trafficLevel() {
   const w = save.week, f = w <= 3 ? 0.7 + 0.15 * (w - 1) : Math.min(2.6, 1 + 0.15 * (w - 3));
   return 1.16 * f;
@@ -2125,16 +2124,18 @@ function updateDrive(dt) {
     const o = drv.obs[i];
     if (o.type === 'deer' && !o.hit) deerAI(o, dt);
     if (o.type === 'hare' && !o.hit) hareAI(o, dt);
-    if (o.type === 'cyclist' && !o.hit) cyclistAI(o, dt);
-    if (o.type === 'ped' && o.z && !o.hit && Math.abs(o.wy - drv.dist) < 120) o.vx += clamp((drv.px - o.x) * 1.5, -40, 40) * dt;   // Zombies torkeln auf den Trecker zu
-    if (!carExit(o, dt) && isCar(o)) { if (o.bike) bikeAI(o, dt); else if (o.park || maybePark(o, dt)) carPark(o, dt); else if (o.lane != null) carAI(o, dt); }
+    if (o.type === 'cyclist' && !o.hit && !carExit(o, dt)) cyclistAI(o, dt);
+    if (o.type === 'ped' && o.z && !o.hit && !(o.grab > 0)) zombieWander(o, dt);   // Zombies rennen kopflos durcheinander, nicht gezielt auf dich zu
+    if (o.grab > 0 || (o.z && !o.hit && (o.type === 'ped' || o.type === 'walker'))) zombieGrab(o, dt);
+    if (isCar(o) && !carExit(o, dt)) { if (o.bike) bikeAI(o, dt); else if (o.park || maybePark(o, dt)) carPark(o, dt); else if (o.lane != null) carAI(o, dt); }
     if (o.wait > 0) { if (scrY(o.wy) > -20) o.wait -= dt; }
-    else { o.x += o.vx * dt; o.wy += o.s * dt; }
+    else if (!(o.grab > 0)) { o.x += o.vx * dt; o.wy += o.s * dt; }
     o.anim = (o.anim || 0) + dt;
     if (o.spin) o.spin += dt * 8;
     const sy = scrY(o.wy);
     if (sy > LH + 60 || sy < -400 || o.x < -60 || o.x > LW + 60) { drv.obs.splice(i, 1); continue; }
     if (o.type === 'walker') {
+      if (o.grab > 0) continue;
       const near = Math.abs(o.wy - drv.dist) < 40 && Math.abs(o.x - drv.px) < 14;
       if (o.z) continue;   // Zombies weichen nicht aus
       if (near && !o.dodge) { o.dodge = 1; o.home = o.x; addFloat(o.x, o.wy + 10, 'HEY!', '#fff'); }
@@ -2196,10 +2197,43 @@ function updateOutro(dt) {
 }
 // Querstraße am Stadtende (Welt-y von D-36 bis D-6); mitfahrende Autos biegen dort ab
 const CROSS_LO = 36, CROSS_HI = 6;
+function zombieWander(o, dt) {
+  const { L, R: Rr } = roadGeom();
+  if ((o.zt = (o.zt ?? rnd(0.2, 1)) - dt) <= 0) {   // alle paar Augenblicke neue, zufällige Richtung
+    o.zt = rnd(0.4, 1.3); const sp = rnd(30, 48), a = rnd(0, Math.PI * 2);
+    o.zvx = Math.cos(a) * sp; o.zs = Math.sin(a) * sp * 0.6;
+  }
+  if (o.x < L - 14) o.zvx = Math.abs(o.zvx || 25); else if (o.x > Rr + 14) o.zvx = -Math.abs(o.zvx || 25);   // bleiben in Straßennähe
+  o.vx += ((o.zvx || 0) - o.vx) * Math.min(1, dt * 5); o.s = (o.s || 0) + ((o.zs || 0) - (o.s || 0)) * Math.min(1, dt * 5);
+  if (Math.abs(o.vx) > 4) o.dir = Math.sign(o.vx);
+}
+// Zombie erwischt einen normalen Menschen: packt ihn kurz, danach ist der auch ein Zombie
+function zombieGrab(o, dt) {
+  if ((o.hit || o.dead) && o.victim) { o.victim.grab = 0; o.victim = null; }   // Zombie umgefahren: Opfer kommt frei
+  if (o.grab > 0) {
+    o.grab -= dt; o.x += Math.sin(t * 60 + o.wy) * 0.4;   // Gerangel
+    if (o.grab <= 0 && o.victim) {
+      const v = o.victim; o.victim = null;
+      v.z = true; v.col = pick(ZCLOTH); v.grab = 0; v.vx = 0; v.s = 0; v.zt = 0; v.type = 'ped';
+      burst(v.x, scrY(v.wy), 10, ['#b41c1c', '#e04848', '#6a0c0c'], 35); if (Math.random() < 0.7) Snd.groan();
+      if (Math.abs(v.wy - drv.dist) < 260) addFloat(v.x, v.wy + 10, 'ZOMBIE!', PAL.redHi);
+    }
+    return;
+  }
+  for (const v of drv.obs) {
+    if (v === o || v.z || v.hit || v.dead || v.grab > 0 || !(v.type === 'ped' || v.type === 'walker')) continue;
+    if (Math.abs(v.x - o.x) < 6 && Math.abs(v.wy - o.wy) < 6) {
+      o.grab = v.grab = 0.9; o.victim = v; o.vx = o.s = v.vx = v.s = 0;
+      if (Math.abs(v.wy - drv.dist) < 260) addFloat(v.x, v.wy + 12, 'HILFE!', '#fff');
+      break;
+    }
+  }
+}
 function carExit(o, dt) {
-  if (!o.exit && isCar(o) && o.dir > 0 && o.wy >= drv.D - (CROSS_LO + CROSS_HI) / 2) {
+  const cyc = o.type === 'cyclist' && !o.hit;
+  if (!o.exit && (isCar(o) || cyc) && (o.s || 0) > 0 && o.wy >= drv.D - (CROSS_LO + CROSS_HI) / 2) {
     o.exit = o.lane === 3 || (o.lane == null && o.x > roadGeom().x0) ? 1 : -1;   // rechte Spur rechts ab, linke Spur links ab
-    o.lane = null; o.to = null; o.exitAng = 0; o.exitSp = Math.max(45, o.s || 0);
+    o.lane = null; o.to = null; o.exitAng = 0; o.exitSp = Math.max(cyc ? 28 : 45, o.s || 0);
   }
   if (!o.exit) return false;
   o.exitAng += (o.exit * Math.PI / 2 - o.exitAng) * Math.min(1, dt * 5);
@@ -2387,6 +2421,14 @@ function carAI(c, dt) {
 }
 // Radfahrer von oben: Rad, Fahrer mit Shirt, neigt sich in die Lenkrichtung
 function drawCyclist(o, sy) {
+  if (o.exit && Math.abs(o.exitAng) > 0.7) {   // biegt ab: von der Seite
+    const x = Math.round(o.x), y = Math.round(sy), d = o.exit;
+    R(x - 5, y + 1, 11, 2, 'rgba(0,0,0,0.25)');
+    R(x - 6, y - 1, 3, 2, PAL.out); R(x + 3, y - 1, 3, 2, PAL.out); R(x - 4, y, 8, 1, o.col);
+    R(x - 2, y - 3, 4, 3, PAL.out); R(x - 1, y - 2, 2, 2, o.jc);
+    R(x + d * 2 - 1, y - 4, 2, 2, '#f0c8a0'); R(x + d * 2 - 1, y - 4, 2, 1, '#e03030');
+    return;
+  }
   const x = Math.round(o.x), y = Math.round(sy), l = Math.round((o.lean || 0) * 1.5), d = o.dir > 0 ? -1 : 1;
   R(x - 1, y - 5, 4, 11, 'rgba(0,0,0,0.25)');
   R(x - 1, y - 6, 2, 3, PAL.out); R(x - 1, y + 3, 2, 3, PAL.out);                           // Räder
@@ -2845,7 +2887,6 @@ function cyclistSplat(o) {
   Snd.splat(); Snd.crash(); vibrate([40, 20, 40]); shake = 0.2; drv.rageFlash = 0.4;
 }
 function deerAI(o, dt) {
-  if (o.z && o.phase !== 'wait') { o.stopX = drv.px; if (o.phase === 'run') o.vx += clamp((drv.px - o.x) * 2, -60, 60) * dt; }
   if (o.phase === 'wait') { if (o.wy - drv.dist < o.trig) { o.phase = 'run'; o.vx = o.dir * o.spd; if (!o.told) { o.told = true; addFloat(o.x, o.wy + 12, 'REH!', PAL.y1); } } }
   else if (o.phase === 'run' && !o.stood && (o.x - o.stopX) * o.dir >= 0) { o.phase = 'stand'; o.stood = true; o.vx = 0; }
   else if (o.phase === 'stand' && (o.pause -= dt) <= 0) { o.phase = 'run'; o.vx = o.dir * o.spd * 1.3; }
