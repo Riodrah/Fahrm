@@ -1352,7 +1352,7 @@ function updateField(dt, playing) {
   const impK = playing && cb.imp ? updateImpale(dt) : 1;
   const canDrive = cb.moving && door >= 1 && !(cb.stall > 0) && !(playing && cb.dump);
   const steer = !playing ? autopilot(dt) : cb.imp ? 0 : cb.autoHome ? homePilot() : cb.started ? steerInput() : 0;
-  let spd = BASE_SPEED * (!playing ? 1 : cb.kind === 'loader' ? 1.65 * (0.7 + 0.575 * save.up.tempo) : cb.kind === 'plow' ? speedMul() : 0.85 + 0.2 * save.up.tempo);   // Tempo macht auch den Mähdrescher deutlich schneller, den Frontlader am meisten
+  let spd = BASE_SPEED * (!playing ? 1 : cb.kind === 'loader' ? 1.65 * (0.7 + 0.35 * save.up.tempo) : cb.kind === 'plow' ? speedMul() : 0.85 + 0.2 * save.up.tempo);   // Tempo macht auch den Mähdrescher deutlich schneller, den Frontlader am Ballentag gebremst (Topspeed ~30 % niedriger als vorher)
   if (playing && cb.kind === 'combine' && cb.unloading) spd *= 0.3;   // beim Abladen am Hänger ganz langsam weiterrollen, bis der Tank leer ist
   spd *= impK;
   const px0 = cb.x, py0 = cb.y;
@@ -1925,6 +1925,8 @@ function hareAI(o, dt) {
   o.hop = jump ? Math.sin(c / 0.42 * Math.PI) * 7 : 0;
 }
 // Woche 1–2 etwas weniger los, ab Woche 3 wie bisher, danach jede Woche mehr
+// Liefer-Schwierigkeit: Stellschrauben für Hasen auf dem Feldweg und Zombie-Horden in der Stadt
+const TUNE = { hare: 3, hordeN: 0.6, hordeGap: 1.7, car: 1.8, ped: 2 };   // per Bot-Simulation: W3 ~1,8/2, W6 ~2,1/3, W8 ~3,4/4, W10 ~4,8/5 Hänger
 function trafficLevel() {
   const w = save.week, f = w <= 3 ? 0.7 + 0.15 * (w - 1) : Math.min(2.6, 1 + 0.15 * (w - 3));
   return 1.16 * f;
@@ -1972,7 +1974,7 @@ function updateDrive(dt) {
     // Feldweg: Bäume und Hasen
     if ((drv.nTree -= step) <= 0) { drv.nTree = rnd(28, 60) / Math.sqrt(diff); spawnTree(ahead + rnd(0, 30)); }
     if ((drv.nHare -= step) <= 0) {
-      drv.nHare = rnd(150, 260) / diff;
+      drv.nHare = rnd(150, 260) / diff * TUNE.hare;
       const n = Math.random() < 0.3 ? 2 : 1;
       for (let k = 0; k < n; k++) { const d = Math.random() < 0.5 ? -1 : 1, z = Math.random() < apoc() * 0.85; drv.obs.push({ type: 'hare', x: rnd(L + 14, Rr - 14), wy: Math.max(SAFE_START + 40, ahead + rnd(0, 40) + k * 14), s: 0, vx: 0, hx: d * rnd(48, 72) * (z ? 1.4 : 1), hs: rnd(-60, 25), dir: d, ph: rnd(0, 0.7), z }); }
     }
@@ -1981,7 +1983,7 @@ function updateDrive(dt) {
   if (ahead < drv.D - 40 && roadAhead) {
     // Autos (Gegenverkehr erst, wenn der Zug selbst auf der Straße ist)
     if ((drv.nCar -= step) <= 0) {
-      drv.nCar = (city ? rnd(70, 130) : rnd(110, 200)) / diff / (1 + 0.6 * horde());   // Apokalypse: deutlich mehr Verkehr
+      drv.nCar = (city ? rnd(70, 130) : rnd(110, 200)) / diff / (1 + 0.6 * horde()) * TUNE.car;   // Apokalypse: deutlich mehr Verkehr
       if (roadOK && Math.random() < 0.6) spawnCar(Math.random() < 0.5 ? 0 : 1, ahead, -rnd(50, 80));
       else { const ln = Math.random() < 0.6 ? 3 : 2; spawnCar(ln, ahead, drv.v * (ln === 3 ? rnd(0.35, 0.55) : rnd(0.55, 0.75))); }
     }
@@ -2029,15 +2031,15 @@ function updateDrive(dt) {
         phase: 'wait', trig: trig - k * 8, stopX: x0 + rnd(-RW * 0.3, RW * 0.3), pause: z ? 0.2 : rnd(0.5, 1.1), spd: rnd(42, 56) * (z ? 1.35 : 1), z }); }
     }
     if (city && (drv.nPed -= step) <= 0) {
-      drv.nPed = rnd(60, 120) / diff * (1 - 0.55 * horde());
+      drv.nPed = rnd(60, 120) / diff * (1 - 0.55 * horde()) * TUNE.ped;
       const fromL = Math.random() < 0.5, z = Math.random() < apoc() * 0.9;   // langsame Passanten werden zu schnelleren Zombies
       drv.obs.push({ type: 'ped', x: fromL ? L - 12 : Rr + 12, wy: ahead + rnd(0, 60), s: 0, vx: (fromL ? 1 : -1) * (z ? rnd(26, 40) : rnd(14, 24)), col: z ? pick(ZCLOTH) : pick(SHIRTS), dir: fromL ? 1 : -1, z, sd: (Math.random() * 99) | 0 });
     }
     // Zombie-Horden: ab Woche 3 torkeln Gruppen über die Straße, ab Woche 5 richtig viele
     if (apocStage() && ahead > RE + 20 && (drv.nHorde = (drv.nHorde ?? rnd(80, 200)) - step) <= 0) {
       const hz = horde();   // Woche 3: vereinzelt 1–2 … Woche 10: alle paar Sekunden 4–9
-      drv.nHorde = rnd(800 - 650 * hz, 1100 - 800 * hz);
-      const n = 1 + Math.round(hz * 3) + ((Math.random() * (2 + hz * 4)) | 0), wy0 = ahead + rnd(10, 40);
+      drv.nHorde = rnd(800 - 650 * hz, 1100 - 800 * hz) * TUNE.hordeGap;
+      const n = Math.max(1, Math.round((1 + Math.round(hz * 3) + ((Math.random() * (2 + hz * 4)) | 0)) * TUNE.hordeN)), wy0 = ahead + rnd(10, 40);
       for (let k = 0; k < n; k++) {
         const edge = Math.random() < 0.5, fromL = Math.random() < 0.5;
         drv.obs.push({ type: 'ped', x: edge ? (fromL ? L - 10 : Rr + 10) : rnd(L + 8, Rr - 8), wy: wy0 + rnd(-10, 60), s: 0, vx: edge ? (fromL ? 1 : -1) * rnd(20, 34) : rnd(-12, 12),
@@ -3347,7 +3349,7 @@ function drawCountry(endY, off) {
     if (wy > drv.D + FAB_OFF + 4) continue;
     const l = Math.round(cx - hw), w = Math.round(hw * 2), mx = Math.round(cx);
     const u = clamp((wy - drv.D) / TAPER, 0, 1);
-    if (u >= 1) { dirtRow(y, mx, wy); continue; }
+    if (u >= 1) { dirtRow(y, mx, wy, off); continue; }
     R(l - 3, y, w + 6, 1, '#8a6a3a'); R(l - 3, y, 1, 1, '#6e5228'); R(l + w + 2, y, 1, 1, '#6e5228');   // Bankett
     R(l - 1, y, w + 2, 1, PAL.out);
     fillPat(P.road, l, y, w, 1, off);                                                         // gleicher Belag wie die Hauptstraße
@@ -3429,12 +3431,13 @@ function drawFactory(x, by) {
   }
 }
 // Feldweg über die Wiese und Übergang zur Landstraße (Bildschirm rY..LH)
-function dirtRow(y, cx, wy) {
+function dirtRow(y, cx, wy, off) {
   const l = cx - 14, iw = Math.floor(wy);
   R(l - 2, y, 32, 1, '#7a6038');
   R(l, y, 28, 1, '#a08050');
   R(cx - 11, y, 6, 1, '#8a6a40'); R(cx + 5, y, 6, 1, '#8a6a40');
-  R(cx - 3, y, 6, 1, hash(iw, 3) < 0.3 ? '#4a8a30' : '#5a9a3a');
+  const gl = hash(iw, 3) < 0.5 ? 1 : 0, gr = hash(iw, 7) < 0.5 ? 1 : 0;   // Mittelstreifen: dasselbe Gras wie daneben, mit leicht ausgefransten Rändern
+  fillPat(pats().grass, cx - 4 - gl, y, 8 + gl + gr, 1, off);
   if (hash(iw, 11) < 0.25) R(Math.round(l + hash(iw, 5) * 26), y, 1, 1, '#c8b088');   // Steinchen
 }
 function drawRural(rY, off) {
@@ -3449,7 +3452,7 @@ function drawRural(rY, off) {
       if (u < 0.35) for (let x = l; x < l + w; x += 2) if (hash(x, Math.floor(wy)) > u / 0.35) R(x, y, 2, 1, (x + Math.floor(wy)) % 5 ? '#a08050' : '#8a6a40');   // Erde geht in Asphalt über
       if (u > 0.3) { R(l + 1, y, 1, 1, '#f0f0e0'); R(l + w - 2, y, 1, 1, '#f0f0e0'); R(x0 - 3, y, 2, 1, '#f0e070'); R(x0 + 1, y, 2, 1, '#f0e070'); }
     } else {          // Feldweg: zwei Fahrspuren, Gras in der Mitte
-      dirtRow(y, Math.round(trackX(wy)), wy);
+      dirtRow(y, Math.round(trackX(wy)), wy, off);
     }
   }
 }
