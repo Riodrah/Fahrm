@@ -274,7 +274,8 @@ const TFONT = {
   6: ['.####.', '######', '##....', '#####.', '######', '##..##', '##..##', '######', '.####.'],
   7: ['######', '######', '....##', '...##.', '..##..', '..##..', '.##...', '.##...', '.#....'],
   8: ['.####.', '######', '##..##', '.####.', '######', '##..##', '##..##', '######', '.####.'],
-  9: ['.####.', '######', '##..##', '##..##', '######', '.#####', '....##', '######', '.####.']
+  9: ['.####.', '######', '##..##', '##..##', '######', '.#####', '....##', '######', '.####.'],
+  '!': ['##', '##', '##', '##', '##', '#.', '..', '##', '##']
 };
 const TITLE_FIRE = ['#fffbe0', '#ffec90', '#ffcc48', '#ffa024', '#ff7414', '#f04a10', '#d02a0e', '#a8160a', '#780c06'];
 const TMASKS = new Map();
@@ -4106,7 +4107,7 @@ function drawFinale() {
     drawText(F.newHS ? 'NEUER HIGHSCORE!' : 'HIGHSCORE: ' + getHigh() + ' €', LW / 2, gy + 20, 1, F.newHS && Math.floor(t * 4) % 2 ? '#fff' : '#9fe08a', PAL.out, 'center');
     if (t - F.t0 - F.eEnd > 0.6) {
       const lbl = 'ZUM MENÜ', bw = textW(lbl, 2) + 32, bh = 28, bx = Math.round((LW - bw) / 2), by = Math.min(LH - safeB - bh - 6, gy + 44);
-      panel(bx, by, bw, bh); drawText(lbl, LW / 2, by + 7, 2, '#9fe08a', PAL.out, 'center');
+      panel(bx, by, bw, bh); drawText(lbl, LW / 2, by + 7, 2, PAL.y1, PAL.out, 'center');
       ui.fin = { x: bx - 8, y: by - 6, w: bw + 16, h: bh + 12 };
     }
   } else if (e > 1.5) drawText('TIPPEN = ÜBERSPRINGEN', LW / 2, LH - safeB - 14, 1, '#887050', PAL.out, 'center');
@@ -4156,9 +4157,11 @@ function drawWeekend() {
   for (let y = 0; y < LH; y += 8) R(0, y, LW, 1, '#2a1e10');
   const pw = Math.min(LW - 16, 200), ph = 58, x = Math.round((LW - pw) / 2);
   let y = Math.round(Math.max(safeT + 30, LH * 0.22));
-  drawText('WOCHE ' + (save.week - 1), LW / 2, y, 2, '#fff', PAL.out, 'center');
-  drawText('GESCHAFFT!', LW / 2, y + 20, 3, PAL.y1, PAL.y3, 'center');
-  y += 56;
+  { const wk = 'WOCHE ' + (save.week - 1), fit = (str, mx) => Math.max(1, Math.min(mx, Math.floor((LW - 24) / titleUnits(str))));   // Blutschrift wie im Titel
+    const s1 = fit(wk, 2), s2 = fit('GESCHAFFT!', 4);
+    drawGameTitle(LW / 2, y - 10, s1, wk);
+    drawGameTitle(LW / 2, y - 10 + 9 * s1 + 14, s2, 'GESCHAFFT!');
+    y += 9 * s1 + 9 * s2 + 40; }
   panel(x, y, pw, ph);
   const mt = save.money + ' €', ms = clamp(Math.floor((pw - 16) / textW(mt, 1)), 2, 4);
   drawText(mt, LW / 2, y + Math.round((ph - 7 * ms) / 2), ms, PAL.y1, PAL.y3, 'center');
@@ -4166,7 +4169,7 @@ function drawWeekend() {
   const lbl = 'WEITER', bw = textW(lbl, 3) + 44, bh = 40, bx = Math.round((LW - bw) / 2);
   const by = Math.round(Math.max(y + ph + 30, LH * 0.72 - bh / 2));
   panel(bx, by, bw, bh);
-  drawText(lbl, LW / 2, by + 10, 3, '#9fe08a', PAL.out, 'center');
+  drawText(lbl, LW / 2, by + 10, 3, PAL.y1, PAL.out, 'center');
   ui.cont = { x: bx - 10, y: by - 10, w: bw + 20, h: bh + 20 };
 }
 // ---------- Händler: Wand mit Upgrade-Tafeln ----------
@@ -4403,7 +4406,7 @@ function drawShop() {
   for (let k = 0; k < 3; k++) { ob(LW / 2 - 50 + k * 2, ctrY - 3 - k * 3, 8, 2, PAL.y1); }
   // Weiter
   const lbl = 'WEITER', bw = textW(lbl, 3) + 44, bx = Math.round((LW - bw) / 2);
-  panel(bx, btnY, bw, btnH); drawText(lbl, LW / 2, btnY + 10, 3, '#9fe08a', PAL.out, 'center');
+  panel(bx, btnY, bw, btnH); drawText(lbl, LW / 2, btnY + 10, 3, PAL.y1, PAL.out, 'center');
   ui.done = { x: bx - 8, y: btnY - 6, w: bw + 16, h: btnH + 12 };
   // kleiner roter Pfeil nach links: letzten Kauf rückgängig (nur Käufe dieser Woche)
   ui.undo = null;
