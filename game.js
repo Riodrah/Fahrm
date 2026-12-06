@@ -927,6 +927,26 @@ function steerVis(o, a) {
   return clamp(Math.round(o.steerV * 2.4), -2, 2);
 }
 const rotSet = base => Array.from({ length: ROT_STEPS }, (_, i) => rotateSprite(base, i * Math.PI * 2 / ROT_STEPS));
+// Blut am eigenen Fahrzeug: jeden Tag sauber, mit jedem Umgefahrenen (Zombie, Mensch, Tier, Radfahrer) blutiger
+let gore = 0;
+const addGore = () => { gore++; };
+const goreLv = () => gore >= 14 ? 4 : gore >= 8 ? 3 : gore >= 4 ? 2 : gore >= 1 ? 1 : 0;
+function goreify(c, lv) {
+  if (!lv) return c;
+  const x2 = c.getContext('2d'), im = x2.getImageData(0, 0, SPR, SPR), d = im.data, H = SPR / 2;
+  const base = [0, 0.05, 0.11, 0.19, 0.3][lv], cols = [[106, 12, 12], [150, 20, 20], [180, 28, 28], [120, 16, 16]];
+  for (let by = 0; by < SPR; by += 2) for (let bx = 0; bx < SPR; bx += 2) {
+    const front = clamp((H - by) / 14, 0, 1.6);   // vorne (oben im Sprite) bekommt am meisten ab
+    if (hash(bx * 7 + 3, by * 5 + 1) >= base * (0.6 + front)) continue;
+    const col = cols[(hash(bx, by * 3) * 4) | 0], drip = lv >= 3 && hash(by, bx) < 0.3 ? 3 : 0;
+    for (let yy = by; yy < Math.min(SPR, by + 2 + drip); yy++) for (let xx = bx; xx < bx + (yy >= by + 2 ? 1 : 2); xx++) {
+      const i = (yy * SPR + xx) * 4; if (d[i + 3] < 200) continue;
+      const lum = d[i] + d[i + 1] + d[i + 2]; if (lum < 90) continue;   // Umrisslinie bleibt dunkel
+      d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2];
+    }
+  }
+  x2.putImageData(im, 0, 0); return c;
+}
 function sprCanvas(draw) { const c = mkCanvas(SPR, SPR), s = c.getContext('2d'); draw((x, y, w, h, col) => { s.fillStyle = col; s.fillRect(x + SPR / 2, y + SPR / 2, w, h); }); return c; }
 
 function buildCombine(reelFrame, augerOut, hh, wf = 0, st = 0, blood = 0) {
@@ -1122,7 +1142,7 @@ function sowPos(d) {
 }
 
 function setupDay(i) {
-  dayIdx = i; parts = []; floats = []; shake = 0; ui = {}; if (wk) { wk.fastFrom = 0; wk.ffReason = null; wk.plowAll = false; wk.zombies = []; wk.drops = []; }
+  dayIdx = i; parts = []; floats = []; shake = 0; ui = {}; gore = 0; if (wk) { wk.fastFrom = 0; wk.ffReason = null; wk.plowAll = false; wk.zombies = []; wk.drops = []; }
   cb.dump = false; cb.blood = false; cb.imp = null; cb.redBale = false;
   const m = mode();
   time = m === 'plow' || m === 'harvest' || m === 'bale' ? dayLen() : GAME_TIME; lastSec = 99;
@@ -1743,13 +1763,13 @@ function updateFieldZombies(dt) {
     const body = Math.abs(lx) < 11 && fw > -18 && fw < 16;
     if (cb.kind === 'plow') {
       const w = plowHalf(), bk = -fw - lx * PLOW_SKEW;
-      if (body || (Math.abs(lx) < w + 3 && bk > 8 && bk < 28)) { squashZombie(z); cb.plowBlood = 4; wk.seeds++; addFloat(z.x, z.y - 10, '+1', '#9fe08a', false, 'sprout'); Snd.pling(); }
+      if (body || (Math.abs(lx) < w + 3 && bk > 8 && bk < 28)) { squashZombie(z); cb.plowBlood = 4; addGore(); wk.seeds++; addFloat(z.x, z.y - 10, '+1', '#9fe08a', false, 'sprout'); Snd.pling(); }
     } else if (cb.kind === 'combine') {
       const hh = headerHalf();
       const header = Math.abs(lx) < hh + 2 && fw > 14 && fw < 33;
-      if (body && !header) squashZombie(z);   // unter den Drescher selbst: einfach platt, Ernte bleibt sauber
+      if (body && !header) { squashZombie(z); addGore(); }   // unter den Drescher selbst: einfach platt, Ernte bleibt sauber
       else if (header) {   // nur das Mähwerk macht die Ernte rot und kaputt
-        squashZombie(z, true);
+        squashZombie(z, true); addGore();
         if (cb.tank >= 1 && !cb.dump) { cb.dump = true; cb.blood = true; cb.unloading = null; Snd.gush(); vibrate([120, 40, 160]); }
         // Schaden wie beim Stein: ein Zahn vom Sägeblatt bricht ab, ohne Zähne geht kurz der Motor aus
         if (wk.crush > 0) {
@@ -1761,8 +1781,8 @@ function updateFieldZombies(dt) {
         }
       }
     } else if (cb.kind === 'loader') {
-      if (!cb.imp && Math.abs(lx) < 9 && fw > 28 && fw < 46) { z.dead = true; cb.imp = { ph: 'stop', t: 0, sd: z.sd, anim: 0, bale: !!cb.carry }; if (cb.carry) cb.redBale = true; Snd.splat(); Snd.groan(); vibrate([60, 30, 60]); shake = 0.3; burst(z.x, z.y, 12, ['#b41c1c', '#e04848', '#6a0c0c'], 40); }
-      else if (body) squashZombie(z);
+      if (!cb.imp && Math.abs(lx) < 9 && fw > 28 && fw < 46) { z.dead = true; addGore(); cb.imp = { ph: 'stop', t: 0, sd: z.sd, anim: 0, bale: !!cb.carry }; if (cb.carry) cb.redBale = true; Snd.splat(); Snd.groan(); vibrate([60, 30, 60]); shake = 0.3; burst(z.x, z.y, 12, ['#b41c1c', '#e04848', '#6a0c0c'], 40); }
+      else if (body) { squashZombie(z); addGore(); }
     }
     // die automatische Presse walzt Zombies einfach platt
     if (!z.dead && mode() === 'bale' && Math.hypot(z.x - baler.x, z.y - baler.y) < 16) squashZombie(z);
@@ -2685,7 +2705,7 @@ function rageSmash(o) {
     burst(o.x, scrY(o.wy), 14, o.log ? ['#6a4020', '#8e5c30', '#e8c890'] : ['#b07a3a', '#d8a860', '#6a4020'], 60); parts.forEach(q => { if (q.x === o.x) q.screen = true; });
     Snd.crash(); shake = 0.2; drv.rageFlash = 0.4; return;
   }
-  drv.rage = Math.max(0, drv.rage - rageCost(o)); o.dead = true;
+  drv.rage = Math.max(0, drv.rage - rageCost(o)); o.dead = true; if (victim(o).kind) addGore();
   const car = o.type === 'car', tree = o.type === 'tree', sy = scrY(o.wy);
   const wreck = o.type === 'wreck';
   drv.splats.push(Object.assign({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0, car: (car && !o.bike) || wreck ? o.col : null, tree, truck: !!o.truck, semi: !!o.semi, flat: wreck }, victim(o)));
@@ -2831,7 +2851,7 @@ function deerAI(o, dt) {
   else if (o.phase === 'stand' && (o.pause -= dt) <= 0) { o.phase = 'run'; o.vx = o.dir * o.spd * 1.3; }
 }
 function driveHit(o) {
-  o.hit = true;
+  o.hit = true; if (victim(o).kind) addGore();
   const away = o.x < drv.px ? -1 : 1;
   if (o.type === 'car') { o.vx = away * 60; o.spin = 0.01; o.s = o.s * 0.3; if (o.truck) { o.vx = away * 8; o.spin = 0; } }
   else if (o.type === 'deer') { o.vx = away * 120; }
@@ -3003,11 +3023,12 @@ function drawVehicle() {
   cb.lx = cb.x; cb.ly = cb.y;
   const wf = wheelFrame(cb.odo || 0), st = steerVis(cb, cb.a);
   let key, build;
+  const gl = goreLv();
   if (cb.kind === 'plow') { const w = plowHalf(), bl = cb.plowBlood > 1.5 ? 2 : cb.plowBlood > 0 ? 1 : 0; key = 'p' + w + 'b' + bl; build = () => buildTractor('plow', w, wf, st, bl); }
   else if (cb.kind === 'loader') { const im = cb.carry ? (cb.redBale ? 'loaderBaleRed' : 'loaderBale') : 'loader'; key = 'l' + (cb.carry ? 'b' : '') + (cb.carry && cb.redBale ? 'r' : ''); build = () => buildTractor(im, 0, wf, st); }
   else if (cb.kind === 'seeder') { const w = laneGap() / 2; key = 's' + w; build = () => buildTractor('seeder', w, wf, st); }
   else { const hh = headerHalf(), r = cb.reel, au = cb.unloading || cb.dump ? 1 : 0, bl = cb.blood ? 1 : 0; key = 'c' + r + au + hh + 'b' + bl; build = () => buildCombine(r, au, hh, wf, st, bl); }
-  const s = rotFine(key + '_' + wf + '_' + st, build, cb.a);
+  const s = rotFine(key + '_' + wf + '_' + st + 'g' + gl, () => goreify(build(), gl), cb.a);
   const x = Math.round(cb.x) - RSPR / 2, y = Math.round(cb.y) - RSPR / 2;
   g.drawImage(s.sh, x + 2, y + 3); g.drawImage(s.spr, x, y);
 }
@@ -3593,7 +3614,7 @@ function drawDriveWorld() {
       const hx = Math.round(px + bx * HITCH_T), hy = Math.round(py + by * HITCH_T);
       R(hx - 2, hy - 2, 5, 5, PAL.out); R(hx - 1, hy - 1, 3, 3, '#d02818'); R(hx, hy, 1, 1, PAL.metal);
     }
-    const st = steerVis(drv, drv.th), s = rotFine('t_' + wf + '_' + st, () => buildTractor('none', 0, wf, st), -Math.PI / 2 + drv.th);
+    const st = steerVis(drv, drv.th), gl = goreLv(), s = rotFine('t_' + wf + '_' + st + 'g' + gl, () => goreify(buildTractor('none', 0, wf, st), gl), -Math.PI / 2 + drv.th);
     g.drawImage(s.sh, Math.round(drv.px) - RSPR / 2 + 2, PY() - RSPR / 2 + 3);
     g.drawImage(s.spr, Math.round(drv.px) - RSPR / 2, PY() - RSPR / 2);
   }
