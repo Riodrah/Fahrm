@@ -4262,7 +4262,7 @@ function drawPay() {
   for (const k of P.sparks) R(Math.round(k.x), Math.round(k.y), k.life > 0.3 ? 2 : 1, k.life > 0.3 ? 2 : 1, k.col);
   if (P.done) {
     if (P.earned <= 0) drawText('KEIN KORN GELIEFERT', LW / 2, w.y + 82, 1, PAL.redHi, PAL.out, 'center');
-  } else if (t - overAt > 1.5) drawText('TIPPEN = SCHNELLER', LW / 2, w.y + 88, 1, '#887050', PAL.out, 'center');
+  }
 }
 function drawWeekend() {
   R(0, 0, LW, LH, '#1c1408');
