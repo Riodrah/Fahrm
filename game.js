@@ -3925,12 +3925,12 @@ function summaryLines() {
 }
 function drawDayEnd() {
   R(0, 0, LW, LH, 'rgba(8,16,4,0.5)');
-  const [title, lines] = summaryLines();
+  const [, lines] = summaryLines(), title = 'FEIERABEND!';   // Überschrift immer gleich
   const lh = l => (l[2] || 1) === 2 ? 22 : 13;   // Zeilen mit Größe 2 brauchen mehr Platz
   const pw = Math.min(LW - 8, Math.max(190, ...lines.map(l => textW(l[0], l[2] || 1) + 16))), ph = 16 + lines.reduce((a, l) => a + lh(l), 0);
   const ts = Math.max(1, Math.min(3, Math.floor((LW - 20) / titleUnits(title))));   // Überschrift in Blutschrift über der Tafel
-  const x = Math.round((LW - pw) / 2), y = Math.round(Math.max(safeT + 30 + 9 * ts + 22, (LH - ph) / 2));
-  drawGameTitle(LW / 2, y - 9 * ts - 22, ts, title);
+  const x = Math.round((LW - pw) / 2), y = Math.round(Math.max(safeT + 30 + 9 * ts + 44, (LH - ph) / 2 + 12));
+  drawGameTitle(LW / 2, y - 9 * ts - 44, ts, title);   // Kasten ein Stück unter der Überschrift
   panel(x, y, pw, ph, UI_RED);   // Tagesende-Tafel immer dunkelrot
   let ly = y + 10; for (const l of lines) { drawText(l[0], LW / 2, ly, l[2] || 1, l[1], PAL.out, 'center'); ly += lh(l); }
 }
