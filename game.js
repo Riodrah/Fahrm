@@ -47,7 +47,7 @@ const UPG = [
   { id: 'brecher', short: 'BRECHER', name: 'BRECHER', desc: '4 STEINE PRO WOCHE ZERSCHLAGEN' },
   { id: 'tempo', short: 'TEMPO', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
   { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
-  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' },
+  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: 'DOPPELTE ROAD RAGE' },
   { id: 'haenger', short: 'KORN', name: 'KORNHÄNGER', desc: '+1 HÄNGER, JEDER FASST MEHR' },
   { id: 'ballen', short: 'BALLEN', name: 'BALLENHÄNGER', desc: '+1 BALLENHÄNGER (4 BALLEN)' },
   { id: 'feld', short: 'FELD', name: 'FELDGRÖSSE', desc: 'GRÖSSERES FELD' }
@@ -115,7 +115,9 @@ const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
 const DMG_MAX = 6;
 const truckHH = o => o.semi ? 35 : 23;   // halbe Länge des LKW (Sattelzug länger)
 const hitDamage = o => o && o.truck ? 3 : o && (o.type === 'car' || o.type === 'wreck') ? 2 : 1;
-const rageMax = () => 10 + 10 * save.up.panzer;
+const rageMax = () => 4 * Math.pow(2, save.up.panzer);   // verdoppelt sich je Stufe: 4, 8, 16, 32, 64
+// Road Rage verbraucht sich: Kleinkram (Zombies, Passanten, Tiere) kostet nur ein halbes Feuer, Autos und LKW mehr
+const rageCost = o => (o.type === 'ped' || o.type === 'hare' || o.type === 'deer' || o.type === 'tree') ? 0.5 : hitDamage(o);
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
 const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
 const baleEur = () => BALE_BONUS;
@@ -2344,7 +2346,7 @@ function rageSmash(o) {
     burst(o.x, scrY(o.wy), 14, o.log ? ['#6a4020', '#8e5c30', '#e8c890'] : ['#b07a3a', '#d8a860', '#6a4020'], 60); parts.forEach(q => { if (q.x === o.x) q.screen = true; });
     Snd.crash(); shake = 0.2; drv.rageFlash = 0.4; return;
   }
-  drv.rage = Math.max(0, drv.rage - hitDamage(o)); o.dead = true;
+  drv.rage = Math.max(0, drv.rage - rageCost(o)); o.dead = true;
   const car = o.type === 'car', tree = o.type === 'tree', sy = scrY(o.wy);
   const wreck = o.type === 'wreck';
   drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0, car: car || wreck ? o.col : null, tree, truck: !!o.truck, semi: !!o.semi, flat: wreck });
@@ -3385,7 +3387,7 @@ function drawHUD() {
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
     if (drv.rage > 0) { // Road Rage – ganz unten im Bild; der Balken füllt sich mit jedem Treffer, ist die Wut aufgebraucht, verschwindet er
-      const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / (10 + 10 * MAXLV)), y = LH - safeB - H - 26, f = 1 - drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+      const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * (0.4 + 0.6 * save.up.panzer / MAXLV)), y = LH - safeB - H - 26, f = 1 - drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       const fy0 = y + H - 40, fcx = 17;
       drawRageFlame(3, fy0, 4); drawRageFace(fcx, fy0);
       R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
@@ -3404,7 +3406,7 @@ function drawHUD() {
         }
         if (fw > 2) R(X + fw - 1, y - 1, 1, H + 1, PAL.out);
       }
-      for (let k = 1; k < mx / 10; k++) R(X + Math.round(bw * k * 10 / mx), y, 1, H, PAL.out);
+      for (let k = 1; k < 4; k++) R(X + Math.round(bw * k / 4), y, 1, H, PAL.out);   // Viertel-Striche
     }
   }
 }
