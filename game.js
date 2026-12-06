@@ -19,7 +19,7 @@ const PLOW_SKEW = 0.34;                              // Schräglage des Pflugs
 const BALE_TIME = 30, BALE_BONUS = 50, BALES_PER_TRAILER = 4;   // Freitag: Stroh pressen
 const SEED_R = 29, LANE_GAP = 58;
 const sowTime = () => 20 + 2.5 * (save.up.wecker || 0);    // Wecker: etwas mehr Zeit zum Säen (20 … 30 s)
-const baleTime = () => 30 + 3.75 * (save.up.wecker || 0);  // … und die Presse fährt dadurch etwas langsamer (30 … 45 s)
+const baleTime = () => (30 + 3.75 * (save.up.wecker || 0)) * 1.5;  // … und die Presse fährt dadurch langsamer (45 … 68 s), damit man die Ballen hinterherholen kann
 const EUR_PER_KORN = 2;                              // so kann ein guter Spieler bis Woche 10 alle Upgrades kaufen
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
 const TRAILER_CAPS = [360, 400, 500, 550, 600];        // Korn pro Hänger je Hänger-Stufe: zusammen 360, 800, 1500, 2200, 3000 – passt zu dem, was man an einem Erntetag schafft
