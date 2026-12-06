@@ -4000,21 +4000,32 @@ function startFinale() {
   save = newGame(); storeSave();   // Spiel vorbei: nächstes Mal geht es von vorn los
   fin = { t0: t, money, up, total, n, nC: 24, newHS: total > old, coinsHit: 0, barsHit: 0, safeHit: 0, closed: false, done: false, conf: [], sp: [], smoke: [] };
   // Zeitplan
-  fin.eB = 3.4; fin.dB = Math.min(0.14, 2.6 / n);
-  fin.eP = fin.eB + n * fin.dB + 0.6;
+  fin.eC = 0.8 + fin.nC * 0.07 + 0.6;   // Münzen alle im Ofen
+  fin.eB = fin.eC + 1.0; fin.dB = Math.min(0.14, 2.6 / n);
+  fin.eP = fin.eB + n * fin.dB + 0.45 + 0.6;   // Ofen ist links raus
   fin.dS = Math.min(0.09, 1.6 / n);
   fin.eD = fin.eP + 0.5 + n * fin.dS + 0.35;
   fin.eEnd = fin.eD + 1.1;
   state = 'finale'; ui = {}; Snd.fanfare();
 }
-const finPos = () => ({ wx: Math.round(LW * 0.13), my: Math.round(LH * 0.40), cx: Math.round(LW * 0.38), px: Math.round(LW * 0.76), sy: Math.round(LH * 0.64) });
+const finPos = () => ({ wx: Math.round(LW * 0.25), my: Math.round(LH * 0.40), cx: Math.round(LW * 0.68), px: Math.round(LW * 0.72), sy: Math.round(LH * 0.64) });
+const ease = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+// Ablauf: Börse gibt die Münzen in den Ofen und huscht links raus, Ofen rückt nach links, gießt den Stapel rechts, verschwindet links
+function finFx(e) {
+  const F = fin, a = Math.round(LW * 0.68), b = Math.round(LW * 0.28), out = F.eB + F.n * F.dB + 0.45;
+  if (e < F.eC + 0.25) return a;
+  if (e < out) return Math.round(a + (b - a) * ease((e - F.eC - 0.25) / 0.6));
+  return Math.round(b - (b + 70) * ease((e - out) / 0.55));
+}
+function finWx(e) { const F = fin, x0 = Math.round(LW * 0.25); return e < F.eC ? x0 : Math.round(x0 - (x0 + 60) * Math.pow(clamp((e - F.eC) / 0.45, 0, 1), 2)); }
 // Platz eines Barrens im Haufen (Pyramide)
 function pileSlot(i, n) {
   let b = 1; while (b * (b + 1) / 2 < n) b++;
   let row = 0, left = i, cnt = b;
   while (left >= cnt) { left -= cnt; row++; cnt--; }
   const P = finPos();
-  return { x: P.px + (left - (cnt - 1) / 2) * 13, y: P.my + 24 - row * 7 };
+  const sp = Math.min(13, (LW - P.px - 10) * 2 / Math.max(1, b));   // Stapel bleibt im Bild
+  return { x: P.px + (left - (cnt - 1) / 2) * sp, y: P.my + 24 - row * 7 };
 }
 const arc = (x0, y0, x1, y1, k, h) => ({ x: x0 + (x1 - x0) * k, y: y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * h });
 function updateFinale(dt) {
@@ -4029,9 +4040,9 @@ function updateFinale(dt) {
   if (!F.closed && e >= F.eD) { F.closed = true; Snd.baleDrop(); vibrate(60); shake = 0.25;
     for (let k = 0; k < 40; k++) { const a = rnd(0, Math.PI * 2), v = rnd(30, 110); F.sp.push({ x: LW / 2, y: P.sy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: rnd(0.4, 1), c: pick(['#fff6b0', PAL.y1, '#fff', '#ffb030']) }); } }
   // Glut aus dem Schmelzofen, Rauch aus dem Schornstein
-  if (e < F.eP + 0.4) {
-    if (Math.random() < dt * 22) F.sp.push({ x: P.cx + rnd(-9, 9), y: P.my - 4, vx: rnd(-12, 12), vy: rnd(-60, -25), life: rnd(0.4, 0.9), c: pick(['#ffd040', '#ff8a20', '#fff0a0']) });
-    if (Math.random() < dt * 5) F.smoke.push({ x: P.cx + 16, y: P.my - 34, r: rnd(2, 3), life: 0, max: rnd(1.4, 2.2) });
+  if (finFx(e) > -40) {
+    const fx = finFx(e); if (Math.random() < dt * 22) F.sp.push({ x: fx + rnd(-9, 9), y: P.my - 4, vx: rnd(-12, 12), vy: rnd(-60, -25), life: rnd(0.4, 0.9), c: pick(['#ffd040', '#ff8a20', '#fff0a0']) });
+    if (Math.random() < dt * 5) F.smoke.push({ x: fx + 16, y: P.my - 34, r: rnd(2, 3), life: 0, max: rnd(1.4, 2.2) });
   }
   for (const p of F.sp) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 90 * dt; p.life -= dt; }
   F.sp = F.sp.filter(p => p.life > 0);
@@ -4147,15 +4158,16 @@ function drawFinale() {
   if (e > 0.6) { R(px0 + 6, py + 28, pw - 12, 1, PAL.y2); drawText('GESAMT', px0 + 8, py + 33, 1, PAL.y1); drawText(cnt(F.total, 0.6, 1.2) + ' €', px0 + pw - 8, py + 33, 1, PAL.y1, PAL.out, 'right'); }
   // Portemonnaie leert sich, Münzen fliegen in den Schmelzofen
   const coinsOut = clamp(Math.floor((e - 0.8) / 0.07) + 1, 0, F.nC);
-  if (e < F.eP) drawWallet(P.wx, P.my, 0, 1 - coinsOut / F.nC);
+  const wx = finWx(e), fx = finFx(e);
+  if (wx > -40) drawWallet(wx, P.my - (e > F.eC ? Math.round(Math.abs(Math.sin(e * 22)) * 4) : 0), 0, 1 - coinsOut / F.nC);   // huscht hüpfend nach links raus
   const melt = clamp((e - 0.8) / 2.4, 0, 1) * (e < F.eB + F.n * F.dB ? 1 : Math.max(0, 1 - (e - F.eB - F.n * F.dB) / 0.4));
-  if (e < F.eP + 0.4) {
+  if (fx > -40) {
     for (const m of F.smoke) { g.globalAlpha = 0.5 * (1 - m.life / m.max); disc(m.x, m.y, Math.round(m.r), '#6a6058'); } g.globalAlpha = 1;
-    drawCrucible(P.cx, P.my + 6, melt);
+    drawCrucible(fx, P.my + 6, melt);
   }
   for (let i = 0; i < F.nC; i++) {
     const k = (e - 0.8 - i * 0.07) / 0.6; if (k < 0 || k >= 1) continue;
-    const q = arc(P.wx, P.my - 14, P.cx, P.my - 6, k, 34); drawCoin(q.x, q.y, e * 14 + i);
+    const q = arc(P.wx, P.my - 14, P.cx, P.my - 6, k, 40); drawCoin(q.x, q.y, e * 14 + i);
   }
   // Barren: aus dem Ofen (glühend) auf den Haufen, dann in den Tresor
   const safeY = P.sy, open = e < F.eD ? 1 : Math.max(0, 1 - (e - F.eD) / 0.35);
@@ -4168,7 +4180,7 @@ function drawFinale() {
     const sl = pileSlot(i, F.n), e0 = F.eB + i * F.dB, j = F.n - 1 - i, e1 = F.eP + 0.5 + j * F.dS;   // oben zuerst in den Tresor
     if (e < e0) continue;
     const hot = clamp(1 - (e - e0) / 1.2, 0, 1);
-    if (e < e0 + 0.45) { const q = arc(P.cx, P.my + 12, sl.x, sl.y, (e - e0) / 0.45, 30); drawBar(q.x, q.y, hot); }
+    if (e < e0 + 0.45) { const q = arc(fx, P.my + 12, sl.x, sl.y, (e - e0) / 0.45, 30); drawBar(q.x, q.y, hot); }
     else if (e < e1) drawBar(sl.x, sl.y, hot, i * 0.53);
     else if (e < e1 + 0.35) { const q = arc(sl.x, sl.y, LW / 2, safeY, (e - e1) / 0.35, 22); drawBar(q.x, q.y); }
   }
