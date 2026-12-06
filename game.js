@@ -1204,7 +1204,13 @@ function setupDay(i) {
       for (let tr = 0; tr < 6 && added < want; tr++) for (const st of makeStones(want - added)) if (added < want && !wk.stones.some(o => Math.hypot(o.x - st.x, o.y - st.y) < 24)) { wk.stones.push(st); added++; } }
     preloadSets('combine');
   }
-  else if (m === 'drive') { resetDrive(); wk.costVeh = 0; drv.heli = null; }
+  else if (m === 'drive') {
+    resetDrive(); wk.costVeh = 0; drv.heli = null;
+    // Hubschrauber: ab Woche 3 mit Glück jede zweite Fahrt, ab Woche 6 meist einmal, ab Woche 9 zwei- bis dreimal am Tag
+    const w = save.week || 1, r = Math.random(), n = w < 3 ? 0 : w < 6 ? (r < 0.5 ? 1 : 0) : w < 9 ? (r < 0.3 ? 2 : 1) : (r < 0.5 ? 3 : 2);
+    const a = ruralEnd() + 500, b = drv.D - 500;
+    drv.heliAt = Array.from({ length: n }, (_, k) => a + (b - a) * (k + rnd(0.1, 0.9)) / n);
+  }
   else if (m === 'bale') {
     drawField(); placeVehicle('loader', true); cb.carry = false;
     buildSowPath(laneGap(), false, true); const p0 = sowPos(0);
@@ -2152,7 +2158,7 @@ function updateDrive(dt) {
       drv.obs.push({ type: 'cyclist', cross: d, x: d > 0 ? L - 16 : Rr + 16, wy: ahead + rnd(10, 60), s: rnd(-8, 22), vx: d * rnd(26, 40), col: pick(CAR_COLS), jc: pick(SHIRTS), dir: 1, wob: 0 });
     }
     // ganz selten: ein Hubschrauber mit Suchscheinwerfer fliegt groß vor der Kamera durchs Bild
-    if (roadOK && !drv.heli && (drv.nHeli = (drv.nHeli ?? rnd(2500, 14000)) - step) <= 0) { drv.nHeli = rnd(9000, 20000); startHeli(); }
+    if (roadOK && !drv.heli && drv.heliAt && drv.heliAt.length && drv.dist >= drv.heliAt[0]) { drv.heliAt.shift(); startHeli(); }
     // Landstraße: kleine Grüppchen (2–4) am Fahrbahnrand, manchmal im Gegenverkehr
     if (!city && roadOK && (drv.nCycL = (drv.nCycL ?? rnd(150, 400)) - step) <= 0) {
       drv.nCycL = rnd(420, 800);
