@@ -3998,7 +3998,7 @@ function startFinale() {
   const up = upgradeWorth(), money = save.money, total = money + up, n = clamp(Math.round(total / 150), 3, 36);
   const old = getHigh(); if (total > old) localStorage.setItem(HS_KEY, String(total));
   save = newGame(); storeSave();   // Spiel vorbei: nächstes Mal geht es von vorn los
-  fin = { t0: t, money, up, total, n, nC: 24, newHS: total > old, coinsHit: 0, barsHit: 0, safeHit: 0, closed: false, done: false, conf: [] };
+  fin = { t0: t, money, up, total, n, nC: 24, newHS: total > old, coinsHit: 0, barsHit: 0, safeHit: 0, closed: false, done: false, conf: [], sp: [], smoke: [] };
   // Zeitplan
   fin.eB = 3.4; fin.dB = Math.min(0.14, 2.6 / n);
   fin.eP = fin.eB + n * fin.dB + 0.6;
@@ -4007,14 +4007,14 @@ function startFinale() {
   fin.eEnd = fin.eD + 1.1;
   state = 'finale'; ui = {}; Snd.fanfare();
 }
-const finPos = () => ({ wx: Math.round(LW * 0.15), my: Math.round(LH * 0.42), cx: Math.round(LW * 0.42), px: Math.round(LW * 0.73), sy: Math.round(LH * 0.66) });
+const finPos = () => ({ wx: Math.round(LW * 0.13), my: Math.round(LH * 0.40), cx: Math.round(LW * 0.38), px: Math.round(LW * 0.76), sy: Math.round(LH * 0.64) });
 // Platz eines Barrens im Haufen (Pyramide)
 function pileSlot(i, n) {
   let b = 1; while (b * (b + 1) / 2 < n) b++;
   let row = 0, left = i, cnt = b;
   while (left >= cnt) { left -= cnt; row++; cnt--; }
   const P = finPos();
-  return { x: P.px + (left - (cnt - 1) / 2) * 12, y: P.my + 22 - row * 6 };
+  return { x: P.px + (left - (cnt - 1) / 2) * 13, y: P.my + 24 - row * 7 };
 }
 const arc = (x0, y0, x1, y1, k, h) => ({ x: x0 + (x1 - x0) * k, y: y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * h });
 function updateFinale(dt) {
@@ -4022,10 +4022,21 @@ function updateFinale(dt) {
   // Münzen landen im Schmelztiegel
   while (F.coinsHit < F.nC && e >= 0.8 + F.coinsHit * 0.07 + 0.6) { F.coinsHit++; Snd.clink(F.coinsHit / F.nC); }
   // Barren landen auf dem Haufen
-  while (F.barsHit < F.n && e >= F.eB + F.barsHit * F.dB + 0.45) { F.barsHit++; Snd.clink(0.3 + 0.7 * F.barsHit / F.n); shake = 0.05; }
+  while (F.barsHit < F.n && e >= F.eB + F.barsHit * F.dB + 0.45) { F.barsHit++; Snd.clink(0.3 + 0.7 * F.barsHit / F.n); shake = 0.05;
+    const sl = pileSlot(F.barsHit - 1, F.n); for (let k = 0; k < 5; k++) F.sp.push({ x: sl.x + rnd(-6, 6), y: sl.y - 3, vx: rnd(-30, 30), vy: rnd(-50, -15), life: rnd(0.25, 0.5), c: pick(['#fff6b0', '#fff']) }); }
   // Barren fliegen in den Safe
   while (F.safeHit < F.n && e >= F.eP + 0.5 + F.safeHit * F.dS + 0.35) { F.safeHit++; Snd.pick(); }
-  if (!F.closed && e >= F.eD) { F.closed = true; Snd.baleDrop(); vibrate(60); }
+  if (!F.closed && e >= F.eD) { F.closed = true; Snd.baleDrop(); vibrate(60); shake = 0.25;
+    for (let k = 0; k < 40; k++) { const a = rnd(0, Math.PI * 2), v = rnd(30, 110); F.sp.push({ x: LW / 2, y: P.sy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: rnd(0.4, 1), c: pick(['#fff6b0', PAL.y1, '#fff', '#ffb030']) }); } }
+  // Glut aus dem Schmelzofen, Rauch aus dem Schornstein
+  if (e < F.eP + 0.4) {
+    if (Math.random() < dt * 22) F.sp.push({ x: P.cx + rnd(-9, 9), y: P.my - 4, vx: rnd(-12, 12), vy: rnd(-60, -25), life: rnd(0.4, 0.9), c: pick(['#ffd040', '#ff8a20', '#fff0a0']) });
+    if (Math.random() < dt * 5) F.smoke.push({ x: P.cx + 16, y: P.my - 34, r: rnd(2, 3), life: 0, max: rnd(1.4, 2.2) });
+  }
+  for (const p of F.sp) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 90 * dt; p.life -= dt; }
+  F.sp = F.sp.filter(p => p.life > 0);
+  for (const m of F.smoke) { m.life += dt; m.y -= 14 * dt; m.x += Math.sin(m.life * 2 + m.max) * 6 * dt; m.r += dt * 2.5; }
+  F.smoke = F.smoke.filter(m => m.life < m.max);
   if (!F.done && e >= F.eEnd) {
     F.done = true; Snd.kaching(); setTimeout(() => Snd.fanfare(), 250); vibrate([40, 40, 80]);
     for (let k = 0; k < 90; k++) F.conf.push({ x: rnd(0, LW), y: rnd(-60, -5), vx: rnd(-20, 20), vy: rnd(30, 90), c: pick(['#f6d55c', '#ee6a45', '#5cc24e', '#6fc8ec', '#dca4ff', '#fff']) });
@@ -4037,80 +4048,140 @@ function finaleTap(lx, ly) {
   if (!F.done) { Snd.clickSoft(); F.t0 = t - F.eEnd + 0.01; F.coinsHit = F.nC; F.barsHit = F.n; F.safeHit = F.n; F.closed = true; return; }
   if (t - F.t0 - F.eEnd > 0.6 && inRect(ui.fin, lx, ly)) { Snd.click(); fin = null; ui = {}; goMenu(); }
 }
-function drawBar(x, y) {
+// Goldbarren: Trapez mit heller Oberseite, Prägung und Glanz; hot = frisch gegossen (glüht orange)
+function drawBar(x, y, hot = 0, glint = -1) {
   x = Math.round(x); y = Math.round(y);
-  R(x - 6, y - 3, 12, 6, PAL.out); R(x - 5, y - 2, 10, 4, PAL.y1); R(x - 5, y - 2, 10, 1, '#fff6b0'); R(x - 4, y + 1, 8, 1, PAL.y2); R(x - 5, y - 2, 1, 4, '#fff6b0');
+  const hw = r => 5 + Math.round(r * 2 / 7);   // oben schmal, unten breit
+  for (let r = -1; r <= 8; r++) { const w = hw(clamp(r, 0, 7)) + 1; R(x - w, y - 4 + r, w * 2, 1, PAL.out); }
+  const top = hot > 0.5 ? ['#fff8d0', '#ffe08a', '#ffd060'] : ['#fff6c0', '#ffe27a', '#f8cf4a'];
+  const fr = hot > 0.5 ? ['#ffb030', '#f09020', '#e07818', '#c86010', '#a84c0c'] : ['#f6c23c', '#e8ad2c', '#d89a22', '#c4851a', '#a86e14'];
+  for (let r = 0; r < 8; r++) {
+    const w = hw(r), c = r < 3 ? top[r] : fr[r - 3];
+    R(x - w, y - 4 + r, w * 2, 1, c);
+    if (r >= 3) { R(x - w, y - 4 + r, 1, 1, '#ffe9a0'); R(x + w - 1, y - 4 + r, 1, 1, '#8a5a10'); }   // Kanten
+  }
+  R(x - 2, y + 1, 4, 1, '#b07a18'); R(x - 1, y + 2, 2, 1, '#b07a18');   // Prägung
+  if (hot > 0) { g.globalAlpha = Math.min(0.6, hot * 0.6); R(x - 7, y - 4, 14, 8, '#ff6a10'); g.globalAlpha = 1; }
+  if (glint >= 0) {   // Glitzer
+    const k = (t * 0.8 + glint) % 3; if (k < 0.25) { const a = Math.round(3 - Math.abs(k - 0.12) * 20); R(x - 3, y - 3 - a, 1, a * 2 + 1, '#fff'); R(x - 3 - a, y - 3, a * 2 + 1, 1, '#fff'); }
+  }
 }
+// Schmelzofen aus Ziegeln: glühender Tiegel oben, Feuer im Ofenloch, Schornstein mit Rauch
 function drawCrucible(cx, cy, melt) {
+  const x = cx - 22, y = cy - 10, w = 44, h = 36, pulse = 0.5 + 0.5 * Math.sin(t * 6);
+  // Hitzeschein
+  g.globalAlpha = 0.10 + 0.08 * pulse; disc(cx, cy + 4, 34, '#ff7a20'); g.globalAlpha = 0.12 + 0.06 * pulse; disc(cx, cy - 8, 20, '#ffc040'); g.globalAlpha = 1;
+  // Schornstein
+  R(cx + 11, y - 26, 11, 27, PAL.out); R(cx + 12, y - 25, 9, 26, '#6a2a1a');
+  for (let r = 0; r < 6; r++) R(cx + 12, y - 25 + r * 4 + 3, 9, 1, '#3a160e');
+  R(cx + 10, y - 28, 13, 3, PAL.out); R(cx + 11, y - 27, 11, 1, '#8a8e96');
+  // Ofenkörper Ziegel
+  R(x - 1, y - 1, w + 2, h + 2, PAL.out);
+  for (let r = 0; r < h; r += 4) {
+    R(x, y + r, w, 4, '#3a1a12');
+    const off = (r / 4) % 2 ? 4 : 0;
+    for (let b = -off; b < w; b += 8) { const bx = Math.max(x, x + b), bw = Math.min(x + b + 7, x + w) - bx; if (bw > 0) R(bx, y + r, bw, 3, hash(b + 40, r) < 0.5 ? '#8e3a24' : '#7a2e1e'); }
+  }
+  R(x, y, w, 1, '#b05a3a');
+  // Ofenloch mit Feuer
+  const mx = cx - 11, my = cy + 6;
+  R(mx - 1, my - 1, 22, 15, PAL.out); R(mx, my + 2, 20, 12, '#2a0800'); R(mx + 2, my, 16, 2, '#2a0800');
+  g.globalAlpha = 0.5 + 0.3 * pulse; R(mx, my + 2, 20, 12, '#c83a10'); g.globalAlpha = 1;
   const fl = Math.floor(t * 10) % 2;
-  drawFlame(cx - 10, cy + 8 - fl, 1); drawFlame(cx + 3, cy + 8 - (1 - fl), 1);
-  R(cx - 13, cy - 8, 26, 18, PAL.out); R(cx - 12, cy - 7, 24, 16, '#4a4e54'); R(cx - 12, cy - 7, 24, 2, PAL.metal); R(cx - 12, cy + 6, 24, 2, '#33363a');
-  R(cx - 10, cy - 5, 20, 5, '#1a1c1e');
-  if (melt > 0) { const h = Math.max(1, Math.round(4 * melt)); R(cx - 10, cy - 1 - h + 1, 20, h, melt > 0.6 ? '#ffb030' : '#e08020'); R(cx - 9, cy - 1 - h + 1, 6, 1, '#fff0a0'); }
+  drawFlame(mx + 1, my + 3 - fl, 1); drawFlame(mx + 7, my + 2 - (1 - fl), 1, '#e04020', '#ffb030', '#fff0a0'); drawFlame(mx + 13, my + 3 - fl, 1);
+  R(mx, my + 12, 20, 2, '#ffd060');   // Glut
+  // Tiegel oben
+  R(cx - 15, y - 9, 30, 10, PAL.out); R(cx - 14, y - 8, 28, 8, '#4a4e54'); R(cx - 14, y - 8, 28, 1, '#8a8e96'); R(cx - 14, y - 1, 28, 1, '#2a2c30');
+  R(cx - 12, y - 7, 24, 4, '#1a1c1e');
+  if (melt > 0) {
+    const c = melt > 0.6 ? '#ffc030' : '#ff8a20'; R(cx - 12, y - 7, 24, 4, c); R(cx - 11, y - 7, 8, 1, '#fff6c0');
+    for (let k = 0; k < 3; k++) { const bt = (t * 1.6 + k * 0.37) % 1; if (bt < 0.5) R(Math.round(cx - 8 + k * 7 + Math.sin(k * 5) * 2), y - 6, 2, 1, '#fff0a0'); }   // Blasen
+  }
 }
-function drawSafe(cx, cy, open, wheelA, stored) {
-  const w = 64, h = 56, x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
-  R(x + 3, y + 4, w, h, 'rgba(0,0,0,0.35)');
-  R(x - 1, y - 1, w + 2, h + 2, PAL.out); R(x, y, w, h, '#5a5e66'); R(x, y, w, 2, '#8a8e96'); R(x + 2, y + h - 3, 6, 4, PAL.out); R(x + w - 8, y + h - 3, 6, 4, PAL.out);
-  // Innenraum mit Barren
-  R(x + 6, y + 6, w - 12, h - 12, '#1e2024');
-  for (let i = 0; i < Math.min(stored, 24); i++) drawBar(x + 14 + (i % 4) * 12, y + h - 12 - Math.floor(i / 4) * 6);
-  if (open < 1) {   // Tür schwingt zu
-    const dw = Math.max(3, Math.round((w - 12) * (1 - open)));
-    R(x + 5, y + 5, dw + 2, h - 10, PAL.out); R(x + 6, y + 6, dw, h - 12, '#6e737c'); R(x + 6, y + 6, dw, 1, '#9ca0a8');
+// Tresor: dicker Stahl mit Nieten, innen Licht; Tür schwingt zu, Zahlenschloss und Rad
+function drawSafe(cx, cy, open, wheelA, stored, flash = 0) {
+  const w = 84, h = 72, x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
+  R(x + 4, y + 6, w, h, 'rgba(0,0,0,0.4)');
+  R(x - 1, y - 1, w + 2, h + 2, PAL.out); R(x, y, w, h, '#4e535c');
+  R(x, y, w, 3, '#9ca2ac'); R(x, y, 2, h, '#7c828c'); R(x + w - 3, y, 3, h, '#30343a'); R(x, y + h - 3, w, 3, '#30343a');
+  for (const [a, b] of [[4, 5], [w - 6, 5], [4, h - 7], [w - 6, h - 7]]) { R(x + a, y + b, 2, 2, '#c0c6d0'); R(x + a + 1, y + b + 1, 1, 1, '#2a2c30'); }
+  R(x + 4, y + h, 10, 4, PAL.out); R(x + w - 14, y + h, 10, 4, PAL.out);
+  // Innenraum
+  const ix = x + 8, iy = y + 8, iw = w - 16, ih = h - 16;
+  R(ix - 1, iy - 1, iw + 2, ih + 2, PAL.out); R(ix, iy, iw, ih, '#16181c');
+  g.globalAlpha = 0.25; R(ix, iy, iw, 6, '#ffe8a0'); g.globalAlpha = 1;
+  R(ix, iy + ih / 2 | 0, iw, 2, '#3a3e46');
+  for (let i = 0; i < Math.min(stored, 30); i++) { const col = i % 5, row = (i / 5) | 0; drawBar(ix + 9 + col * 13, iy + ih - 6 - row * 8 + (row >= 3 ? -4 : 0), 0, i * 0.7); }
+  if (stored) { g.globalAlpha = 0.12 + 0.06 * Math.sin(t * 3); R(ix, iy, iw, ih, '#ffd040'); g.globalAlpha = 1; }
+  if (open < 1) {   // Tür schwingt von links zu
+    const dw = Math.max(4, Math.round((iw + 4) * (1 - open))), dx = ix - 2;
+    R(dx - 1, iy - 3, dw + 2, ih + 6, PAL.out); R(dx, iy - 2, dw, ih + 4, '#636872'); R(dx, iy - 2, dw, 2, '#a8aeb8'); R(dx, iy + ih, dw, 2, '#3a3e46');
+    if (dw > 10) { R(dx + 3, iy + 2, dw - 6, ih - 4, '#585d66'); R(dx + 3, iy + 2, dw - 6, 1, '#7c828c'); }
+    R(dx - 3, iy + 4, 4, 6, PAL.out); R(dx - 3, iy + ih - 10, 4, 6, PAL.out);   // Scharniere
     if (open === 0) {
-      const wx = x + w / 2, wy = y + h / 2;
-      disc(wx, wy, 10, PAL.out); disc(wx, wy, 9, '#9ca0a8'); disc(wx, wy, 6, '#6e737c');
-      for (let k = 0; k < 3; k++) { const a = wheelA + k * 2.094; line(wx, wy, Math.round(wx + Math.cos(a) * 9), Math.round(wy + Math.sin(a) * 9), PAL.out); }
-      disc(wx, wy, 2, PAL.y1);
-      R(x + w - 12, wy - 6, 3, 12, PAL.out); R(x + w - 11, wy - 5, 1, 10, '#c0c4cc');
+      const wx = dx + Math.round(dw * 0.42), wy = iy + Math.round(ih / 2);
+      disc(wx, wy, 13, PAL.out); disc(wx, wy, 12, '#b8bec8'); disc(wx, wy, 10, '#7c828c');
+      for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8 + wheelA * 0.3; R(Math.round(wx + Math.cos(a) * 11), Math.round(wy + Math.sin(a) * 11), 1, 1, '#2a2c30'); }   // Skala
+      for (let k = 0; k < 4; k++) { const a = wheelA + k * Math.PI / 2; line(wx, wy, Math.round(wx + Math.cos(a) * 9), Math.round(wy + Math.sin(a) * 9), PAL.out); R(Math.round(wx + Math.cos(a) * 9) - 1, Math.round(wy + Math.sin(a) * 9) - 1, 3, 3, '#d0d6e0'); }
+      disc(wx, wy, 3, PAL.out); disc(wx, wy, 2, PAL.y1);
+      const hx = dx + dw - 9; R(hx - 1, wy - 9, 5, 18, PAL.out); R(hx, wy - 8, 3, 16, '#c8ced8'); R(hx, wy - 8, 1, 16, '#fff');   // Griff
+      // Glanz läuft über die Tür
+      const sw = ((t * 0.6) % 2.2) - 0.2; if (sw < 1) { const sx = dx + Math.round(sw * dw); g.globalAlpha = 0.25; for (let r = 0; r < ih + 4; r++) R(sx + (r >> 1) - 10, iy - 2 + r, 4, 1, '#fff'); g.globalAlpha = 1; }
     }
   }
+  if (flash > 0) { g.globalAlpha = flash * 0.5; disc(cx, cy, 60, '#ffd860'); g.globalAlpha = flash; disc(cx, cy, 30, '#fff6c0'); g.globalAlpha = 1; }   // Lichtblitz beim Zuschlagen
 }
 function drawFinale() {
   const F = fin, e = t - F.t0, P = finPos();
   R(0, 0, LW, LH, '#1c1408');
   for (let y = 0; y < LH; y += 8) R(0, y, LW, 1, '#2a1e10');
-  drawText('AUSWERTUNG', LW / 2, safeT + 8, 2, PAL.y1, PAL.out, 'center');
-  // Zusammenrechnung
-  const pw = Math.min(LW - 16, 200), px0 = Math.round((LW - pw) / 2), py = safeT + 30;
-  panel(px0, py, pw, 44);
-  if (e > 0.1) { drawText('GELD', px0 + 8, py + 6, 1, '#fff'); drawText(F.money + ' €', px0 + pw - 8, py + 6, 1, '#fff', PAL.out, 'right'); }
-  if (e > 0.35) { drawText('UPGRADES', px0 + 8, py + 17, 1, '#fff'); drawText(F.up + ' €', px0 + pw - 8, py + 17, 1, '#fff', PAL.out, 'right'); }
-  if (e > 0.6) { R(px0 + 6, py + 27, pw - 12, 1, PAL.y2); drawText('GESAMT', px0 + 8, py + 31, 1, PAL.y1); drawText(F.total + ' €', px0 + pw - 8, py + 31, 1, PAL.y1, PAL.out, 'right'); }
-  // Portemonnaie leert sich, Münzen fliegen in den Schmelztiegel
+  { const vg = g.createRadialGradient(LW / 2, LH * 0.45, LH * 0.2, LW / 2, LH * 0.45, LH * 0.75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); g.fillStyle = vg; g.fillRect(0, 0, LW, LH); }   // dunkle Ränder
+  const ts = Math.max(1, Math.min(3, Math.floor((LW - 24) / titleUnits('AUSWERTUNG'))));
+  drawGameTitle(LW / 2, safeT + 14, ts, 'AUSWERTUNG');
+  // Zusammenrechnung (zählt hoch)
+  const pw = Math.min(LW - 16, 210), px0 = Math.round((LW - pw) / 2), py = safeT + 14 + 9 * ts + 30;
+  const cnt = (v, a, d) => Math.round(v * clamp((e - a) / d, 0, 1));
+  panel(px0, py, pw, 50, UI_RED);
+  if (e > 0.1) { drawText('GELD', px0 + 8, py + 7, 1, '#fff'); drawText(cnt(F.money, 0.1, 0.6) + ' €', px0 + pw - 8, py + 7, 1, '#fff', PAL.out, 'right'); }
+  if (e > 0.35) { drawText('UPGRADES', px0 + 8, py + 18, 1, '#fff'); drawText(cnt(F.up, 0.35, 0.8) + ' €', px0 + pw - 8, py + 18, 1, '#fff', PAL.out, 'right'); }
+  if (e > 0.6) { R(px0 + 6, py + 28, pw - 12, 1, PAL.y2); drawText('GESAMT', px0 + 8, py + 33, 1, PAL.y1); drawText(cnt(F.total, 0.6, 1.2) + ' €', px0 + pw - 8, py + 33, 1, PAL.y1, PAL.out, 'right'); }
+  // Portemonnaie leert sich, Münzen fliegen in den Schmelzofen
   const coinsOut = clamp(Math.floor((e - 0.8) / 0.07) + 1, 0, F.nC);
   if (e < F.eP) drawWallet(P.wx, P.my, 0, 1 - coinsOut / F.nC);
   const melt = clamp((e - 0.8) / 2.4, 0, 1) * (e < F.eB + F.n * F.dB ? 1 : Math.max(0, 1 - (e - F.eB - F.n * F.dB) / 0.4));
-  if (e < F.eP + 0.4) drawCrucible(P.cx, P.my + 6, melt);
+  if (e < F.eP + 0.4) {
+    for (const m of F.smoke) { g.globalAlpha = 0.5 * (1 - m.life / m.max); disc(m.x, m.y, Math.round(m.r), '#6a6058'); } g.globalAlpha = 1;
+    drawCrucible(P.cx, P.my + 6, melt);
+  }
   for (let i = 0; i < F.nC; i++) {
     const k = (e - 0.8 - i * 0.07) / 0.6; if (k < 0 || k >= 1) continue;
-    const q = arc(P.wx, P.my - 14, P.cx, P.my - 2, k, 30); drawCoin(q.x, q.y, e * 14 + i);
+    const q = arc(P.wx, P.my - 14, P.cx, P.my - 6, k, 34); drawCoin(q.x, q.y, e * 14 + i);
   }
-  // Barren: aus dem Tiegel auf den Haufen, dann in den Safe
+  // Barren: aus dem Ofen (glühend) auf den Haufen, dann in den Tresor
   const safeY = P.sy, open = e < F.eD ? 1 : Math.max(0, 1 - (e - F.eD) / 0.35);
-  const showSafe = e >= F.eP - 0.2;
-  if (showSafe) {
-    const slide = clamp((e - F.eP + 0.2) / 0.4, 0, 1), sx = Math.round(LW / 2 + (1 - slide) * (LW / 2 + 40));
+  if (e >= F.eP - 0.2) {
+    const slide = clamp((e - F.eP + 0.2) / 0.4, 0, 1), sx = Math.round(LW / 2 + (1 - slide) * (LW / 2 + 50));
     const spin = e < F.eD + 0.35 ? 0 : Math.min(1, (e - F.eD - 0.35) / 0.6) * Math.PI * 3;
-    drawSafe(sx, safeY, open, spin, F.safeHit);
+    drawSafe(sx, safeY, open, spin, F.safeHit, e > F.eD + 0.3 ? Math.max(0, 0.7 - (e - F.eD - 0.3) * 2) : 0);
   }
   for (let i = 0; i < F.n; i++) {
-    const sl = pileSlot(i, F.n), e0 = F.eB + i * F.dB, j = F.n - 1 - i, e1 = F.eP + 0.5 + j * F.dS;   // oben zuerst in den Safe
+    const sl = pileSlot(i, F.n), e0 = F.eB + i * F.dB, j = F.n - 1 - i, e1 = F.eP + 0.5 + j * F.dS;   // oben zuerst in den Tresor
     if (e < e0) continue;
-    if (e < e0 + 0.45) { const q = arc(P.cx, P.my - 6, sl.x, sl.y, (e - e0) / 0.45, 26); drawBar(q.x, q.y); }
-    else if (e < e1) drawBar(sl.x, sl.y);
-    else if (e < e1 + 0.35) { const q = arc(sl.x, sl.y, LW / 2, safeY, (e - e1) / 0.35, 18); drawBar(q.x, q.y); }
+    const hot = clamp(1 - (e - e0) / 1.2, 0, 1);
+    if (e < e0 + 0.45) { const q = arc(P.cx, P.my + 12, sl.x, sl.y, (e - e0) / 0.45, 30); drawBar(q.x, q.y, hot); }
+    else if (e < e1) drawBar(sl.x, sl.y, hot, i * 0.53);
+    else if (e < e1 + 0.35) { const q = arc(sl.x, sl.y, LW / 2, safeY, (e - e1) / 0.35, 22); drawBar(q.x, q.y); }
   }
+  for (const p of F.sp) R(Math.round(p.x), Math.round(p.y), 1, 1, p.c);
   // Glückwunsch
   if (F.done) {
     for (const c of F.conf) R(Math.round(c.x), Math.round(c.y), 2, 2, c.c);
-    const gy = safeY + 40, bob = Math.round(Math.sin(t * 4) * 2);
-    drawText('GLÜCKWUNSCH!', LW / 2, gy + bob, LW >= 200 ? 2 : 1, PAL.y1, PAL.out, 'center');
-    drawText(F.newHS ? 'NEUER HIGHSCORE!' : 'HIGHSCORE: ' + getHigh() + ' €', LW / 2, gy + 20, 1, F.newHS && Math.floor(t * 4) % 2 ? '#fff' : '#9fe08a', PAL.out, 'center');
-    if (t - F.t0 - F.eEnd > 0.6) {
-      const lbl = 'ZUM MENÜ', bw = textW(lbl, 2) + 32, bh = 28, bx = Math.round((LW - bw) / 2), by = Math.min(LH - safeB - bh - 6, gy + 44);
-      panel(bx, by, bw, bh); drawText(lbl, LW / 2, by + 7, 2, PAL.y1, PAL.out, 'center');
+    const gs = Math.max(1, Math.min(3, Math.floor((LW - 20) / titleUnits('GLÜCKWUNSCH!')))), gy = safeY + 56, bob = Math.round(Math.sin(t * 4) * 2);
+    drawGameTitle(LW / 2, gy + bob, gs, 'GLÜCKWUNSCH!');
+    drawText(F.newHS ? 'NEUER HIGHSCORE!' : 'HIGHSCORE: ' + getHigh() + ' €', LW / 2, gy + 9 * gs + 24, 1, F.newHS && Math.floor(t * 4) % 2 ? '#fff' : '#9fe08a', PAL.out, 'center');
+    if (t - F.t0 - F.eEnd > 0.6) {   // Knopf ganz unten wie überall
+      const lbl = 'ZUM MENÜ', bw = textW(lbl, 3) + 44, bh = 40, bx = Math.round((LW - bw) / 2), by = LH - safeB - bh - 6;
+      panel(bx, by, bw, bh); drawText(lbl, LW / 2, by + 10, 3, PAL.y1, PAL.out, 'center');
       ui.fin = { x: bx - 8, y: by - 6, w: bw + 16, h: bh + 12 };
     }
   } else if (e > 1.5) drawText('TIPPEN = ÜBERSPRINGEN', LW / 2, LH - safeB - 14, 1, '#887050', PAL.out, 'center');
