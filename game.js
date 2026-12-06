@@ -118,8 +118,8 @@ const DMG_MAX = 6;
 const truckHH = o => o.semi ? 35 : 23;   // halbe Länge des LKW (Sattelzug länger)
 const hitDamage = o => o && o.truck ? 3 : o && (o.type === 'car' || o.type === 'wreck') ? 2 : 1;
 const rageMax = () => 4 * Math.pow(2, save.up.panzer);   // verdoppelt sich je Stufe: 4, 8, 16, 32, 64
-// Road Rage verbraucht sich: Kleinkram (Zombies, Passanten, Tiere) kostet nur ein halbes Feuer, Autos und LKW mehr
-const rageCost = o => (o.type === 'ped' || o.type === 'hare' || o.type === 'deer' || o.type === 'tree' || o.type === 'cyclist') ? 0.5 : hitDamage(o);
+// Road Rage verbraucht sich: Kleinkram (Zombies, Passanten, Tiere, Bäume, Radfahrer) kostet 1, Autos 2, LKW 3
+const rageCost = o => hitDamage(o);
 // Menschen, Zombies, Hasen, Rehe und Radfahrer schaden dem Trecker selbst nicht – nur die Hänger nehmen Schaden
 const softTarget = o => o.type === 'ped' || o.type === 'hare' || o.type === 'deer' || o.type === 'cyclist';
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
