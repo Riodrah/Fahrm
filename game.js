@@ -19,7 +19,7 @@ const PLOW_SKEW = 0.34;                              // Schräglage des Pflugs
 const BALE_TIME = 30, BALE_BONUS = 50, BALES_PER_TRAILER = 4;   // Freitag: Stroh pressen
 const SEED_R = 29, LANE_GAP = 58;
 const sowTime = () => 20 + 2.5 * (save.up.wecker || 0);    // Wecker: etwas mehr Zeit zum Säen (20 … 30 s)
-const baleTime = () => 14 + maxBales() * (1.8 + 0.4 * (save.up.wecker || 0));  // Pressen-Fahrzeit richtet sich nach Feldgröße (Ballenzahl) und Wecker: alle Ballen auf voller Feldstufe nur mit Wecker-Upgrades
+const baleTime = () => (14 + maxBales() * (1.8 + 0.4 * (save.up.wecker || 0))) * 1.3;  // Pressen-Fahrzeit richtet sich nach Feldgröße (Ballenzahl) und Wecker: alle Ballen auf voller Feldstufe nur mit Wecker-Upgrades
 const EUR_PER_KORN = 2;                              // so kann ein guter Spieler bis Woche 10 alle Upgrades kaufen
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
 const TRAILER_CAPS = [360, 400, 500, 550, 600];        // Korn pro Hänger je Hänger-Stufe: zusammen 360, 800, 1500, 2200, 3000 – passt zu dem, was man an einem Erntetag schafft
@@ -1285,13 +1285,13 @@ function updateField(dt, playing) {
   const impK = playing && cb.imp ? updateImpale(dt) : 1;
   const canDrive = cb.moving && door >= 1 && !(cb.stall > 0) && !(playing && cb.dump);
   const steer = !playing ? autopilot(dt) : cb.imp ? 0 : cb.autoHome ? homePilot() : cb.started ? steerInput() : 0;
-  let spd = BASE_SPEED * (!playing ? 1 : cb.kind === 'loader' ? 2 * (0.7 + 0.575 * save.up.tempo) : cb.kind === 'plow' ? speedMul() : 0.85 + 0.2 * save.up.tempo);   // Tempo macht auch den Mähdrescher deutlich schneller, den Frontlader am meisten
+  let spd = BASE_SPEED * (!playing ? 1 : cb.kind === 'loader' ? 1.65 * (0.7 + 0.575 * save.up.tempo) : cb.kind === 'plow' ? speedMul() : 0.85 + 0.2 * save.up.tempo);   // Tempo macht auch den Mähdrescher deutlich schneller, den Frontlader am meisten
   if (playing && cb.kind === 'combine' && cb.unloading) spd *= 0.3;   // beim Abladen am Hänger ganz langsam weiterrollen, bis der Tank leer ist
   spd *= impK;
   const px0 = cb.x, py0 = cb.y;
   if (canDrive) {
     const a0 = cb.a, PIV = cb.kind === 'combine' ? 11 : cb.kind === 'loader' ? 5 : 0;
-    cb.a += steer * TURN * dt;
+    cb.a += steer * TURN * (cb.kind === 'loader' ? 1.4 : 1) * dt;   // Frontlader lenkt stärker ein
     // der schräge Pflug zerrt den Trecker mal nach links, mal nach rechts
     if (playing && cb.kind === 'plow' && cb.started && !cb.autoHome) cb.a += (0.95 * Math.sin(t * 0.85) + 0.45 * Math.sin(t * 2.3 + 1.3) + 0.25 * Math.sin(t * 5.1 + 0.4) + 0.15) * 1.55 * plowPull() * dt;
     if (PIV) { cb.x += (Math.cos(a0) - Math.cos(cb.a)) * PIV; cb.y += (Math.sin(a0) - Math.sin(cb.a)) * PIV; }   // dreht um einen Punkt PIV vor der Mitte
