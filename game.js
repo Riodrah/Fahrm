@@ -4059,7 +4059,7 @@ function updatePay(dt) {
 }
 let fin = null, gOver = null;
 function gameOver() {
-  const total = save.money + upgradeWorth(), old = getHigh();
+  const total = upgradeWorth(), old = getHigh();   // Game-Over-Wert: nur die gekauften Upgrades zusammengerechnet
   if (total > old) localStorage.setItem(HS_KEY, String(total));
   gOver = { t0: t, week: save.week, total, sn: 0 };
   // Übergang: letztes Bild festhalten, Blutspritzer klatschen drauf, dann läuft das Blut nach unten ab
