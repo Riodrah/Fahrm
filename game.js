@@ -4100,11 +4100,11 @@ function drawGameOver() {
   if (drawGameOverBlood()) return;
   R(0, 0, LW, LH, '#140404');
   for (let y = 0; y < LH; y += 6) R(0, y, LW, 1, '#200808');
-  const k = clamp((t - gOver.t0 - GO_SPL) / 0.8, 0, 1), y0 = Math.round(LH * 0.3 - (1 - k) * 40);
+  const k = clamp((t - gOver.t0 - GO_SPL) / 0.8, 0, 1), y0 = Math.round(LH * 0.23 - (1 - k) * 40);
   const sc = Math.max(2, Math.min(6, Math.floor((LW - 24) / titleUnits('OVER'))));   // GAME OVER in Blutschrift
   drawGameTitle(LW / 2, y0, sc, 'GAME');
   drawGameTitle(LW / 2, y0 + 9 * sc + 14, sc, 'OVER');
-  const y1 = y0 + 18 * sc + 84;
+  const y1 = y0 + 18 * sc + 84 + Math.round(LH * 0.07);   // Kachel bleibt, wo sie war
   { const l1 = 'ENDERGEBNIS:', l2 = gOver.total + ' €', pw = Math.min(LW - 8, Math.max(190, textW(l1, 2) + 20, textW(l2, 3) + 20)); panel(Math.round((LW - pw) / 2), y1, pw, 62, UI_RED);
     drawText(l1, LW / 2, y1 + 10, 2, '#fff', PAL.out, 'center'); drawText(l2, LW / 2, y1 + 32, 3, PAL.y1, PAL.out, 'center'); }   // Wert in roter Tafel wie am Tagesende
   if (t - overAt > 2.4) {   // roter Knopf ganz unten
