@@ -2191,7 +2191,7 @@ function updateDrive(dt) {
     if (o.type === 'cyclist') {
       if (Math.abs(o.x - drv.px) < 9 && Math.abs(o.wy - drv.dist) < 15) { cyclistSplat(o); drv.obs.splice(i, 1); continue; }   // Trecker: gratis, gibt sogar Road Rage
       let hitC = false;
-      for (let k = 0; k < drv.trailers && !hitC; k++) hitC = Math.abs(o.x - trailerX(k)) < 10 && Math.abs(o.wy - trailerWy(k)) < 13;
+      for (let k = 0; k < drv.trailers && !hitC; k++) { hitC = Math.abs(o.x - trailerX(k)) < 10 && Math.abs(o.wy - trailerWy(k)) < 13; if (hitC) drv.hitK = k; }
       if (hitC) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }   // Hänger: kostet wie jeder andere Treffer
       if (o.dead) drv.obs.splice(i, 1);
       continue;
@@ -2200,8 +2200,9 @@ function updateDrive(dt) {
     let trHit = false;
     // Auto, das von hinten auf den letzten Hänger aufläuft, bremst nur – kein Zusammenstoß
     const rearCar = isCar(o) && o.dir > 0 && !o.bike && drv.trailers > 0 && o.wy < trailerWy(drv.trailers - 1) - 4;
-    for (let k = 0; k < drv.trailers && !trHit && !rearCar; k++) trHit = Math.abs(o.x - trailerX(k)) < hw + 8 && Math.abs(o.wy - trailerWy(k)) < hh + 10;
+    for (let k = 0; k < drv.trailers && !trHit && !rearCar; k++) { trHit = Math.abs(o.x - trailerX(k)) < hw + 8 && Math.abs(o.wy - trailerWy(k)) < hh + 10; if (trHit) drv.hitK = k; }
     const tHit = !trHit && Math.abs(o.x - drv.px) < hw + 7 && Math.abs(o.wy - drv.dist) < hh + 12;
+    if (tHit) drv.hitK = -1;
     if (trHit || tHit) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }
     if (o.dead) drv.obs.splice(i, 1);
   }
@@ -2947,7 +2948,7 @@ function driveHit(o) {
   else if (o.type === 'cargo') { o.vx = away * 50; o.s = drv.v * 0.35; o.spinV = away * rnd(2, 4); }
   else { o.vx = away * 70; addFloat(o.x, o.wy + 10, o.z ? 'ARGH!' : 'HEY!', o.z ? PAL.redHi : '#fff'); }
   if (drv.inv > 0) return;
-  drv.inv = 1.0; shake = 0.4; Snd.crash(); vibrate(120);
+  drv.inv = 1.0; drv.blinkK = drv.hitK ?? -1; shake = 0.4; Snd.crash(); vibrate(120);   // es blinkt nur das getroffene Teil (-1 = Trecker, sonst Hänger-Nummer)
   if (o.type === 'car') Snd.carHorn();
   if (!o.bike) {   // ein Motorrad ist zu leicht, um den Zug zu verschieben
     drv.th += away * -0.12;
@@ -3685,11 +3686,11 @@ function drawDriveWorld() {
     else drawPed(o.x, sy, o.col, o.anim, o.type === 'walker' && o.s === 0, o.z);
   }
   // Zug: Hänger + Trecker
-  const blink = drv.inv > 0 && Math.floor(t * 12) % 2;
-  if (!blink) {
+  const blink = drv.inv > 0 && Math.floor(t * 12) % 2, bk = drv.blinkK ?? -1;
+  {
     const wf = wheelFrame(drv.dist);
     for (let k = drv.trailers - 1; k >= 0; k--) {
-      const tp = drv.tp[k]; if (!tp) continue;
+      const tp = drv.tp[k]; if (!tp || (blink && bk === k)) continue;
       const lv = wagonLvl(k), w = rotFine('w_' + wf + '_' + lv, () => buildWagon(wf, lv), -Math.PI / 2 + tp.a), x = Math.round(tp.x) - RSPR / 2, y = Math.round(scrY(tp.wy)) - RSPR / 2;
       g.drawImage(w.sh, x + 2, y + 3); g.drawImage(w.spr, x, y);
     }
@@ -3701,8 +3702,8 @@ function drawDriveWorld() {
       R(hx - 2, hy - 2, 5, 5, PAL.out); R(hx - 1, hy - 1, 3, 3, '#d02818'); R(hx, hy, 1, 1, PAL.metal);
     }
     const st = steerVis(drv, drv.th), gl = goreLv(), s = rotFine('t_' + wf + '_' + st + 'g' + gl, () => goreify(buildTractor('none', 0, wf, st), gl), -Math.PI / 2 + drv.th);
-    g.drawImage(s.sh, Math.round(drv.px) - RSPR / 2 + 2, PY() - RSPR / 2 + 3);
-    g.drawImage(s.spr, Math.round(drv.px) - RSPR / 2, PY() - RSPR / 2);
+    if (!(blink && bk === -1)) g.drawImage(s.sh, Math.round(drv.px) - RSPR / 2 + 2, PY() - RSPR / 2 + 3);
+    if (!(blink && bk === -1)) g.drawImage(s.spr, Math.round(drv.px) - RSPR / 2, PY() - RSPR / 2);
   }
   drawParts();
   const dark = applyLight();
