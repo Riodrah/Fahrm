@@ -3944,11 +3944,11 @@ function updatePay(dt) {
   if (!P.go) return;
   if (P.n === 0) { if (!P.done) { P.done = true; P.doneAt = t; Snd.buzz(); } return; }
   const w = walletPos(), G = 520;
-  P.acc += dt * (P.fast ? 70 : Math.max(9, P.n / 2.4));
+  P.acc += dt * (P.fast ? 70 : Math.max(5, P.n / 4.5));   // Münzen lassen sich Zeit: gut 4–5 s
   while (P.acc >= 1 && P.spawned < P.n) {
     P.acc -= 1;
     const i = P.spawned++, val = Math.floor(P.earned * (i + 1) / P.n) - Math.floor(P.earned * i / P.n);
-    const x0 = rnd(12, LW - 12), y0 = rnd(-30, -6), tx = w.x + rnd(-14, 14), ty = w.y - 14, T = rnd(0.5, 0.8);
+    const x0 = rnd(12, LW - 12), y0 = rnd(-30, -6), tx = w.x + rnd(-14, 14), ty = w.y - 14, T = rnd(0.8, 1.2);
     P.coins.push({ x: x0, y: y0, vx: (tx - x0) / T, vy: (ty - y0 - 0.5 * G * T * T) / T, t: 0, T, spin: rnd(0, 8), val });
   }
   for (let i = P.coins.length - 1; i >= 0; i--) {
@@ -3957,7 +3957,7 @@ function updatePay(dt) {
     if (c.t < c.T) continue;
     P.coins.splice(i, 1);
     P.landed++; P.shown += c.val; P.bump = 1; P.pop = 1;
-    Snd.clink(P.landed / P.n); vibrate(12);
+    Snd.clink(P.landed / P.n); vibrate(35);   // spürbares Brummen bei jeder Münze
     for (let k = 0; k < 4; k++) P.sparks.push({ x: c.x, y: w.y - 14, vx: rnd(-50, 50), vy: rnd(-70, -20), life: rnd(0.25, 0.5), col: pick(['#fff6b0', PAL.y1, '#ffffff']) });
   }
   P.bump = Math.max(0, P.bump - dt * 7); P.pop = Math.max(0, P.pop - dt * 5);
