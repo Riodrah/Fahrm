@@ -4105,7 +4105,8 @@ function drawGameOver() {
   drawGameTitle(LW / 2, y0, sc, 'GAME');
   drawGameTitle(LW / 2, y0 + 9 * sc + 14, sc, 'OVER');
   const y1 = y0 + 18 * sc + 64;
-  { const wl = 'WERT: ' + gOver.total + ' €', pw = Math.max(190, textW(wl, 2) + 16); panel(Math.round((LW - pw) / 2), y1, pw, 38, UI_RED); drawText(wl, LW / 2, y1 + 12, 2, PAL.y1, PAL.out, 'center'); }   // Wert in roter Tafel wie am Tagesende
+  { const l1 = 'ENDERGEBNIS:', l2 = gOver.total + ' €', pw = Math.min(LW - 8, Math.max(190, textW(l1, 2) + 20, textW(l2, 3) + 20)); panel(Math.round((LW - pw) / 2), y1, pw, 62, UI_RED);
+    drawText(l1, LW / 2, y1 + 10, 2, '#fff', PAL.out, 'center'); drawText(l2, LW / 2, y1 + 32, 3, PAL.y1, PAL.out, 'center'); }   // Wert in roter Tafel wie am Tagesende
   if (t - overAt > 2.4) {   // roter Knopf ganz unten
     const lbl = 'NOCHMAL VERSUCHEN', ls = textW(lbl, 2) + 32 <= LW - 12 ? 2 : 1, bw = textW(lbl, ls) + 32, bh = 40, bx = Math.round((LW - bw) / 2), by = LH - safeB - bh - 6;
     panel(bx, by, bw, bh);
