@@ -22,8 +22,8 @@ const sowTime = () => 20 + 2.5 * (save.up.wecker || 0);    // Wecker: etwas mehr
 const baleTime = () => (14 + maxBales() * (1.8 + 0.4 * (save.up.wecker || 0))) * 0.5;  // Pressen-Fahrzeit (Presse gut 2,5x so schnell wie früher) richtet sich nach Feldgröße (Ballenzahl) und Wecker: alle Ballen auf voller Feldstufe nur mit Wecker-Upgrades
 const EUR_PER_KORN = 2;                              // so kann ein guter Spieler bis Woche 10 alle Upgrades kaufen
 const BARN = { x: 0, top: 0, w: 56, h: 70 };
-const TRAILER_CAPS = [360, 400, 500, 550, 600];        // Korn pro Hänger je Hänger-Stufe: zusammen 360, 800, 1500, 2200, 3000 – passt zu dem, was man an einem Erntetag schafft
-const trailerCap = () => TRAILER_CAPS[save.up.haenger] || 360;
+const TRAILER_CAPS = [800, 800, 800, 800, 800];        // jeder Hänger fasst immer 800 Korn; das Upgrade bringt nur weitere Hänger
+const trailerCap = () => TRAILER_CAPS[save.up.haenger] || 800;
 const ROT_STEPS = 32, SPR = 128, RSPR = 182;
 const EARTH = 0, PLOWED = 1, SPROUT = 2, WHEAT = 3, STUBBLE = 4, BALED = 5;
 
@@ -48,7 +48,7 @@ const UPG = [
   { id: 'tempo', short: 'TEMPO', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
   { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
   { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+4 ROAD RAGE' },
-  { id: 'haenger', short: 'KORN', name: 'KORNHÄNGER', desc: '+1 HÄNGER, JEDER FASST MEHR' },
+  { id: 'haenger', short: 'KORN', name: 'KORNHÄNGER', desc: '+1 HÄNGER (800 KORN)' },
   { id: 'ballen', short: 'BALLEN', name: 'BALLENHÄNGER', desc: '+1 BALLENHÄNGER (4 BALLEN)' },
   { id: 'feld', short: 'FELD', name: 'FELDGRÖSSE', desc: 'GRÖSSERES FELD' }
 ];
