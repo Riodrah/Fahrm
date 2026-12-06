@@ -1282,7 +1282,7 @@ function updateField(dt, playing) {
   const canDrive = cb.moving && door >= 1 && !(cb.stall > 0) && !(playing && cb.dump);
   const steer = !playing ? autopilot(dt) : cb.imp ? 0 : cb.autoHome ? homePilot() : cb.started ? steerInput() : 0;
   let spd = BASE_SPEED * (!playing ? 1 : cb.kind === 'loader' ? 2 * (0.7 + 0.575 * save.up.tempo) : cb.kind === 'plow' ? speedMul() : 0.85 + 0.2 * save.up.tempo);   // Tempo macht auch den Mähdrescher deutlich schneller, den Frontlader am meisten
-  if (playing && cb.kind === 'combine' && cb.unloading) spd *= 0.15;   // beim Abladen am Hänger ganz langsam weiterrollen, bis der Tank leer ist
+  if (playing && cb.kind === 'combine' && cb.unloading) spd *= 0.3;   // beim Abladen am Hänger ganz langsam weiterrollen, bis der Tank leer ist
   spd *= impK;
   const px0 = cb.x, py0 = cb.y;
   if (canDrive) {
@@ -1648,7 +1648,14 @@ function updateFieldZombies(dt) {
       if (body || (Math.abs(lx) < hh + 2 && fw > 14 && fw < 33)) {
         squashZombie(z, true);
         if (cb.tank >= 1 && !cb.dump) { cb.dump = true; cb.blood = true; cb.unloading = null; Snd.gush(); vibrate([120, 40, 160]); }
-        else if (!cb.dump) cb.stall = Math.max(cb.stall || 0, 0.4);
+        // Schaden wie beim Stein: ein Zahn vom Sägeblatt bricht ab, ohne Zähne geht kurz der Motor aus
+        if (wk.crush > 0) {
+          wk.crush--; wk.sawSnap = { t, k: wk.crush }; Snd.crush();
+          addFloat(z.x, z.y - 12, 'ZAHN AB! NOCH ' + wk.crush, '#ffe060');
+        } else if (!(cb.stall > 0)) {
+          cb.stall = 1; smokePuff(34, 85); shake = 0.6; Snd.stone(); vibrate([90, 40, 140]);
+          addFloat(z.x, z.y - 12, 'ZOMBIE! MOTOR AUS', PAL.redHi);
+        }
       }
     } else if (cb.kind === 'loader') {
       if (!cb.imp && Math.abs(lx) < 9 && fw > 28 && fw < 46) { z.dead = true; cb.imp = { ph: 'stop', t: 0, sd: z.sd, anim: 0, bale: !!cb.carry }; if (cb.carry) cb.redBale = true; Snd.splat(); Snd.groan(); vibrate([60, 30, 60]); shake = 0.3; burst(z.x, z.y, 12, ['#b41c1c', '#e04848', '#6a0c0c'], 40); }
