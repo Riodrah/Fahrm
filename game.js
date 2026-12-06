@@ -4170,7 +4170,11 @@ function drawFinale() {
     const q = arc(P.wx, P.my - 14, P.cx, P.my - 6, k, 40); drawCoin(q.x, q.y, e * 14 + i);
   }
   // Barren: aus dem Ofen (glühend) auf den Haufen, dann in den Tresor
-  const safeY = P.sy, open = e < F.eD ? 1 : Math.max(0, 1 - (e - F.eD) / 0.35);
+  // am Ende wandert Tresor + Text nach oben in die Bildmitte zwischen Abrechnung und Knopf
+  const gs = Math.max(1, Math.min(3, Math.floor((LW - 20) / titleUnits('GLÜCKWUNSCH!')))), hs = Math.max(1, Math.min(2, Math.floor((LW - 20) / titleUnits('NEUER HIGHSCORE!'))));
+  const below = F.newHS ? 52 + 9 * gs + 22 + 9 * hs + 16 : 54 + 40, gTop = P.sy - 40, gBot = P.sy + below;
+  const aTop = py + 50 + 10, aBot = LH - safeB - 52, lift = Math.max(0, Math.round((gTop + gBot) / 2 - (aTop + aBot) / 2));
+  const safeY = P.sy - Math.round(lift * (F.done ? ease((e - F.eEnd) / 0.9) : 0)), open = e < F.eD ? 1 : Math.max(0, 1 - (e - F.eD) / 0.35);
   if (e >= F.eP - 0.2) {
     const slide = clamp((e - F.eP + 0.2) / 0.4, 0, 1), sx = Math.round(LW / 2 + (1 - slide) * (LW / 2 + 50));
     const spin = e < F.eD + 0.35 ? 0 : Math.min(1, (e - F.eD - 0.35) / 0.6) * Math.PI * 3;
@@ -4189,9 +4193,8 @@ function drawFinale() {
   if (F.done) {
     for (const c of F.conf) R(Math.round(c.x), Math.round(c.y), 2, 2, c.c);
     if (F.newHS) {   // nur bei echtem neuen Highscore: beides in Blutschrift
-      const gs = Math.max(1, Math.min(3, Math.floor((LW - 20) / titleUnits('GLÜCKWUNSCH!')))), gy = safeY + 52, bob = Math.round(Math.sin(t * 4) * 2);
+      const gy = safeY + 52, bob = Math.round(Math.sin(t * 4) * 2);
       drawGameTitle(LW / 2, gy + bob, gs, 'GLÜCKWUNSCH!');
-      const hs = Math.max(1, Math.min(2, Math.floor((LW - 20) / titleUnits('NEUER HIGHSCORE!'))));
       drawGameTitle(LW / 2, gy + 9 * gs + 22, hs, 'NEUER HIGHSCORE!');
     } else {   // Rekord nicht geknackt: an derselben Stelle der alte, ungeschlagene Highscore als rote Tafel
       const l1 = 'UNGESCHLAGENER HIGHSCORE:', l2 = getHigh() + ' €', hw = Math.min(LW - 8, Math.max(190, textW(l1, 1) + 16, textW(l2, 2) + 16)), hy = safeY + 54;
