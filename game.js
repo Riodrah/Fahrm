@@ -119,7 +119,9 @@ const truckHH = o => o.semi ? 35 : 23;   // halbe Länge des LKW (Sattelzug län
 const hitDamage = o => o && o.truck ? 3 : o && (o.type === 'car' || o.type === 'wreck') ? 2 : 1;
 const rageMax = () => 4 * Math.pow(2, save.up.panzer);   // verdoppelt sich je Stufe: 4, 8, 16, 32, 64
 // Road Rage verbraucht sich: Kleinkram (Zombies, Passanten, Tiere) kostet nur ein halbes Feuer, Autos und LKW mehr
-const rageCost = o => (o.type === 'ped' || o.type === 'hare' || o.type === 'deer' || o.type === 'tree') ? 0.5 : hitDamage(o);
+const rageCost = o => (o.type === 'ped' || o.type === 'hare' || o.type === 'deer' || o.type === 'tree' || o.type === 'cyclist') ? 0.5 : hitDamage(o);
+// Menschen, Zombies, Hasen, Rehe und Radfahrer schaden dem Trecker selbst nicht – nur die Hänger nehmen Schaden
+const softTarget = o => o.type === 'ped' || o.type === 'hare' || o.type === 'deer' || o.type === 'cyclist';
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
 const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
 const baleEur = () => BALE_BONUS;
@@ -1618,11 +1620,14 @@ function squashZombie(z, big) {
   Snd.splat(); vibrate([40, 20, 40]); shake = Math.max(shake, 0.25);
 }
 function spawnFieldZombie() {
+  // Zombies kommen nur vom Kartenrand herein, nie mitten im Bild: Startpunkt liegt außerhalb der Karte und außerhalb der Sicht
+  const cx = LW >= W ? W / 2 : clamp(cam.x, LW / 2, W - LW / 2), cy = LH >= H ? H / 2 : clamp(cam.y, LH / 2, H - LH / 2);
+  const vl = cx - LW / 2 - 10, vr = cx + LW / 2 + 10, vt = cy - LH / 2 - 10;
   const side = Math.random();
   let x, y;
-  if (side < 0.35) { x = MARGIN - 24; y = rnd(MARGIN, MARGIN + FH); }
-  else if (side < 0.7) { x = MARGIN + FW + 24; y = rnd(MARGIN, MARGIN + FH); }
-  else { x = rnd(MARGIN, MARGIN + FW); y = MARGIN - 24; }
+  if (side < 0.35) { x = Math.min(-10, vl); y = rnd(MARGIN, MARGIN + FH); }
+  else if (side < 0.7) { x = Math.max(W + 10, vr); y = rnd(MARGIN, MARGIN + FH); }
+  else { x = rnd(MARGIN, MARGIN + FW); y = Math.min(-10, vt); }
   const st = apocStage();
   wk.zombies.push({ x, y, v: st === 2 ? rnd(16, 26) : rnd(9, 15), anim: rnd(0, 3), sd: (Math.random() * 1000) | 0, wob: rnd(0, 6) });
   if (Math.random() < 0.5) Snd.groan();
@@ -2023,9 +2028,11 @@ function updateDrive(dt) {
     }
     if (o.hit || o.noHit) continue;
     if (o.type === 'cyclist') {
-      let hitC = Math.abs(o.x - drv.px) < 9 && Math.abs(o.wy - drv.dist) < 15;
+      if (Math.abs(o.x - drv.px) < 9 && Math.abs(o.wy - drv.dist) < 15) { cyclistSplat(o); drv.obs.splice(i, 1); continue; }   // Trecker: gratis, gibt sogar Road Rage
+      let hitC = false;
       for (let k = 0; k < drv.trailers && !hitC; k++) hitC = Math.abs(o.x - trailerX(k)) < 10 && Math.abs(o.wy - trailerWy(k)) < 13;
-      if (hitC) { cyclistSplat(o); drv.obs.splice(i, 1); }
+      if (hitC) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }   // Hänger: kostet wie jeder andere Treffer
+      if (o.dead) drv.obs.splice(i, 1);
       continue;
     }
     const hw = o.type === 'cargo' ? cargoHW(o) : o.type === 'wreck' ? (o.truck ? 10 : 8) : o.bike ? 3 : o.truck ? 9 : o.type === 'car' ? 7 : o.type === 'deer' ? 6 : o.type === 'tree' ? o.r - 1 : 2, hh = o.type === 'cargo' ? cargoHH(o) : o.type === 'wreck' ? (o.truck ? 20 : 11) : o.truck ? truckHH(o) : o.type === 'car' ? 12 : o.type === 'deer' ? 4 : o.type === 'tree' ? o.r - 1 : 3;
@@ -2034,7 +2041,8 @@ function updateDrive(dt) {
     const rearCar = isCar(o) && o.dir > 0 && !o.bike && drv.trailers > 0 && o.wy < trailerWy(drv.trailers - 1) - 4;
     for (let k = 0; k < drv.trailers && !trHit && !rearCar; k++) trHit = Math.abs(o.x - trailerX(k)) < hw + 8 && Math.abs(o.wy - trailerWy(k)) < hh + 10;
     const tHit = !trHit && Math.abs(o.x - drv.px) < hw + 7 && Math.abs(o.wy - drv.dist) < hh + 12;
-    if (trHit || tHit) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }
+    if (tHit && softTarget(o)) softSplat(o);   // Trecker walzt Kleinkram ohne Schaden und ohne Road-Rage-Kosten platt
+    else if (trHit || tHit) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }
     if (o.dead) drv.obs.splice(i, 1);
   }
   npcRunOver();
@@ -2472,6 +2480,13 @@ function cyclistAI(o, dt) {
   o.lean = clamp(o.vx / 40, -1, 1);
 }
 // Radfahrer erwischt: kein Schaden, aber +3 Road Rage (nicht über das Maximum)
+function softSplat(o) {
+  o.dead = true;
+  drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 });
+  const sy = scrY(o.wy);
+  for (let j = 0; j < 14; j++) parts.push({ x: o.x + rnd(-3, 3), y: sy + rnd(-3, 3), vx: rnd(-50, 50), vy: rnd(-50, 50), life: rnd(0.3, 0.7), col: pick(['#b41c1c', '#e04848', '#6a0c0c']), screen: true });
+  Snd.splat(); vibrate(30); shake = Math.max(shake, 0.1);
+}
 function cyclistSplat(o) {
   drv.splats.push({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 });
   const sy = scrY(o.wy);
