@@ -3835,7 +3835,6 @@ function drawHUD() {
     hudBox(0, top, null, pct + '%', true);   // nur der Prozentsatz, als Kachel rechts oben
   } else if (m === 'bale') {
     hudBox(4, top, 'bale', String(wk.balesDelivered));
-    drawText('IM FELD: ' + wk.bales.length, 6, top + HUD_H + 6, 2, '#fff', PAL.out);
   } else if (m === 'harvest') {
     hudBox(4, top, 'ear', String(Math.round(wk.harvest)));   // links oben wie an den anderen Tagen
     const full = cb.tank >= tankMax(), gr = 19, nSaw = 4 * (save.up.brecher || 0), sawW = nSaw ? 8 + 34 : 0;
