@@ -4064,13 +4064,11 @@ function drawShop() {
     R(ux + 2, uy + 1, S - 4, S - 2, '#b02214'); R(ux + 1, uy + 2, S - 2, S - 4, '#b02214');
     R(ux + 2, uy + 2, S - 4, 9, glow > 0.5 ? '#e0402a' : '#d03420'); R(ux + 3, uy + 2, S - 6, 2, '#ff8a70');
     R(ux + 2, uy + S - 5, S - 4, 3, '#7a1008');
-    const cx = ux + 13, cy = uy + 12, rr = 5;
-    const W = (x, y, c) => R(Math.round(x), Math.round(y), 2, 2, c);
+    // dicker weißer Pfeil nach links: Spitze links, Schaft nach rechts
+    const cy = uy + 11;
     for (const [c, o] of [[PAL.out, 1], ['#fff', 0]]) {
-      for (let k = 0; k <= 16; k++) { const an = -Math.PI / 2 + Math.PI * k / 16; W(cx + Math.cos(an) * rr + o, cy + Math.sin(an) * rr + o, c); }   // Bogen rechts
-      for (let x = cx - 5; x <= cx; x++) W(x + o, cy + rr + o, c);                                                   // unten zurück nach links
-      for (let x = cx - 3; x <= cx; x++) W(x + o, cy - rr + o, c);                                                   // oben
-      for (let k = 0; k < 4; k++) { R(cx - 4 - k + o, cy - rr - k + 1 + o, 1, 2 * k + 1, c); }                       // Pfeilspitze nach links
+      for (let k = 0; k < 7; k++) R(ux + 5 + k + o, cy - k + o, 1, 2 * k + 2, c);   // Spitze
+      R(ux + 12 + o, cy - 2 + o, 8, 6, c);                                           // Schaft
     }
     ui.undo = { x: 0, y: btnY - 6, w: Math.min(bx - 2, 40), h: btnH + 12 };
   }
