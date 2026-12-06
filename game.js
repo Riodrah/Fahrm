@@ -1698,7 +1698,7 @@ function spawnFieldZombie() {
   else if (side < 0.7) { x = Math.max(W + 10, vr); y = rnd(MARGIN, MARGIN + FH); }
   else { x = rnd(MARGIN, MARGIN + FW); y = Math.min(-10, vt); }
   const st = apocStage();
-  wk.zombies.push({ x, y, v: st === 2 ? rnd(16, 26) : rnd(9, 15), anim: rnd(0, 3), sd: (Math.random() * 1000) | 0, wob: rnd(0, 6) });
+  wk.zombies.push({ x, y, v: st === 2 ? rnd(16, 26) : rnd(9, 15), anim: rnd(0, 3), sd: (Math.random() * 1000) | 0, wob: rnd(0, 6), wander: Math.random() < 0.5 });   // die Hälfte schlurft nur ziellos herum
   if (Math.random() < 0.5) Snd.groan();
 }
 // Zombies laufen langsam auf die Maschine zu; Berührung je nach Fahrzeug
@@ -1713,8 +1713,15 @@ function updateFieldZombies(dt) {
     const z = Z[i];
     if (z.dead) { Z.splice(i, 1); continue; }
     z.anim += dt;
-    const dx = cb.x - z.x, dy = cb.y - z.y, d = Math.hypot(dx, dy) || 1, wob = Math.sin(t * 1.3 + z.wob) * 0.6;
-    z.x += (dx / d * Math.cos(wob) - dy / d * Math.sin(wob)) * z.v * dt; z.y += (dy / d * Math.cos(wob) + dx / d * Math.sin(wob)) * z.v * dt;
+    // Wanderer laufen zu zufälligen Punkten auf dem Feld; erst wenn die Maschine nah ist, wittern sie sie und kommen hinterher
+    if (z.wander && Math.hypot(cb.x - z.x, cb.y - z.y) < 55) z.wander = false;
+    let gx = cb.x, gy = cb.y, sp = z.v;
+    if (z.wander) {
+      if (!z.tgt || Math.hypot(z.tgt[0] - z.x, z.tgt[1] - z.y) < 8 || (z.tgtT -= dt) <= 0) { z.tgt = [rnd(MARGIN + 10, MARGIN + FW - 10), rnd(MARGIN + 10, MARGIN + FH - 10)]; z.tgtT = rnd(4, 9); }
+      gx = z.tgt[0]; gy = z.tgt[1]; sp = z.v * 0.55;
+    }
+    const dx = gx - z.x, dy = gy - z.y, d = Math.hypot(dx, dy) || 1, wob = Math.sin(t * 1.3 + z.wob) * 0.6;
+    z.x += (dx / d * Math.cos(wob) - dy / d * Math.sin(wob)) * sp * dt; z.y += (dy / d * Math.cos(wob) + dx / d * Math.sin(wob)) * sp * dt;
     if (!cb.started) continue;
     const ox = z.x - cb.x, oy = z.y - cb.y, lx = ox * rx + oy * ry, fw = ox * fx + oy * fy;
     const body = Math.abs(lx) < 11 && fw > -18 && fw < 16;
@@ -3707,8 +3714,8 @@ function drawHUD() {
     if (nSaw) drawSaw(left + 2 * (gr + ext) + 8 + 17, cy, nSaw, wk.crush || 0);
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
-    if (drv.rage > 0) { // Road Rage – ganz unten im Bild; der Balken füllt sich mit jedem Treffer, ist die Wut aufgebraucht, verschwindet er
-      const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * (0.4 + 0.6 * save.up.panzer / MAXLV)), y = LH - safeB - H - 26, f = 1 - drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+    if (drv.rage > 0) { // Road Rage – ganz unten im Bild; der Balken startet voll und wird mit jedem Treffer leerer, ist die Wut aufgebraucht, verschwindet er
+      const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * (0.4 + 0.6 * save.up.panzer / MAXLV)), y = LH - safeB - H - 26, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       const fy0 = y + H - 40, fcx = 17;
       drawRageFlame(3, fy0, 4); drawRageFace(fcx, fy0);
       R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
