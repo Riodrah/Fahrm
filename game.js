@@ -1200,7 +1200,7 @@ function setupDay(i) {
   else if (m === 'bale') {
     drawField(); placeVehicle('loader', true); cb.carry = false;
     buildSowPath(laneGap(), false, true); const p0 = sowPos(0);
-    Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: Math.min(150, sow.len / baleTime()), odo: 0, home: null, made: 0, gore: 0 });
+    Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: Math.min(125, sow.len / baleTime() * 0.85), odo: 0, home: null, made: 0, gore: 0 });
     wk.baleEnd = null; wk.baleFull = false; wk.bales = []; wk.balesDelivered = 0; baler.parked = false;
     trailers = Array.from({ length: 1 + (save.up.ballen || 0) }, (_, k) => ({ x: TRAIN_X, y: trainY(k), fill: 0, head: k === 0, bales: 0 }));
     preloadSets('loader');
