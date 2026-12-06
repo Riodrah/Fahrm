@@ -119,7 +119,7 @@ const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
 const DMG_MAX = 6;
 const truckHH = o => o.semi ? 35 : 23;   // halbe Länge des LKW (Sattelzug länger)
 const hitDamage = o => o && o.truck ? 3 : o && (o.type === 'car' || o.type === 'wreck') ? (o.type === 'wreck' && o.bike ? 1 : 2) : 1;
-const rageMax = () => 4 * (save.up.panzer + 1);   // je Stufe +4: 4, 8, 12, 16, 20
+const rageMax = () => 10 * (save.up.panzer + 1);   // je Stufe +10: 10, 20, 30, 40, 50
 // Road Rage verbraucht sich: Kleinkram (Zombies, Passanten, Tiere, Bäume, Radfahrer) kostet 1, Autos 2, LKW 3
 const rageCost = o => hitDamage(o);
 const softTarget = o => o.type === 'ped' || o.type === 'hare' || o.type === 'deer' || o.type === 'cyclist';
@@ -4021,7 +4021,7 @@ function drawHUD() {
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))));
     if (drv.rage > 0) { // Road Rage – ganz unten im Bild; der Balken startet voll und wird mit jedem Treffer leerer, ist die Wut aufgebraucht, verschwindet er
-      const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / 20), y = LH - safeB - H - 26, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+      const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / 50), y = LH - safeB - H - 26, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       const fy0 = y + H - 40, fcx = 17;
       drawRageFlame(3, fy0, 4); drawRageFace(fcx, fy0);
       R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
