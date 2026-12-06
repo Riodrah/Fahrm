@@ -1948,7 +1948,7 @@ function resetDrive() {
   const { x0, RW } = roadGeom();
   Object.assign(drv, { th: 0, st: 0, lat: 0, tr: Array.from({ length: wk.trailersStart }, () => ({ phi: 0, w: 0 })), tp: [] });
   Object.assign(drv, { dist: 0, px: x0 + RW * 0.125, vx: 0, splats: [], hist: [], trailers: wk.trailersStart, rage: rageMax(), turn: null, outro: null, v: 75, th: 0, st: 0, lat: 0, dmg: 0, inv: 0, obs: [], lost: [], zebras: [],
-                       nCar: 0, nDeer: 120, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, nCyc: 120, nWreck: rnd(300, 700), nBike: rnd(900, 2200), nTruck: rnd(250, 600), nConvoy: rnd(1400, 2600), nHare: 160, nTree: 60, cityTold: false });
+                       nCar: 0, nDeer: 120, nDeerF: null, nPed: 0, nZebra: 0, nWalk: 0, nPass: 500, nCyc: 120, nWreck: rnd(300, 700), nBike: rnd(900, 2200), nTruck: rnd(250, 600), nConvoy: rnd(1400, 2600), nHare: 160, nTree: 60, cityTold: false });
   trainPos();
   // Wiese am Anfang gleich mit ein paar Bäumen
   for (let wy = 60; wy < spawnAhead(); wy += rnd(40, 80)) spawnTree(wy, wy < SAFE_START);
@@ -2046,6 +2046,13 @@ function updateDrive(dt) {
   if (ahead < RE - 10) {
     // Feldweg: Bäume und Hasen
     if ((drv.nTree -= step) <= 0) { drv.nTree = rnd(28, 60) / Math.sqrt(diff); spawnTree(ahead + rnd(0, 30)); }
+    // schon im Wald am Anfang kreuzen Rehe den Feldweg
+    if ((drv.nDeerF = (drv.nDeerF ?? rnd(180, 380)) - step) <= 0) {
+      drv.nDeerF = rnd(380, 650) / diff;
+      const fromL = Math.random() < 0.5, dir = fromL ? 1 : -1, wy = Math.max(SAFE_START + 80, ahead + rnd(30, 90)), trig = rnd(185, 235), herd = Math.random() < 0.3 ? 2 : 1;
+      if (wy < RE - 30) for (let k = 0; k < herd; k++) { const z = Math.random() < apoc() * 0.85 * zEase(); drv.obs.push({ type: 'deer', x: (fromL ? L - 12 : Rr + 12) - dir * k * 13, wy: wy + k * rnd(-6, 6), s: 0, vx: 0, dir,
+        phase: 'wait', trig: trig - k * 8, stopX: trackX(wy) + rnd(-10, 10), pause: z ? 0.2 : rnd(0.5, 1.1), spd: rnd(42, 56) * (z ? 1.35 : 1), z }); }
+    }
     if ((drv.nHare -= step) <= 0) {
       drv.nHare = rnd(150, 260) / diff * TUNE.hare;
       const n = Math.random() < 0.3 ? 2 : 1;
