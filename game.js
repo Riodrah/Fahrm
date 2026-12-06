@@ -63,10 +63,10 @@ function loadSave() {
   } catch (e) {}
   return { week: 1, money: 0, up: defUp() };
 }
-// frisch installierte App (allererster Start als App): alles von vorn – Woche 1, Tag 1, Highscore 0
+// nur ganz frisch installierte App (allererster Start als App): kein Spielstand, Highscore 0 – danach wird immer normal gespeichert
 try {
   const asApp = matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  if (asApp && !localStorage.getItem('fahrm_app_init2')) { localStorage.removeItem(SAVE_KEY); localStorage.removeItem('fahrm_highscore'); localStorage.setItem('fahrm_app_init2', '1'); }
+  if (asApp && !localStorage.getItem('fahrm_app_init')) { localStorage.removeItem(SAVE_KEY); localStorage.removeItem('fahrm_highscore'); localStorage.setItem('fahrm_app_init', '1'); }
 } catch (e) {}
 let save = loadSave();
 const storeSave = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
