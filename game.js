@@ -3290,7 +3290,110 @@ function drawHUD() {
 
 // ---------- Bildschirme ----------
 const MENU_IMG = new Image(); MENU_IMG.src = 'img/menu.jpg';
+// Friedliches Titelbild für Woche 1–2: sonniger Erntetag, ähnlich aufgebaut wie das Apokalypse-Bild
+let normBg = null;
+function buildNormalMenuBg() {
+  const W = LW, H = LH, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  const r = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); };
+  const disc = (x, y, rad, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, rad, 0, 7); c.fill(); };
+  let seed = 7; const rn = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const s = Math.max(1, Math.min(2.2, W / 260)), hz = Math.round(H * 0.5);
+  // Himmel
+  const sky = ['#3a7fd4', '#4489d9', '#4f93de', '#5b9ee3', '#68a9e7', '#78b4eb', '#89bfee', '#9ccaf1', '#b0d5f3', '#c4e0f4', '#d6e9f2'];
+  for (let i = 0; i < sky.length; i++) r(0, hz * i / sky.length, W, hz / sky.length + 1, sky[i]);
+  // Sonne
+  const sx = W * 0.84, sy = H * 0.27;
+  disc(sx, sy, 20 * s, 'rgba(255,250,210,0.18)'); disc(sx, sy, 13 * s, 'rgba(255,246,180,0.45)'); disc(sx, sy, 8 * s, '#fff7c0');
+  // Wolken
+  const cloud = (x, y, k) => {
+    for (const [ox, oy, rr] of [[0, 0, 7], [9, -4, 9], [19, 0, 7], [10, 3, 7], [-7, 2, 5], [26, 3, 5]]) disc(x + ox * k, y + oy * k, rr * k, '#ffffff');
+    r(x - 11 * k, y + 3 * k, 42 * k, 5 * k, '#ffffff'); r(x - 11 * k, y + 8 * k, 42 * k, 1 * k, '#dce8f2');
+  };
+  cloud(W * 0.14, H * 0.11, 0.9 * s); cloud(W * 0.52, H * 0.22, 0.7 * s); cloud(W * 0.05, H * 0.33, 0.55 * s); cloud(W * 0.68, H * 0.36, 0.5 * s);
+  // Vögel
+  for (const [bx, by] of [[0.36, 0.17], [0.4, 0.15], [0.43, 0.18]]) { r(W * bx, H * by, 2 * s, 1, '#2a3a4a'); r(W * bx + 2 * s, H * by - 1, 2 * s, 1, '#2a3a4a'); }
+  // ferne Hügel und Baumreihe
+  for (let x = 0; x < W; x++) { const y = hz - 7 * s - Math.sin(x * 0.03) * 3 * s - Math.sin(x * 0.011 + 1) * 5 * s; r(x, y, 1, hz - y + 2, '#86b070'); }
+  for (let i = 0; i < 60; i++) { const x = rn() * W, rr = (3 + rn() * 4) * s; disc(x, hz - 2 * s - rn() * 3 * s, rr, rn() < 0.5 ? '#3f7a34' : '#4c8a3c'); }
+  // Feld: Weizen in Reihen, nach vorne breiter
+  r(0, hz, W, H - hz, '#c9a646');
+  for (let y = hz, k = 0; y < H; k++) { const h = 1 + (y - hz) / (H - hz) * 6 * s; r(0, y, W, h, k % 2 ? '#d9b652' : '#c7a243'); y += h; }
+  // abgeerntete Stoppeln hinter dem Mähdrescher
+  for (let y = hz + 2 * s; y < hz + 26 * s; y += 2) r(0, y, W * 0.18 + (y - hz) * 0.6, 1, (y | 0) % 4 ? '#e2cf8a' : '#cdb670');
+  // Feldweg mit Fahrspuren
+  for (let y = Math.round(H * 0.6); y < H; y++) {
+    const f = (y - H * 0.6) / (H * 0.4), cx = W * 0.56 + Math.sin(f * 2.2) * W * 0.07, hw = 6 * s + f * 46 * s;
+    r(cx - hw, y, 2 * hw, 1, '#9c6e3e');
+    r(cx - hw * 0.62, y, Math.max(1, hw * 0.14), 1, '#72502a'); r(cx + hw * 0.48, y, Math.max(1, hw * 0.14), 1, '#72502a');
+    if (y % 3 === 0) r(cx - hw * 0.1, y, Math.max(1, hw * 0.12), 1, '#86b070');
+  }
+  // Scheune und Silo rechts
+  { const bx = W * 0.64, by = hz + 6 * s, bw = 48 * s, bh = 26 * s;
+    r(bx + bw + 3 * s, by - 44 * s, 13 * s, 44 * s, '#b8bcc0'); disc(bx + bw + 9.5 * s, by - 44 * s, 6.5 * s, '#9ea4a8'); r(bx + bw + 3 * s, by - 44 * s, 3 * s, 44 * s, '#d8dcdf');
+    r(bx, by - bh, bw, bh, '#b8322a');
+    for (let x = bx + 3 * s; x < bx + bw; x += 4 * s) r(x, by - bh, 1, bh, '#9a2820');
+    c.fillStyle = '#5a2a24'; c.beginPath(); c.moveTo(bx - 3 * s, by - bh); c.lineTo(bx + bw * 0.18, by - bh - 12 * s); c.lineTo(bx + bw / 2, by - bh - 17 * s); c.lineTo(bx + bw * 0.82, by - bh - 12 * s); c.lineTo(bx + bw + 3 * s, by - bh); c.fill();
+    r(bx, by - bh, bw, 1.5 * s, '#f0f0e8');
+    const dw = 18 * s, dx = bx + bw / 2 - dw / 2; r(dx, by - 16 * s, dw, 16 * s, '#8a2018'); c.strokeStyle = '#f0f0e8'; c.lineWidth = 1.2 * s;
+    c.strokeRect(dx, by - 16 * s, dw, 16 * s); c.beginPath(); c.moveTo(dx, by - 16 * s); c.lineTo(dx + dw, by); c.moveTo(dx + dw, by - 16 * s); c.lineTo(dx, by); c.stroke();
+    r(bx + bw / 2 - 4 * s, by - bh - 9 * s, 8 * s, 6 * s, '#f0f0e8'); r(bx + bw / 2 - 3 * s, by - bh - 8 * s, 6 * s, 4 * s, '#3a1a14');
+  }
+  // Windrad
+  { const wx = W * 0.92, wb = hz + 3 * s, wt = hz - 46 * s; c.strokeStyle = '#6a6e72'; c.lineWidth = Math.max(1, s);
+    c.beginPath(); c.moveTo(wx - 7 * s, wb); c.lineTo(wx, wt); c.lineTo(wx + 7 * s, wb);
+    for (let k = 1; k < 5; k++) { const y = wb - (wb - wt) * k / 5, hw = 7 * s * (1 - k / 5); c.moveTo(wx - hw, y); c.lineTo(wx + hw, y); }
+    c.stroke(); c.strokeStyle = '#e8e8e4';
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; c.beginPath(); c.moveTo(wx, wt); c.lineTo(wx + Math.cos(a) * 12 * s, wt + Math.sin(a) * 12 * s); c.stroke(); }
+    disc(wx, wt, 2 * s, '#c03028'); r(wx, wt - 1 * s, 14 * s, 2 * s, '#6a6e72'); r(wx + 10 * s, wt - 5 * s, 6 * s, 8 * s, '#c03028');
+  }
+  // Mähdrescher links, fährt nach rechts in den Weizen
+  { const k = 1.05 * s, x0 = W * 0.08, yb = hz + 24 * s;
+    for (let i = 0; i < 40; i++) disc(x0 - 4 * k + rn() * 14 * k, yb - 22 * k - rn() * 16 * k, (0.6 + rn()) * k, 'rgba(240,220,150,0.7)');   // Spreu
+    r(x0, yb - 26 * k, 46 * k, 17 * k, '#3d8a2e'); r(x0, yb - 26 * k, 46 * k, 2 * k, '#5cb048'); r(x0, yb - 12 * k, 46 * k, 3 * k, '#2c6a22');
+    r(x0 + 5 * k, yb - 35 * k, 24 * k, 9 * k, '#4a9a38'); r(x0 + 5 * k, yb - 35 * k, 24 * k, 1.5 * k, '#7cc860');
+    c.strokeStyle = '#d8dcd8'; c.lineWidth = 2.5 * k; c.beginPath(); c.moveTo(x0 + 8 * k, yb - 33 * k); c.lineTo(x0 - 6 * k, yb - 40 * k); c.stroke();
+    r(x0 + 29 * k, yb - 41 * k, 15 * k, 15 * k, '#262a26'); r(x0 + 30 * k, yb - 40 * k, 13 * k, 10 * k, '#a8d8ee'); r(x0 + 30 * k, yb - 40 * k, 13 * k, 2 * k, '#e0f2fa');
+    r(x0 + 28 * k, yb - 43 * k, 17 * k, 3 * k, '#f0f0ec'); r(x0 + 42 * k, yb - 42 * k, 2 * k, 1.5 * k, '#ffe680');
+    r(x0 + 44 * k, yb - 13 * k, 26 * k, 8 * k, '#2f6a24'); r(x0 + 44 * k, yb - 6 * k, 26 * k, 2 * k, '#c0c4c0');
+    c.strokeStyle = '#e8c840'; c.lineWidth = 1.2 * k; const rx = x0 + 57 * k, ry = yb - 16 * k;
+    c.beginPath(); c.arc(rx, ry, 7 * k, 0, 7); c.stroke(); for (let j = 0; j < 6; j++) { const a = j * Math.PI / 3 + 0.3; c.beginPath(); c.moveTo(rx, ry); c.lineTo(rx + Math.cos(a) * 7 * k, ry + Math.sin(a) * 7 * k); c.stroke(); }
+    disc(x0 + 34 * k, yb - 5 * k, 9 * k, '#1e1e1e'); disc(x0 + 34 * k, yb - 5 * k, 4 * k, '#e8c840');
+    disc(x0 + 8 * k, yb - 4 * k, 6 * k, '#1e1e1e'); disc(x0 + 8 * k, yb - 4 * k, 2.5 * k, '#e8c840');
+    for (let i = 0; i < 26; i++) r(x0 + 70 * k + rn() * 30 * k, yb - 10 * k - rn() * 8 * k, 1, 3 * k, rn() < 0.5 ? '#e8c860' : '#b89038');   // Weizen davor
+  }
+  // Trecker mit Kornhänger auf dem Feldweg
+  { const k = 1.25 * s, tx = W * 0.42, ty = H * 0.64;
+    r(tx - 24 * k, ty + 1 * k, 92 * k, 3 * k, 'rgba(60,40,20,0.35)');
+    r(tx + 26 * k, ty - 20 * k, 40 * k, 13 * k, '#c03028'); r(tx + 26 * k, ty - 20 * k, 40 * k, 2 * k, '#e05040'); r(tx + 18 * k, ty - 12 * k, 10 * k, 2 * k, '#4a4a4a');
+    c.fillStyle = '#e8c048'; c.beginPath(); c.ellipse(tx + 46 * k, ty - 20 * k, 19 * k, 7 * k, 0, Math.PI, 0); c.fill();
+    for (let i = 0; i < 30; i++) r(tx + 30 * k + rn() * 32 * k, ty - 25 * k + rn() * 5 * k, 1, 1, rn() < 0.5 ? '#fff0a0' : '#c9a040');
+    disc(tx + 36 * k, ty - 4 * k, 6 * k, '#1e1e1e'); disc(tx + 36 * k, ty - 4 * k, 2.5 * k, '#c0c4c0'); disc(tx + 56 * k, ty - 4 * k, 6 * k, '#1e1e1e'); disc(tx + 56 * k, ty - 4 * k, 2.5 * k, '#c0c4c0');
+    r(tx - 22 * k, ty - 18 * k, 24 * k, 10 * k, '#3d8a2e'); r(tx - 22 * k, ty - 18 * k, 24 * k, 2 * k, '#6cc050'); r(tx - 23 * k, ty - 15 * k, 2 * k, 5 * k, '#ffe680');
+    for (let i = 0; i < 4; i++) r(tx - 18 * k + i * 4 * k, ty - 14 * k, 2 * k, 4 * k, '#2c6a22');
+    r(tx - 6 * k, ty - 28 * k, 1.5 * k, 10 * k, '#3a3a3a');
+    r(tx, ty - 36 * k, 18 * k, 22 * k, '#2c6a22'); r(tx + 2 * k, ty - 34 * k, 14 * k, 12 * k, '#a8d8ee'); r(tx + 2 * k, ty - 34 * k, 14 * k, 2 * k, '#e0f2fa');
+    r(tx - 1 * k, ty - 38 * k, 20 * k, 3 * k, '#f0f0ec'); r(tx + 16 * k, ty - 37 * k, 3 * k, 2 * k, '#ffb030');
+    disc(tx + 11 * k, ty - 9 * k, 12 * k, '#1e1e1e'); disc(tx + 11 * k, ty - 9 * k, 5.5 * k, '#e8c840'); disc(tx + 11 * k, ty - 9 * k, 2 * k, '#a08020');
+    for (let j = 0; j < 12; j++) { const a = j * Math.PI / 6; r(tx + 11 * k + Math.cos(a) * 10.5 * k - k, ty - 9 * k + Math.sin(a) * 10.5 * k - k, 2 * k, 2 * k, '#3a3a3a'); }
+    disc(tx - 15 * k, ty - 5 * k, 6.5 * k, '#1e1e1e'); disc(tx - 15 * k, ty - 5 * k, 3 * k, '#e8c840');
+  }
+  // Weizenähren im Vordergrund
+  for (let i = 0; i < 900; i++) {
+    const y = H * 0.56 + rn() * H * 0.44, f = (y - H * 0.56) / (H * 0.44), x = rn() * W;
+    const cx = W * 0.56 + Math.sin(f * 2.2) * W * 0.07, hw = 6 * s + f * 46 * s; if (y > H * 0.6 && Math.abs(x - cx) < hw) continue;
+    const h = (2 + f * 9) * s; r(x, y - h, Math.max(1, f * 1.6 * s), h, rn() < 0.5 ? '#e8c860' : rn() < 0.6 ? '#b88c34' : '#f4dc8a');
+    if (f > 0.4 && rn() < 0.5) r(x - 0.5 * s, y - h - 2 * s, Math.max(1, f * 2.4 * s), 3 * s * f, '#d8a838');
+  }
+  for (let i = 0; i < 14; i++) { const y = H * 0.7 + rn() * H * 0.3, x = rn() * W * 0.35; disc(x, y, 1.5 * s, '#d83a2a'); }   // Mohn am Feldrand
+  return cv;
+}
+const calmMenu = () => (save.week || 1) < 3;   // Woche 1–2: friedliches Bild, ab Woche 3 Apokalypse
 function drawMenuBg() {
+  if (calmMenu()) {
+    if (!normBg || normBg.width !== LW || normBg.height !== LH) normBg = buildNormalMenuBg();
+    g.drawImage(normBg, 0, 0); return true;
+  }
   const im = MENU_IMG;
   if (!im.complete || !im.naturalWidth) { drawFieldWorld(); return false; }
   const k = Math.max(LW / im.naturalWidth, LH / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
@@ -3299,7 +3402,7 @@ function drawMenuBg() {
   return true;
 }
 function drawMenu() {
-  R(0, 0, LW, LH, MENU_IMG.naturalWidth ? 'rgba(10,4,2,0.25)' : 'rgba(8,16,4,0.45)');
+  R(0, 0, LW, LH, calmMenu() ? 'rgba(0,0,0,0.08)' : MENU_IMG.naturalWidth ? 'rgba(10,4,2,0.25)' : 'rgba(8,16,4,0.45)');
   const compact = LH < 320;
   const sc = Math.max(2, Math.min(compact ? 4 : 5, Math.floor((LW - 14) / 66)));
   let y = compact ? safeT + 8 : Math.max(safeT + 10, Math.round(LH * 0.1));
