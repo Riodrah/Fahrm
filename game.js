@@ -47,7 +47,7 @@ const UPG = [
   { id: 'brecher', short: 'BRECHER', name: 'BRECHER', desc: '4 STEINE PRO WOCHE ZERSCHLAGEN' },
   { id: 'tempo', short: 'TEMPO', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
   { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
-  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: 'DOPPELTE ROAD RAGE' },
+  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+4 ROAD RAGE' },
   { id: 'haenger', short: 'KORN', name: 'KORNHÄNGER', desc: '+1 HÄNGER, JEDER FASST MEHR' },
   { id: 'ballen', short: 'BALLEN', name: 'BALLENHÄNGER', desc: '+1 BALLENHÄNGER (4 BALLEN)' },
   { id: 'feld', short: 'FELD', name: 'FELDGRÖSSE', desc: 'GRÖSSERES FELD' }
@@ -117,7 +117,7 @@ const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
 const DMG_MAX = 6;
 const truckHH = o => o.semi ? 35 : 23;   // halbe Länge des LKW (Sattelzug länger)
 const hitDamage = o => o && o.truck ? 3 : o && (o.type === 'car' || o.type === 'wreck') ? 2 : 1;
-const rageMax = () => 4 * Math.pow(2, save.up.panzer);   // verdoppelt sich je Stufe: 4, 8, 16, 32, 64
+const rageMax = () => 4 * (save.up.panzer + 1);   // je Stufe +4: 4, 8, 12, 16, 20
 // Road Rage verbraucht sich: Kleinkram (Zombies, Passanten, Tiere, Bäume, Radfahrer) kostet 1, Autos 2, LKW 3
 const rageCost = o => hitDamage(o);
 const softTarget = o => o.type === 'ped' || o.type === 'hare' || o.type === 'deer' || o.type === 'cyclist';
