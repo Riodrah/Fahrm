@@ -47,7 +47,7 @@ const UPG = [
   { id: 'brecher', short: 'BRECHER', name: 'BRECHER', desc: '4 STEINE PRO WOCHE ZERSCHLAGEN' },
   { id: 'tempo', short: 'TEMPO', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
   { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
-  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+5 ROAD RAGE' },
+  { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' },
   { id: 'haenger', short: 'KORN', name: 'KORNHÄNGER', desc: '+1 HÄNGER, JEDER FASST MEHR' },
   { id: 'ballen', short: 'BALLEN', name: 'BALLENHÄNGER', desc: '+1 BALLENHÄNGER (4 BALLEN)' },
   { id: 'feld', short: 'FELD', name: 'FELDGRÖSSE', desc: 'GRÖSSERES FELD' }
@@ -87,10 +87,10 @@ try {
 } catch (e) {}
 const newGame = () => ({ week: 1, money: 0, up: defUp(), stones: [], finaleDone: false });
 const speedMul = () => 0.7 + 0.2 * save.up.tempo;
-// Woche 1–4 alles schön, 5–7 wird es komisch, 8–10 komplette Apokalypse
-const APOC = [0, 0, 0, 0, 0, 0.3, 0.45, 0.6, 0.85, 0.95, 1];
+// Woche 1–2 alles ruhig, 3–4 kippt es, ab Woche 5 volle Apokalypse
+const APOC = [0, 0, 0, 0.45, 0.65, 0.8, 0.88, 0.94, 0.97, 1, 1];
 const apoc = () => APOC[Math.min(10, save.week || 1)] || 0;
-const apocStage = () => (save.week || 1) >= 8 ? 2 : (save.week || 1) >= 5 ? 1 : 0;
+const apocStage = () => (save.week || 1) >= 5 ? 2 : (save.week || 1) >= 3 ? 1 : 0;
 const mixHex = (a, b, k) => { const A = hex(a), B = hex(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
 const ZSKIN = ['#8aa070', '#7a9468', '#9aa878'], ZCLOTH = ['#4a5a7a', '#6a5a4a', '#5a4a5a', '#4a6a4a', '#7a6a5a'];
 const tankMax = () => 100 * Math.pow(2, save.up.tank);       // 100, 200, 400, 800, 1600
@@ -115,7 +115,7 @@ const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
 const DMG_MAX = 6;
 const truckHH = o => o.semi ? 35 : 23;   // halbe Länge des LKW (Sattelzug länger)
 const hitDamage = o => o && o.truck ? 3 : o && (o.type === 'car' || o.type === 'wreck') ? 2 : 1;
-const rageMax = () => 10 + 5 * save.up.panzer;
+const rageMax = () => 10 + 10 * save.up.panzer;
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
 const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
 const baleEur = () => BALE_BONUS;
@@ -1098,7 +1098,7 @@ function endDay(reason) {
 }
 function startWeek() { newWeek(); save.bought = []; setupDay(0); }
 function goMenu() { demoWeek(); drawField(); placeVehicle('combine', false); state = 'menu'; playMusic('title'); }
-// Eigene Musikstücke je Spielphase und Abschnitt (1 = Woche 1–4, 2 = Woche 5–7, 3 = Woche 8–10).
+// Eigene Musikstücke je Spielphase und Abschnitt (1 = Woche 1–2, 2 = Woche 3–4, 3 = ab Woche 5).
 // Fehlt ein Stück, läuft die eingebaute Musik.
 // Feldarbeit (Pflügen, Säen, Ernten, Pressen) teilt sich ein Stück je Abschnitt.
 function musicFile(name, stage) {
@@ -1627,7 +1627,7 @@ function spawnFieldZombie() {
 function updateFieldZombies(dt) {
   const st = apocStage(), Z = wk.zombies || (wk.zombies = []);
   if (st && cb.started && !cb.home && !cb.autoHome) {
-    const maxN = st === 1 ? 2 : 6, rate = st === 1 ? 1 / 14 : 1 / 4.5;
+    const maxN = st === 1 ? 3 : 8, rate = st === 1 ? 1 / 10 : 1 / 3.5;
     if (Z.length < maxN && Math.random() < dt * rate) spawnFieldZombie();
   }
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
@@ -1937,17 +1937,40 @@ function updateDrive(dt) {
         phase: 'wait', trig: trig - k * 8, stopX: x0 + rnd(-RW * 0.3, RW * 0.3), pause: z ? 0.2 : rnd(0.5, 1.1), spd: rnd(42, 56) * (z ? 1.35 : 1), z }); }
     }
     if (city && (drv.nPed -= step) <= 0) {
-      drv.nPed = rnd(60, 120) / diff;
+      drv.nPed = rnd(60, 120) / diff * (1 - 0.55 * apoc());
       const fromL = Math.random() < 0.5, z = Math.random() < apoc() * 0.9;   // langsame Passanten werden zu schnelleren Zombies
       drv.obs.push({ type: 'ped', x: fromL ? L - 12 : Rr + 12, wy: ahead + rnd(0, 60), s: 0, vx: (fromL ? 1 : -1) * (z ? rnd(26, 40) : rnd(14, 24)), col: z ? pick(ZCLOTH) : pick(SHIRTS), dir: fromL ? 1 : -1, z, sd: (Math.random() * 99) | 0 });
     }
-    // Radfahrer in der Stadt: fahren völlig verrückt – Straße, Zebrastreifen, Gehweg, zwischen Autos, auch mal gegen den Verkehr
-    if (city && (drv.nCyc -= step) <= 0) {
-      drv.nCyc = rnd(180, 380) / diff;
-      const up = Math.random() < 0.6;
-      drv.obs.push({ type: 'cyclist', x: rnd(L - 10, Rr + 10), wy: up ? drv.dist - (LH - PY()) - 20 : ahead + rnd(0, 40), s: up ? drv.v * rnd(1.1, 1.5) : -rnd(20, 45), vx: rnd(-30, 30), turnT: rnd(0.3, 1), col: pick(CAR_COLS), jc: pick(SHIRTS), dir: up ? 1 : -1 });
+    // Zombie-Horden: ab Woche 3 torkeln Gruppen über die Straße, ab Woche 5 richtig viele
+    if (apocStage() && ahead > RE + 20 && (drv.nHorde = (drv.nHorde ?? rnd(80, 200)) - step) <= 0) {
+      const st2 = apocStage() === 2;
+      drv.nHorde = st2 ? rnd(150, 300) : rnd(420, 700);
+      const n = st2 ? 4 + ((Math.random() * 6) | 0) : 2 + ((Math.random() * 3) | 0), wy0 = ahead + rnd(10, 40);
+      for (let k = 0; k < n; k++) {
+        const edge = Math.random() < 0.5, fromL = Math.random() < 0.5;
+        drv.obs.push({ type: 'ped', x: edge ? (fromL ? L - 10 : Rr + 10) : rnd(L + 8, Rr - 8), wy: wy0 + rnd(-10, 60), s: 0, vx: edge ? (fromL ? 1 : -1) * rnd(20, 34) : rnd(-12, 12),
+          col: pick(ZCLOTH), dir: fromL ? 1 : -1, z: true, sd: (Math.random() * 99) | 0 });
+      }
+      if (Math.random() < 0.6) Snd.groan();
     }
-    // ab Woche 5: Auto- und LKW-Wracks stehen auf der Straße
+    // Radfahrer in der Stadt: fahren am Fahrbahnrand oder auf dem Gehweg, wechseln ab und zu, auch mal gegen den Verkehr
+    if (city && (drv.nCyc -= step) <= 0) {
+      drv.nCyc = rnd(220, 420) / diff;
+      const opp = Math.random() < 0.35, walk = Math.random() < 0.25;
+      const ex = opp ? (walk ? L - 7 : L + 5) : (walk ? Rr + 6 : Rr - 5);
+      drv.obs.push({ type: 'cyclist', x: ex, ex, wy: ahead + rnd(0, 40), s: opp ? -rnd(25, 40) : rnd(28, 42), vx: 0, turnT: rnd(2, 5), col: pick(CAR_COLS), jc: pick(SHIRTS), dir: opp ? -1 : 1, wob: rnd(0, 6) });
+    }
+    // Rennrad-Gruppen (4–10): fahren paarweise versetzt am rechten Fahrbahnrand, langsamer als der Trecker
+    if (roadOK && (drv.nCycG = (drv.nCycG ?? rnd(500, 1100)) - step) <= 0) {
+      drv.nCycG = rnd(1300, 2400);
+      const n = 4 + ((Math.random() * 7) | 0), sp = rnd(32, 42), wy0 = ahead + 30, kit = pick(SHIRTS), bike = pick(CAR_COLS);
+      for (let k = 0; k < n; k++) {
+        const ex = Rr - (k % 2 ? 10 : 4);
+        drv.obs.push({ type: 'cyclist', grp: true, x: ex, ex, wy: wy0 + Math.floor(k / 2) * 15 + (k % 2) * 7, s: sp, vx: 0, turnT: rnd(2, 5), col: Math.random() < 0.6 ? bike : pick(CAR_COLS), jc: Math.random() < 0.7 ? kit : pick(SHIRTS), dir: 1, wob: rnd(0, 6) });
+      }
+      Snd.bikeBell && Snd.bikeBell();
+    }
+    // ab Woche 3: Auto- und LKW-Wracks stehen auf der Straße
     if (apocStage() && roadOK && (drv.nWreck -= step) <= 0) {
       drv.nWreck = (apocStage() === 2 ? rnd(380, 700) : rnd(900, 1500));
       const lane = (Math.random() * 4) | 0, truck = Math.random() < 0.3, wy = ahead + 40;
@@ -2328,18 +2351,23 @@ function runOver(o) {
   Snd.splat(); vibrate(50); shake = 0.15;
   addFloat(o.x, o.wy + 12, 'PLATSCH!', '#e04848');
 }
-// Radfahrer: wechseln ständig wild Richtung und Tempo, auch über Gehweg und gegen den Verkehr
+// Radfahrer: halten ihre Linie am Rand, wechseln ab und zu auf den Gehweg und zurück;
+// in der Apokalypse kreuzen einzelne auch mal quer über die Straße
 function cyclistAI(o, dt) {
   const { L, R: Rr } = roadGeom();
   if ((o.turnT -= dt) <= 0) {
-    o.turnT = rnd(0.25, 1.1);
-    o.vx = rnd(-55, 55);
-    if (Math.random() < 0.15) { o.s = -o.s * rnd(0.6, 1.2); o.dir = o.s > 0 ? 1 : -1; }   // plötzlich umdrehen
-    else o.s = (o.dir > 0 ? 1 : -1) * Math.abs(o.s || 40) * rnd(0.8, 1.25);
-    if (Math.random() < 0.2) Snd.bikeBell && Snd.bikeBell();
+    o.turnT = rnd(2, 5);
+    if (!o.grp) {
+      const r = Math.random();
+      if (r < 0.25) o.ex = o.dir > 0 ? (o.ex > Rr ? Rr - 5 : Rr + 6) : (o.ex < L ? L + 5 : L - 7);   // Gehweg rauf / runter
+      else if (r < 0.25 + 0.2 * apoc()) o.ex = rnd(L + 10, Rr - 10);                                // quer rüber
+      else if (o.ex > L + 6 && o.ex < Rr - 6 && Math.random() < 0.6) o.ex = o.dir > 0 ? Rr - 5 : L + 5;   // zurück an den Rand
+    }
+    if (Math.random() < 0.12) Snd.bikeBell && Snd.bikeBell();
   }
-  if (o.x < L - 12) o.vx = Math.abs(o.vx); if (o.x > Rr + 12) o.vx = -Math.abs(o.vx);
-  o.lean = clamp(o.vx / 60, -1, 1);
+  const want = o.ex + Math.sin(t * 2 + (o.wob || 0)) * 1.2;
+  o.vx = clamp((want - o.x) * 2.5, -35, 35);
+  o.lean = clamp(o.vx / 40, -1, 1);
 }
 // Radfahrer erwischt: kein Schaden, aber +3 Road Rage (nicht über das Maximum)
 function cyclistSplat(o) {
@@ -2364,7 +2392,7 @@ function driveHit(o) {
   else if (o.type === 'tree') { o.vx = 0; o.shake = 0.5; burst(o.x, scrY(o.wy), 10, ['#2f7a2a', '#4fa040', '#1e4a1a']); parts.forEach(q => { if (q.x === o.x) q.screen = true; }); }
   else if (o.type === 'hare') { o.vx = away * 90; o.s = 0; }
   else if (o.type === 'wreck') { o.vx = 0; o.shake = 0.5; }
-  else { o.vx = away * 70; addFloat(o.x, o.wy + 10, 'HEY!', '#fff'); }
+  else { o.vx = away * 70; addFloat(o.x, o.wy + 10, o.z ? 'ARGH!' : 'HEY!', o.z ? PAL.redHi : '#fff'); }
   if (drv.inv > 0) return;
   drv.inv = 1.0; shake = 0.4; Snd.crash(); vibrate(120);
   if (o.type === 'car') Snd.carHorn();
@@ -3235,8 +3263,8 @@ function drawHUD() {
     if (nSaw) drawSaw(left + 2 * (gr + ext) + 8 + 17, cy, nSaw, wk.crush || 0);
   } else if (m === 'drive') {
     hudBox(4, top, 'ear', String(Math.round(loadsSum(drv.trailers))), 'center');
-    { // Road Rage – ganz unten im Bild, groß mit großer Flamme
-      const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / (10 + 5 * MAXLV)), y = LH - safeB - H - 26, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
+    if (drv.rage > 0) { // Road Rage – ganz unten im Bild; der Balken füllt sich mit jedem Treffer, ist die Wut aufgebraucht, verschwindet er
+      const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / (10 + 10 * MAXLV)), y = LH - safeB - H - 26, f = 1 - drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       const fy0 = y + H - 40, fcx = 17;
       drawRageFlame(3, fy0, 4); drawRageFace(fcx, fy0);
       R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
@@ -3255,7 +3283,7 @@ function drawHUD() {
         }
         if (fw > 2) R(X + fw - 1, y - 1, 1, H + 1, PAL.out);
       }
-      for (let k = 1; k < mx / 5; k++) R(X + Math.round(bw * k * 5 / mx), y, 1, H, PAL.out);
+      for (let k = 1; k < mx / 10; k++) R(X + Math.round(bw * k * 10 / mx), y, 1, H, PAL.out);
     }
   }
 }
@@ -3734,7 +3762,7 @@ function drawPlaque(u, i, x, y, w, h) {
 function drawMerchantBig(mx, my) {
   mx = Math.round(mx); my = Math.round(my);
   const S = (x, y, w, h, c) => R(mx + x * 2, my + y * 2, w * 2, h * 2, c);
-  const zk = clamp(((save.week || 1) - 4) / 6, 0, 1);   // Woche 5: ein bisschen blass … Woche 10: verfault
+  const zk = clamp(((save.week || 1) - 2) / 5, 0, 1);   // Woche 3: ein bisschen blass … ab Woche 7 verfault
   const skin = mixHex(PAL.skin, '#7a9a60', Math.min(1, zk * 1.2)), skinHi = mixHex('#f8d8b0', '#9ab080', Math.min(1, zk * 1.2)), shirt = mixHex('#f0f0e0', '#a8a090', zk), apron = mixHex('#3a8a4a', '#3a4a30', zk);
   const happy = ui.flash && ui.flash.ok && t - ui.flash.t < 0.8;
   const wave = Math.round(Math.sin(t * 3) * 1.5);
