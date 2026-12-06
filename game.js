@@ -92,6 +92,8 @@ const APOC = [0, 0, 0, 0.45, 0.65, 0.8, 0.88, 0.94, 0.97, 1, 1];
 const apoc = () => APOC[Math.min(10, save.week || 1)] || 0;
 // Liefer-Gefahr steigt jede Woche gleichmäßig: Woche 3 ≈ 0.13, Woche 6 = 0.5, Woche 10 = 1
 const horde = () => clamp(((save.week || 1) - 2) / 8, 0, 1);
+// weniger Zombies in der Übergangszeit: Woche 3–7 gedrosselt, ab Woche 8 volle Menge
+const zEase = () => [1, 1, 1, 0.5, 0.55, 0.6, 0.7, 0.85][save.week || 1] ?? 1;
 const apocStage = () => (save.week || 1) >= 5 ? 2 : (save.week || 1) >= 3 ? 1 : 0;
 const mixHex = (a, b, k) => { const A = hex(a), B = hex(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
 const ZSKIN = ['#8aa070', '#7a9468', '#9aa878'], ZCLOTH = ['#4a5a7a', '#6a5a4a', '#5a4a5a', '#4a6a4a', '#7a6a5a'];
@@ -124,7 +126,7 @@ const softTarget = o => o.type === 'ped' || o.type === 'hare' || o.type === 'dee
 // Wecker: ohne Upgrade geht der Tag erst mittags los, auf voller Stufe um 5 Uhr
 const startHour = () => [12, 10, 8, 6, 5][save.up.wecker] || 12;
 const baleEur = () => BALE_BONUS;
-const dayLen = () => GAME_TIME * (DAY_END - startHour()) / (DAY_END - DAY_START);       // Road Rage: so viele Sachen darf man plattfahren
+const dayLen = () => GAME_TIME * (DAY_END - startHour()) / (DAY_END - DAY_START) * (mode() === 'plow' ? 0.85 : 1);   // Pflügen: Tag etwas kürzer       // Road Rage: so viele Sachen darf man plattfahren
 
 // ---------- 16-Bit-Palette ----------
 const PAL = {
@@ -1198,7 +1200,7 @@ function setupDay(i) {
   else if (m === 'bale') {
     drawField(); placeVehicle('loader', true); cb.carry = false;
     buildSowPath(laneGap(), false, true); const p0 = sowPos(0);
-    Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / baleTime(), odo: 0, home: null, made: 0, gore: 0 });
+    Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: Math.min(150, sow.len / baleTime()), odo: 0, home: null, made: 0, gore: 0 });
     wk.baleEnd = null; wk.baleFull = false; wk.bales = []; wk.balesDelivered = 0; baler.parked = false;
     trailers = Array.from({ length: 1 + (save.up.ballen || 0) }, (_, k) => ({ x: TRAIN_X, y: trainY(k), fill: 0, head: k === 0, bales: 0 }));
     preloadSets('loader');
@@ -1440,7 +1442,7 @@ function updateField(dt, playing) {
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
   // zurück in der Scheune: Tag ist schnell vorbei
   if (playing && cb.started && !cb.home && cb.y > BARN.top + 30 && Math.abs(cb.x - BARN.x) < BARN.w / 2) { cb.home = { t: 0, p0: dayPlay() }; cb.moving = false; Snd.engineOff(); }
-  if (cb.home && playing) { cb.home.t += dt; if (cb.home.t >= 2) { endDay(mode() === 'plow' && wk.plowAll ? 'done' : 'home'); return; } }
+  if (cb.home && playing) { cb.home.t += dt; if (cb.home.t >= 0.8) { endDay(mode() === 'plow' && wk.plowAll ? 'done' : 'home'); return; } }
   if (playing && !cb.started && cb.y < BARN.top - 20) {
     cb.started = true; Snd.rooster();
     addFloat(cb.x, cb.y - 36, 'GUTEN MORGEN!', PAL.y1);
@@ -1450,7 +1452,7 @@ function updateField(dt, playing) {
   else if (cb.kind === 'loader') { if (loaderWork(fx, fy, playing)) return; }
   else harvestWork(dt, fx, fy, rx, ry, playing);
   if (!playing || !cb.started) return;
-  if (wk.fastFrom) time -= Math.max(dt, wk.fastFrom / 2 * dt); else time -= dt;
+  if (wk.fastFrom) time -= Math.max(dt, wk.fastFrom / 0.6 * dt); else time -= dt;   // Rest des Tages in gut einer halben Sekunde
   const sec = Math.ceil(time);
   if (sec <= 5 && sec > 0 && sec !== lastSec) Snd.tick(sec === 1);
   lastSec = sec;
@@ -1776,7 +1778,7 @@ function spawnFieldZombie() {
 function updateFieldZombies(dt) {
   const st = apocStage(), Z = wk.zombies || (wk.zombies = []);
   if (st && cb.started && !cb.home && !cb.autoHome) {
-    const maxN = st === 1 ? 3 : 8, rate = st === 1 ? 1 / 10 : 1 / 3.5;
+    const w = save.week || 1, maxN = [0, 0, 0, 2, 2, 4, 5, 6][w] ?? 8, rate = 1 / ([0, 0, 0, 16, 13, 8, 6.5, 5][w] ?? 3.5);   // Woche 3–7 deutlich weniger, ab 8 wie gehabt
     if (Z.length < maxN && Math.random() < dt * rate) spawnFieldZombie();
   }
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
@@ -1875,7 +1877,7 @@ function updateSow(dt) {
   if (sow.leave) {
     const L = sow.leave; L.t += dt;
     // erst in der Scheune wird die Zeit vorgespult
-    if (L.inBarn) { L.inBarn.t += dt; if (L.inBarn.t >= 2) endDay(L.reason); return; }
+    if (L.inBarn) { L.inBarn.t += dt; if (L.inBarn.t >= 0.8) endDay(L.reason); return; }
     if (driveHome(L, dt, BASE_SPEED * 2.2, 5)) { Snd.engineOff(); const p0 = dayPlay(); L.inBarn = { t: 0, p0 }; return; }
     cb.x = L.x; cb.y = L.y; cb.a = L.a;
     return;
@@ -2047,7 +2049,7 @@ function updateDrive(dt) {
     if ((drv.nHare -= step) <= 0) {
       drv.nHare = rnd(150, 260) / diff * TUNE.hare;
       const n = Math.random() < 0.3 ? 2 : 1;
-      for (let k = 0; k < n; k++) { const d = Math.random() < 0.5 ? -1 : 1, z = Math.random() < apoc() * 0.85; drv.obs.push({ type: 'hare', x: rnd(L + 14, Rr - 14), wy: Math.max(SAFE_START + 40, ahead + rnd(0, 40) + k * 14), s: 0, vx: 0, hx: d * rnd(48, 72) * (z ? 1.4 : 1), hs: rnd(-60, 25), dir: d, ph: rnd(0, 0.7), z }); }
+      for (let k = 0; k < n; k++) { const d = Math.random() < 0.5 ? -1 : 1, z = Math.random() < apoc() * 0.85 * zEase(); drv.obs.push({ type: 'hare', x: rnd(L + 14, Rr - 14), wy: Math.max(SAFE_START + 40, ahead + rnd(0, 40) + k * 14), s: 0, vx: 0, hx: d * rnd(48, 72) * (z ? 1.4 : 1), hs: rnd(-60, 25), dir: d, ph: rnd(0, 0.7), z }); }
     }
   }
   const roadAhead = ahead > RE + RTAPER + 30;
@@ -2098,19 +2100,19 @@ function updateDrive(dt) {
       drv.nDeer = rnd(450, 850) / diff;
       const fromL = Math.random() < 0.5, dir = fromL ? 1 : -1, wy = ahead + rnd(30, 90), trig = rnd(185, 235);
       const herd = Math.random() < 0.35 ? 2 : 1;
-      for (let k = 0; k < herd; k++) { const z = Math.random() < apoc() * 0.85; drv.obs.push({ type: 'deer', x: (fromL ? L - 12 : Rr + 12) - dir * k * 13, wy: wy + k * rnd(-6, 6), s: 0, vx: 0, dir,
+      for (let k = 0; k < herd; k++) { const z = Math.random() < apoc() * 0.85 * zEase(); drv.obs.push({ type: 'deer', x: (fromL ? L - 12 : Rr + 12) - dir * k * 13, wy: wy + k * rnd(-6, 6), s: 0, vx: 0, dir,
         phase: 'wait', trig: trig - k * 8, stopX: x0 + rnd(-RW * 0.3, RW * 0.3), pause: z ? 0.2 : rnd(0.5, 1.1), spd: rnd(42, 56) * (z ? 1.35 : 1), z }); }
     }
     if (city && (drv.nPed -= step) <= 0) {
       drv.nPed = rnd(60, 120) / diff * (1 - 0.55 * horde()) * TUNE.ped;
-      const fromL = Math.random() < 0.5, z = Math.random() < apoc() * 0.9;   // langsame Passanten werden zu schnelleren Zombies
+      const fromL = Math.random() < 0.5, z = Math.random() < apoc() * 0.9 * zEase();   // langsame Passanten werden zu schnelleren Zombies
       drv.obs.push({ type: 'ped', x: fromL ? L - 12 : Rr + 12, wy: ahead + rnd(0, 60), s: 0, vx: (fromL ? 1 : -1) * (z ? rnd(26, 40) : rnd(14, 24)), col: z ? pick(ZCLOTH) : pick(SHIRTS), dir: fromL ? 1 : -1, z, sd: (Math.random() * 99) | 0 });
     }
     // Zombie-Horden: ab Woche 3 torkeln Gruppen über die Straße, ab Woche 5 richtig viele
     if (apocStage() && ahead > RE + 20 && (drv.nHorde = (drv.nHorde ?? rnd(80, 200)) - step) <= 0) {
       const hz = horde();   // Woche 3: vereinzelt 1–2 … Woche 10: alle paar Sekunden 4–9
-      drv.nHorde = rnd(800 - 650 * hz, 1100 - 800 * hz) * TUNE.hordeGap;
-      const n = Math.max(1, Math.round((1 + Math.round(hz * 3) + ((Math.random() * (2 + hz * 4)) | 0)) * TUNE.hordeN)), wy0 = ahead + rnd(10, 40);
+      drv.nHorde = rnd(800 - 650 * hz, 1100 - 800 * hz) * TUNE.hordeGap / zEase();
+      const n = Math.max(1, Math.round((1 + Math.round(hz * 3) + ((Math.random() * (2 + hz * 4)) | 0)) * TUNE.hordeN * zEase())), wy0 = ahead + rnd(10, 40);
       for (let k = 0; k < n; k++) {
         const edge = Math.random() < 0.5, fromL = Math.random() < 0.5;
         drv.obs.push({ type: 'ped', x: edge ? (fromL ? L - 10 : Rr + 10) : rnd(L + 8, Rr - 8), wy: wy0 + rnd(-10, 60), s: 0, vx: edge ? (fromL ? 1 : -1) * rnd(20, 34) : rnd(-12, 12),
@@ -2145,12 +2147,12 @@ function updateDrive(dt) {
       drv.nZebra = rnd(320, 460);
       const zy = ahead + 80; drv.zebras.push(zy);
       const n = 2 + ((Math.random() * 3) | 0);
-      for (let k = 0; k < n; k++) { const fromL = Math.random() < 0.5, z = Math.random() < apoc() * 0.9; drv.obs.push({ type: 'ped', x: (fromL ? L - 12 : Rr + 12) + (fromL ? -1 : 1) * k * 10, wy: zy + rnd(-4, 4), s: 0, vx: (fromL ? 1 : -1) * (z ? rnd(26, 40) : rnd(14, 22)), col: z ? pick(ZCLOTH) : pick(SHIRTS), dir: fromL ? 1 : -1, z, sd: (Math.random() * 99) | 0 }); }
+      for (let k = 0; k < n; k++) { const fromL = Math.random() < 0.5, z = Math.random() < apoc() * 0.9 * zEase(); drv.obs.push({ type: 'ped', x: (fromL ? L - 12 : Rr + 12) + (fromL ? -1 : 1) * k * 10, wy: zy + rnd(-4, 4), s: 0, vx: (fromL ? 1 : -1) * (z ? rnd(26, 40) : rnd(14, 22)), col: z ? pick(ZCLOTH) : pick(SHIRTS), dir: fromL ? 1 : -1, z, sd: (Math.random() * 99) | 0 }); }
     }
     if (city && (drv.nWalk -= step) <= 0) {   // Fußgänger auf dem Gehweg (Deko)
       drv.nWalk = rnd(30, 70);
       const left = Math.random() < 0.5;
-      const z = Math.random() < apoc() * 0.8;
+      const z = Math.random() < apoc() * 0.8 * zEase();
       drv.obs.push({ type: 'walker', x: left ? L - 7 : Rr + 6, wy: ahead, s: z ? rnd(-22, 22) : rnd(-12, 12), vx: 0, col: z ? pick(ZCLOTH) : pick(SHIRTS), dir: 1, z, sd: (Math.random() * 99) | 0 });
     }
   }
@@ -2997,10 +2999,10 @@ function dayPlay() {
   const m = mode();
   if (state === 'intro') return m === 'drive' ? 0.02 : 0;
   if (m === 'sow') { const L = sow.leave; if (!L) return clamp(sow.d / (sow.len || 1), 0, 1) * 0.8;
-    if (L.inBarn) return L.inBarn.p0 + (1 - L.inBarn.p0) * Math.min(1, L.inBarn.t / 1.8);
+    if (L.inBarn) return L.inBarn.p0 + (1 - L.inBarn.p0) * Math.min(1, L.inBarn.t / 0.6);
     return L.p0 + (0.96 - L.p0) * (1 - Math.exp(-L.t / 5)); }   // Heimfahrt: Zeit läuft weiter, Vorspulen erst in der Scheune
   if (m === 'drive') return drv.turn ? drv.turn.p0 + (1 - drv.turn.p0) * Math.min(1, drv.turn.t / 2) : (drv.outro ? 13 / 16 + 3 / 16 * clamp((drv.dist - drv.D) / FAB_OFF, 0, 1) : clamp(drv.dist / drv.D, 0, 1) * 13 / 16);
-  if (cb.home && (m === 'plow' || m === 'harvest' || m === 'bale')) return cb.home.p0 + (1 - cb.home.p0) * Math.min(1, cb.home.t / 1.8);
+  if (cb.home && (m === 'plow' || m === 'harvest' || m === 'bale')) return cb.home.p0 + (1 - cb.home.p0) * Math.min(1, cb.home.t / 0.6);
   if (m === 'plow' || m === 'harvest' || m === 'bale') return clamp(1 - time / dayLen(), 0, 1);
   return 0.4;
 }
