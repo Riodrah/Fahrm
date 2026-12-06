@@ -2989,7 +2989,7 @@ function apocAmbience(dt) {
   // Hupen: Woche 1 selten, am Ende Dauerhupen
   if (Math.random() < dt * (0.12 + 3.2 * hz * hz + 0.9 * hz)) {
     const cs = drv.obs.filter(o => isCar(o) && !o.crump && !o.bike && Math.abs(o.wy - drv.dist) < 260);
-    if (cs.length) { const c = pick(cs), long = Math.random() < 0.25 + 0.4 * hz; Snd.carHorn(c.truck ? rnd(0.5, 0.62) : rnd(0.85, 1.25), long ? rnd(0.45, 0.9) : rnd(0.12, 0.22), 0.05 + 0.04 * Math.random()); c.flash = Math.max(c.flash || 0, 0.3); }
+    if (cs.length) { const c = pick(cs), long = Math.random() < 0.25 + 0.4 * hz; Snd.carHorn(c.truck ? rnd(0.5, 0.62) : rnd(0.85, 1.25), long ? rnd(0.45, 0.9) : rnd(0.12, 0.22), 0.05 + 0.04 * Math.random()); }
   }
   // Explosionen: ab Woche 3, immer häufiger
   drv.booms ??= []; drv.fires ??= [];
