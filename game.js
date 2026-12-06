@@ -1087,7 +1087,8 @@ function goMenu() { demoWeek(); drawField(); placeVehicle('combine', false); sta
 // Fehlt ein Stück, läuft die eingebaute Musik.
 const MUSIC_FILES = {
   'drive-1': 'music/drive-1.mp3',
-  'drive-2': 'music/drive-2.mp3'
+  'drive-2': 'music/drive-2.mp3',
+  'drive-3': 'music/drive-3.mp3'
 };
 const StageMusic = (() => {
   let el = null, cur = '';
