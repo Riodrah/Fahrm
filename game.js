@@ -2140,6 +2140,12 @@ function updateDrive(dt) {
       { const n = 2 + ((Math.random() * 3) | 0), sp = opp ? -rnd(25, 40) : rnd(28, 42), wy0 = ahead + rnd(0, 40);   // nie allein: 2–4 hintereinander
         for (let k = 0; k < n; k++) drv.obs.push({ type: 'cyclist', x: ex, ex, wy: wy0 + k * rnd(13, 18), s: sp + rnd(-2, 2), vx: 0, turnT: rnd(2, 5) + k, col: pick(CAR_COLS), jc: pick(SHIRTS), dir: opp ? -1 : 1, wob: rnd(0, 6) }); }
     }
+    // einzelne Radfahrer, die schräg quer über die Straße ziehen (Stadt und Landstraße)
+    if (roadOK && (drv.nCycX = (drv.nCycX ?? rnd(200, 500)) - step) <= 0) {
+      drv.nCycX = rnd(380, 720);
+      const d = Math.random() < 0.5 ? 1 : -1;
+      drv.obs.push({ type: 'cyclist', cross: d, x: d > 0 ? L - 16 : Rr + 16, wy: ahead + rnd(10, 60), s: rnd(-8, 22), vx: d * rnd(26, 40), col: pick(CAR_COLS), jc: pick(SHIRTS), dir: 1, wob: 0 });
+    }
     // Landstraße: kleine Grüppchen (2–4) am Fahrbahnrand, manchmal im Gegenverkehr
     if (!city && roadOK && (drv.nCycL = (drv.nCycL ?? rnd(150, 400)) - step) <= 0) {
       drv.nCycL = rnd(420, 800);
@@ -2170,6 +2176,7 @@ function updateDrive(dt) {
     if (city && (drv.nZebra -= step) <= 0) {
       drv.nZebra = rnd(320, 460);
       const zy = ahead + 80; drv.zebras.push(zy);
+      if (Math.random() < 0.6) { const d = Math.random() < 0.5 ? 1 : -1; drv.obs.push({ type: 'cyclist', cross: d, x: d > 0 ? L - 16 : Rr + 16, wy: zy + rnd(-3, 3), s: 0, vx: d * rnd(30, 44), col: pick(CAR_COLS), jc: pick(SHIRTS), dir: 1, wob: 0 }); }   // Radfahrer quert auf dem Zebrastreifen
       const n = 2 + ((Math.random() * 3) | 0);
       for (let k = 0; k < n; k++) { const fromL = Math.random() < 0.5, z = Math.random() < apoc() * 0.9 * zEase(); drv.obs.push({ type: 'ped', x: (fromL ? L - 12 : Rr + 12) + (fromL ? -1 : 1) * k * 10, wy: zy + rnd(-4, 4), s: 0, vx: (fromL ? 1 : -1) * (z ? rnd(26, 40) : rnd(14, 22)), col: z ? pick(ZCLOTH) : pick(SHIRTS), dir: fromL ? 1 : -1, z, sd: (Math.random() * 99) | 0 }); }
     }
@@ -2484,8 +2491,8 @@ function carAI(c, dt) {
 }
 // Radfahrer von oben: Rad, Fahrer mit Shirt, neigt sich in die Lenkrichtung
 function drawCyclist(o, sy) {
-  if (o.exit && Math.abs(o.exitAng) > 0.7) {   // biegt ab: von der Seite
-    const x = Math.round(o.x), y = Math.round(sy), d = o.exit;
+  if ((o.exit && Math.abs(o.exitAng) > 0.7) || o.cross) {   // biegt ab oder quert: von der Seite
+    const x = Math.round(o.x), y = Math.round(sy), d = o.cross || o.exit;
     R(x - 5, y + 1, 11, 2, 'rgba(0,0,0,0.25)');
     R(x - 6, y - 1, 3, 2, PAL.out); R(x + 3, y - 1, 3, 2, PAL.out); R(x - 4, y, 8, 1, o.col);
     R(x - 2, y - 3, 4, 3, PAL.out); R(x - 1, y - 2, 2, 2, o.jc);
@@ -2935,14 +2942,20 @@ function runOver(o) {
 // Radfahrer: halten ihre Linie am Rand, wechseln ab und zu auf den Gehweg und zurück;
 // in der Apokalypse kreuzen einzelne auch mal quer über die Straße
 function cyclistAI(o, dt) {
+  if (o.cross) { o.lean = 0; return; }   // Querfahrer: fährt einfach stur rüber
   const { L, R: Rr } = roadGeom();
   if ((o.turnT -= dt) <= 0) {
     o.turnT = rnd(2, 5);
     if (!o.grp) {
       const r = Math.random();
       if (r < 0.25) o.ex = o.dir > 0 ? (o.ex > Rr ? Rr - 5 : Rr + 6) : (o.ex < L ? L + 5 : L - 7);   // Gehweg rauf / runter
-      else if (r < 0.25 + 0.2 * apoc()) o.ex = rnd(L + 10, Rr - 10);                                // quer rüber
+      else if (r < 0.35 + 0.2 * apoc()) o.ex = rnd(L + 10, Rr - 10);                                // quer rüber
       else if (o.ex > L + 6 && o.ex < Rr - 6 && Math.random() < 0.6) o.ex = o.dir > 0 ? Rr - 5 : L + 5;   // zurück an den Rand
+    }
+    if (o.grp) {   // auch Gruppenfahrer ziehen manchmal quer über die Spuren und kommen später zurück
+      o.home ??= o.ex;
+      if (o.ex !== o.home) { if (Math.random() < 0.6) o.ex = o.home; }
+      else if (Math.random() < 0.14) o.ex = Math.random() < 0.5 ? rnd(L + 10, Rr - 10) : (o.home > (L + Rr) / 2 ? L + 6 : Rr - 6);
     }
     if (Math.random() < 0.12) Snd.bikeBell && Snd.bikeBell();
   }
