@@ -3906,11 +3906,11 @@ function drawIntro() {
   let y = Math.round(LH / 2 - 9 * sc / 2) - 14;
   const fit = (str, mx) => Math.max(1, Math.min(mx, Math.floor((LW - 24) / titleUnits(str))));   // alles in der Titel-Schrift, passend zur Breite
   const wk = 'WOCHE ' + save.week, sw = fit(wk, 3);
-  drawGameTitle(LW / 2, Math.max(safeT + 8, y - 44 - 9 * sw), sw, wk);
+  drawGameTitle(LW / 2, Math.max(safeT + 8, y - 70 - 9 * sw), sw, wk);
   const pop = Math.min(1, (t - introAt) / 0.25), sk = fit(d.k, sc);
   const s2 = Math.max(2, Math.round(sk * (0.6 + 0.4 * pop)));
   drawGameTitle(LW / 2, y + Math.round((sk - s2) * 4.5) + Math.round(Math.sin(t * 2.5) * 3), s2, d.k);   // schwebt wie der Titel
-  y += 9 * sk + 72;  // Name deutlich unter den großen Buchstaben
+  y += 9 * sk + 100;  // Name deutlich unter den großen Buchstaben
   drawGameTitle(LW / 2, y, fit(d.name, 3), d.name);
 }
 function summaryLines() {
