@@ -250,7 +250,7 @@ function drawGameTitle(cx, y, sc) {
 const UI_GREEN = ['#2f7034', '#28622c', '#215425', '#1a461e'],
   UI_ORANGE = ['#b0641e', '#9c5618', '#884a14', '#743e10'],
   UI_RED = ['#7a1810', '#68140c', '#561008', '#460c06'];
-let uiBandsWk = -1, uiBandsC = UI_GREEN;
+let uiBandsWk = -1, uiBandsC = UI_GREEN, uiForceRed = false;   // uiForceRed: im Hauptmenü alles dunkelrot
 function uiBands() {
   const wkN = Math.min(10, Math.max(1, save.week || 1));
   if (wkN !== uiBandsWk) {
@@ -263,7 +263,7 @@ function uiBands() {
 function panel(x, y, w, h, bandsIn) {
   x = Math.round(x); y = Math.round(y);
   R(x - 1, y - 1, w + 2, h + 2, PAL.out); R(x, y, w, h, PAL.white);
-  const bands = bandsIn || uiBands();
+  const bands = bandsIn || (uiForceRed ? UI_RED : uiBands());
   for (let i = 0; i < 4; i++) {
     const y0 = y + 2 + Math.floor((h - 4) * i / 4), y1 = y + 2 + Math.floor((h - 4) * (i + 1) / 4);
     R(x + 2, y0, w - 4, y1 - y0, bands[i]);
@@ -3675,6 +3675,10 @@ function drawMenuBg() {
   return true;
 }
 function drawMenu() {
+  uiForceRed = true;
+  try { drawMenuInner(); } finally { uiForceRed = false; }
+}
+function drawMenuInner() {
   R(0, 0, LW, LH, MENU_IMG.naturalWidth ? 'rgba(10,4,2,0.25)' : 'rgba(8,16,4,0.45)');
   const compact = LH < 320;
   const sc = Math.max(2, Math.min(compact ? 4 : 5, Math.floor((LW - 14) / 66)));
@@ -3682,15 +3686,15 @@ function drawMenu() {
   drawGameTitle(LW / 2, y + Math.round(Math.sin(t * 2.5) * 2), sc);
   y += 7 * sc + (compact ? 14 : 30);
   const hs = getHigh(), pw = Math.min(LW - 12, 150), ph = hs ? 43 : 31;
-  { const bh0 = 28, by0 = LH - safeB - bh0 - 8, above = App.offer ? by0 - bh0 - 8 : by0; y = Math.max(y, above - 10 - ph); }   // unten über den Knöpfen
-  panel((LW - pw) / 2, y, pw, ph, UI_RED);   // im Hauptmenü immer dunkelrot
+  { const bh0 = 34, by0 = LH - safeB - bh0 - 8, above = App.offer ? by0 - bh0 - 8 : by0; y = Math.max(y, above - 10 - ph); }   // unten über den Knöpfen
+  panel((LW - pw) / 2, y, pw, ph);
   { const r = save.resume, d = r && r.week === save.week && r.idx > 0 ? ' - ' + DAYS[r.idx].k : '';
     drawText('WOCHE ' + save.week + d, LW / 2, y + 6, 1, '#fff', PAL.out, 'center'); }
   drawText('KONTO: ' + save.money + ' €', LW / 2, y + 18, 1, PAL.y1, PAL.out, 'center');
   if (hs) drawText('HIGHSCORE: ' + hs + ' €', LW / 2, y + 30, 1, '#9fe08a', PAL.out, 'center');
   y += ph + 16;
   // unten nebeneinander: NEUES SPIEL + Lautstärke, groß
-  const bh = 28, by = LH - safeB - bh - 8, gap = 5, showReset = save.week > 1 || save.money > 0;
+  const bh = 34, by = LH - safeB - bh - 8, gap = 5, showReset = save.week > 1 || save.money > 0;
   const rl = ui.resetArmed ? 'SICHER?' : 'NEUES SPIEL', rw = showReset ? textW(rl, 2) + 12 : 0, sw = bh + 2;
   const x0 = Math.round((LW - (rw + (showReset ? gap : 0) + sw * 2 + gap)) / 2), xs = x0 + rw + (showReset ? gap : 0);
   ui.reset = showReset ? bigButton(rl, x0, by, bh, ui.resetArmed ? PAL.redHi : '#ddd') : null;
