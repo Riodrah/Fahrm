@@ -250,7 +250,6 @@ const TFONT = {
   O: ['.####.', '######', '##..##', '##..##', '##..##', '##..##', '##..##', '######', '.####.'],
   N: ['##..##', '###.##', '######', '######', '##.###', '##..##', '##..##', '##..##', '#....#']
 };
-const TITLE_F_WHITE = ['#ffffff', '#ffffff', '#f8f8f4', '#eeeee8', '#e2e2dc', '#d4d4ce', '#c6c6c0', '#b2b2ac', '#9a9a94'];   // das F weiß
 const TITLE_FIRE = ['#fffbe0', '#ffec90', '#ffcc48', '#ffa024', '#ff7414', '#f04a10', '#d02a0e', '#a8160a', '#780c06'];
 let TMASK = null;
 function titleMask() {
@@ -282,7 +281,7 @@ function drawGameTitle(cx, y, sc) {
   // Fläche mit Feuerverlauf, Glanzkante oben/links, Schatten rechts
   const e = Math.max(1, sc >> 1);
   for (const [ux, uy] of M.px) {
-    P(ux, uy, ux < TFONT.F[0].length ? TITLE_F_WHITE[uy] : TITLE_FIRE[uy]);
+    P(ux, uy, TITLE_FIRE[uy]);
     const X = x0 + ux * sc, Y = y + uy * sc;
     if (!M.has(ux, uy - 1)) R(X, Y, sc, e, 'rgba(255,255,235,0.55)');
     if (!M.has(ux - 1, uy)) R(X, Y, e, sc, 'rgba(255,255,220,0.3)');
