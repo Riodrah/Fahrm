@@ -93,7 +93,7 @@ const apoc = () => APOC[Math.min(10, save.week || 1)] || 0;
 // Liefer-Gefahr steigt jede Woche gleichmäßig: Woche 3 ≈ 0.13, Woche 6 = 0.5, Woche 10 = 1
 const horde = () => clamp(((save.week || 1) - 2) / 8, 0, 1);
 // weniger Zombies in der Übergangszeit: Woche 3–7 gedrosselt, ab Woche 8 volle Menge
-const zEase = () => [1, 1, 1, 0.5, 0.55, 0.6, 0.7, 0.85][save.week || 1] ?? 1;
+const zEase = () => [1, 1, 1, 0.9, 0.95, 1, 1, 1][save.week || 1] ?? 1;
 const apocStage = () => (save.week || 1) >= 5 ? 2 : (save.week || 1) >= 3 ? 1 : 0;
 const mixHex = (a, b, k) => { const A = hex(a), B = hex(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
 const ZSKIN = ['#8aa070', '#7a9468', '#9aa878'], ZCLOTH = ['#4a5a7a', '#6a5a4a', '#5a4a5a', '#4a6a4a', '#7a6a5a'];
@@ -1779,7 +1779,7 @@ function spawnFieldZombie() {
 function updateFieldZombies(dt) {
   const st = apocStage(), Z = wk.zombies || (wk.zombies = []);
   if (st && cb.started && !cb.home && !cb.autoHome) {
-    const w = save.week || 1, maxN = [0, 0, 0, 2, 2, 4, 5, 6][w] ?? 8, rate = 1 / ([0, 0, 0, 16, 13, 8, 6.5, 5][w] ?? 3.5);   // Woche 3–7 deutlich weniger, ab 8 wie gehabt
+    const w = save.week || 1, maxN = [0, 0, 0, 4, 5, 6, 7, 8][w] ?? 8, rate = 1 / ([0, 0, 0, 9, 7.5, 6, 5, 4.2][w] ?? 3.5);   // ab Woche 3 schon ordentlich Zombies
     if (Z.length < maxN && Math.random() < dt * rate) spawnFieldZombie();
   }
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
@@ -2134,6 +2134,15 @@ function updateDrive(dt) {
       const opp = Math.random() < 0.35, walk = Math.random() < 0.25;
       const ex = opp ? (walk ? L - 7 : L + 5) : (walk ? Rr + 6 : Rr - 5);
       drv.obs.push({ type: 'cyclist', x: ex, ex, wy: ahead + rnd(0, 40), s: opp ? -rnd(25, 40) : rnd(28, 42), vx: 0, turnT: rnd(2, 5), col: pick(CAR_COLS), jc: pick(SHIRTS), dir: opp ? -1 : 1, wob: rnd(0, 6) });
+    }
+    // Landstraße: vereinzelte Radfahrer oder kleine Grüppchen (1–3) am Fahrbahnrand, manchmal im Gegenverkehr
+    if (!city && roadOK && (drv.nCycL = (drv.nCycL ?? rnd(150, 400)) - step) <= 0) {
+      drv.nCycL = rnd(420, 800);
+      const r = Math.random(), n = r < 0.55 ? 1 : r < 0.85 ? 2 : 3, opp = Math.random() < 0.3, sp = rnd(28, 40), wy0 = ahead + rnd(10, 40);
+      for (let k = 0; k < n; k++) {
+        const ex = opp ? L + 5 : Rr - 5;
+        drv.obs.push({ type: 'cyclist', grp: true, x: ex, ex, wy: wy0 + k * rnd(13, 18), s: opp ? -sp : sp, vx: 0, turnT: rnd(2, 5), col: pick(CAR_COLS), jc: pick(SHIRTS), dir: opp ? -1 : 1, wob: rnd(0, 6) });
+      }
     }
     // Rennrad-Gruppen (4–10): fahren paarweise versetzt am rechten Fahrbahnrand, langsamer als der Trecker
     if (roadOK && (drv.nCycG = (drv.nCycG ?? rnd(500, 1100)) - step) <= 0) {
@@ -2788,13 +2797,13 @@ function drawSplat(x, sy, sd) {
   for (let k = 0; k < 6; k++) { const a = hash(sd, k) * 6.283, d = 6 + hash(k, sd) * 5; R(Math.round(x + Math.cos(a) * d), Math.round(sy + Math.sin(a) * d * 0.7), 2, 2, k & 1 ? c1 : c2); }
   R(x - 2, sy - 2, 3, 1, c3); R(x + 2, sy + 1, 1, 1, c3);
 }
-function rageSmash(o) {
+function rageSmash(o, free) {   // free: ohne Road Rage - wird trotzdem platt gefahren, kostet aber nichts
   if (o.type === 'cargo') {   // Stamm oder Kiste wird weggeschleudert und zersplittert
-    drv.rage = Math.max(0, drv.rage - 1); o.dead = true;
+    if (!free) drv.rage = Math.max(0, drv.rage - 1); o.dead = true;
     burst(o.x, scrY(o.wy), 14, o.log ? ['#6a4020', '#8e5c30', '#e8c890'] : ['#b07a3a', '#d8a860', '#6a4020'], 60); parts.forEach(q => { if (q.x === o.x) q.screen = true; });
-    Snd.crash(); shake = 0.2; drv.rageFlash = 0.4; return;
+    Snd.crash(); shake = 0.2; if (!free) drv.rageFlash = 0.4; return;
   }
-  drv.rage = Math.max(0, drv.rage - rageCost(o)); o.dead = true; if (victim(o).kind) addGore();
+  if (!free) drv.rage = Math.max(0, drv.rage - rageCost(o)); o.dead = true; if (victim(o).kind) addGore();
   const car = o.type === 'car', tree = o.type === 'tree', sy = scrY(o.wy);
   const wreck = o.type === 'wreck';
   drv.splats.push(Object.assign({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0, car: (car && !o.bike) || wreck ? o.col : null, tree, truck: !!o.truck, semi: !!o.semi, flat: wreck }, victim(o)));
@@ -2802,7 +2811,7 @@ function rageSmash(o) {
   for (let j = 0; j < (car ? 26 : 16); j++) parts.push({ x: o.x + rnd(-4, 4), y: sy + rnd(-4, 4), vx: rnd(-60, 60), vy: rnd(-60, 60), life: rnd(0.3, 0.8), col: pick(cols), screen: true });
   if (car || wreck) { Snd.crash(); shake = 0.35; vibrate([40, 30, 60]); } else { shake = 0.15; vibrate(50); }
   Snd.splat();
-  drv.rageFlash = 0.4;
+  if (!free) drv.rageFlash = 0.4;
 }
 // Autos, LKW und Motorräder überfahren Fußgänger und Tiere, die ihnen vor die Räder laufen -> rote Pfütze
 function npcRunOver() {
@@ -2939,15 +2948,11 @@ function deerAI(o, dt) {
   else if (o.phase === 'stand' && (o.pause -= dt) <= 0) { o.phase = 'run'; o.vx = o.dir * o.spd * 1.3; }
 }
 function driveHit(o) {
-  o.hit = true; if (victim(o).kind) addGore();
-  const away = o.x < drv.px ? -1 : 1;
-  if (o.type === 'car') { o.vx = away * 60; o.spin = 0.01; o.s = o.s * 0.3; if (o.truck) { o.vx = away * 8; o.spin = 0; } }
-  else if (o.type === 'deer') { o.vx = away * 120; }
-  else if (o.type === 'tree') { o.vx = 0; o.shake = 0.5; burst(o.x, scrY(o.wy), 10, ['#2f7a2a', '#4fa040', '#1e4a1a']); parts.forEach(q => { if (q.x === o.x) q.screen = true; }); }
-  else if (o.type === 'hare') { o.vx = away * 90; o.s = 0; }
+  o.hit = true; const away = o.x < drv.px ? -1 : 1;
+  // Bäume und Wracks bleiben stehen, alles andere wird auch ohne Road Rage platt gefahren (Schaden gibt es trotzdem)
+  if (o.type === 'tree') { o.vx = 0; o.shake = 0.5; burst(o.x, scrY(o.wy), 10, ['#2f7a2a', '#4fa040', '#1e4a1a']); parts.forEach(q => { if (q.x === o.x) q.screen = true; }); }
   else if (o.type === 'wreck') { o.vx = 0; o.shake = 0.5; }
-  else if (o.type === 'cargo') { o.vx = away * 50; o.s = drv.v * 0.35; o.spinV = away * rnd(2, 4); }
-  else { o.vx = away * 70; addFloat(o.x, o.wy + 10, o.z ? 'ARGH!' : 'HEY!', o.z ? PAL.redHi : '#fff'); }
+  else rageSmash(o, true);
   if (drv.inv > 0) return;
   drv.inv = 1.0; drv.blinkK = drv.hitK ?? -1; shake = 0.4; Snd.crash(); vibrate(120);   // es blinkt nur das getroffene Teil (-1 = Trecker, sonst Hänger-Nummer)
   if (o.type === 'car') Snd.carHorn();
