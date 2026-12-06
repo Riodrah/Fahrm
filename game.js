@@ -4057,11 +4057,21 @@ function drawShop() {
   // kleiner roter Pfeil nach links: letzten Kauf rückgängig (nur Käufe dieser Woche)
   ui.undo = null;
   if ((save.bought || []).length) {
-    const ux = 8, uy = btnY + Math.round(btnH / 2), on = Math.floor(t * 2) % 2 === 0;
-    for (let k = 0; k < 8; k++) R(ux + k, uy - k * 0.9 - 1, 2, Math.round(k * 1.8) + 2, PAL.out);
-    R(ux + 7, uy - 4, 14, 8, PAL.out);
-    for (let k = 1; k < 8; k++) R(ux + k + 1, Math.round(uy - k * 0.9), 1, Math.round(k * 1.8), on ? '#ff5040' : '#d03020');
-    R(ux + 8, uy - 3, 12, 6, on ? '#ff5040' : '#d03020'); R(ux + 8, uy - 3, 12, 1, '#ff9080');
+    // runder roter Knopf mit weißem Rückgängig-Pfeil (Bogen nach rechts, Spitze zeigt nach links), pulsiert leicht
+    const S = 24, ux = 6, uy = btnY + Math.round((btnH - S) / 2), glow = 0.5 + 0.5 * Math.sin(t * 4);
+    R(ux + 2, uy + 3, S, S, 'rgba(0,0,0,0.35)');
+    R(ux + 2, uy, S - 4, S, PAL.out); R(ux, uy + 2, S, S - 4, PAL.out); R(ux + 1, uy + 1, S - 2, S - 2, PAL.out);
+    R(ux + 2, uy + 1, S - 4, S - 2, '#b02214'); R(ux + 1, uy + 2, S - 2, S - 4, '#b02214');
+    R(ux + 2, uy + 2, S - 4, 9, glow > 0.5 ? '#e0402a' : '#d03420'); R(ux + 3, uy + 2, S - 6, 2, '#ff8a70');
+    R(ux + 2, uy + S - 5, S - 4, 3, '#7a1008');
+    const cx = ux + 13, cy = uy + 12, rr = 5;
+    const W = (x, y, c) => R(Math.round(x), Math.round(y), 2, 2, c);
+    for (const [c, o] of [[PAL.out, 1], ['#fff', 0]]) {
+      for (let k = 0; k <= 16; k++) { const an = -Math.PI / 2 + Math.PI * k / 16; W(cx + Math.cos(an) * rr + o, cy + Math.sin(an) * rr + o, c); }   // Bogen rechts
+      for (let x = cx - 5; x <= cx; x++) W(x + o, cy + rr + o, c);                                                   // unten zurück nach links
+      for (let x = cx - 3; x <= cx; x++) W(x + o, cy - rr + o, c);                                                   // oben
+      for (let k = 0; k < 4; k++) { R(cx - 4 - k + o, cy - rr - k + 1 + o, 1, 2 * k + 1, c); }                       // Pfeilspitze nach links
+    }
     ui.undo = { x: 0, y: btnY - 6, w: Math.min(bx - 2, 40), h: btnH + 12 };
   }
 }
