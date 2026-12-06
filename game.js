@@ -3858,7 +3858,6 @@ function drawHUD() {
         }
         if (fw > 2) R(X + fw - 1, y - 1, 1, H + 1, PAL.out);
       }
-      for (let k = 1; k < 4; k++) R(X + Math.round(bw * k / 4), y, 1, H, PAL.out);   // Viertel-Striche
     }
   }
 }
