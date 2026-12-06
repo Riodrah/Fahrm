@@ -118,7 +118,7 @@ const loadsSum = n => (wk.loads || []).slice(0, n).reduce((a, b) => a + b, 0);
 // Schaden/Road-Rage-Kosten pro Treffer: LKW 3, Auto und Motorrad 2 – alles andere (Fußgänger, Tiere, Bäume) 1; ab 6 Schaden fällt ein Hänger ab
 const DMG_MAX = 6;
 const truckHH = o => o.semi ? 35 : 23;   // halbe Länge des LKW (Sattelzug länger)
-const hitDamage = o => o && o.truck ? 3 : o && (o.type === 'car' || o.type === 'wreck') ? (o.type === 'wreck' && o.bike ? 1 : 2) : 1;
+const hitDamage = o => o && o.fire ? 2 : o && o.truck ? 3 : o && (o.type === 'car' || o.type === 'wreck') ? (o.type === 'wreck' && o.bike ? 1 : 2) : 1;
 const rageMax = () => 10 * (save.up.panzer + 1);   // je Stufe +10: 10, 20, 30, 40, 50
 // Road Rage verbraucht sich: Kleinkram (Zombies, Passanten, Tiere, Bäume, Radfahrer) kostet 1, Autos 2, LKW 3
 const rageCost = o => hitDamage(o);
@@ -1217,7 +1217,7 @@ function setupDay(i) {
     preloadSets('combine');
   }
   else if (m === 'drive') {
-    resetDrive(); wk.costVeh = 0; drv.heli = null; drv.booms = []; drv.fires = [];
+    resetDrive(); wk.costVeh = 0; drv.heli = null; drv.booms = []; drv.fires = []; drv.burn = 0;
     // Hubschrauber: ab Woche 3 mit Glück jede zweite Fahrt, ab Woche 6 meist einmal, ab Woche 9 zwei- bis dreimal am Tag
     const w = save.week || 1, r = Math.random(), n = w < 3 ? 0 : w < 6 ? (r < 0.5 ? 1 : 0) : w < 9 ? (r < 0.3 ? 2 : 1) : (r < 0.7 ? 2 : 1);   // höchstens zweimal am Tag
     const a = ruralEnd() + 500, b = drv.D - 500;
@@ -2998,17 +2998,32 @@ function apocAmbience(dt) {
     const far = Math.random() < 0.3;   // manchmal nur zu hören, irgendwo außerhalb des Bildes
     if (far) Snd.explode(rnd(0.15, 0.4));
     else {
-      const w = wrecks.length && Math.random() < 0.5 ? pick(wrecks) : null, side = Math.random() < 0.5 ? -1 : 1;
-      const x = w ? w.x : side < 0 ? L - rnd(8, Math.max(10, L - 6)) : Rr + rnd(8, Math.max(10, LW - Rr - 6)), wy = w ? w.wy : drv.dist + rnd(60, LH * 0.75);
+      const kr = Math.random(), w = wrecks.length && kr < 0.35 ? pick(wrecks) : null, road = !w && kr < 0.55 && roadAheadOK(), side = Math.random() < 0.5 ? -1 : 1;   // Wrack, mitten auf der Straße oder am Rand
+      const x = w ? w.x : road ? rnd(L + 10, Rr - 10) : side < 0 ? L - rnd(8, Math.max(10, L - 6)) : Rr + rnd(8, Math.max(10, LW - Rr - 6));
+      const wy = w ? w.wy : road ? drv.dist + rnd(150, Math.max(170, PY() - 30)) : drv.dist + rnd(60, LH * 0.75);   // auf der Straße weit genug voraus zum Ausweichen
       drv.booms.push({ x, wy, t: 0, r: rnd(16, 28), sd: (Math.random() * 999) | 0 });
-      drv.fires.push({ x, wy, t: 0, life: rnd(5, 11), sd: (Math.random() * 999) | 0 });
+      drv.fires.push({ x, wy, t: 0, life: road || w ? rnd(8, 14) : rnd(5, 11), sd: (Math.random() * 999) | 0, road: road || !!w });
       const sy = scrY(wy);
       for (let j = 0; j < 26; j++) parts.push({ x: x + rnd(-4, 4), y: sy + rnd(-4, 4), vx: rnd(-90, 90), vy: rnd(-110, 50), life: rnd(0.4, 1.1), col: pick(['#fff6b0', '#ffd040', '#ff8020', '#e03010', '#3a3a3a', '#1a1a1a']), screen: true });
       Snd.explode(rnd(0.55, 1)); shake = Math.max(shake, 0.3); vibrate([60, 30, 90]);
     }
   }
+  // Trecker fährt durchs Feuer: brennt kurz und nimmt Schaden wie bei einem Auto-Wrack
+  drv.burn = Math.max(0, (drv.burn || 0) - dt);
+  for (const f of drv.fires) if (!f.used && f.t > 0.5 && Math.abs(f.x - drv.px) < 12 && Math.abs(f.wy - drv.dist) < 13) {
+    f.used = true; drv.burn = 1.8; drv.hitK = -1; Snd.explode(0.35);
+    driveHit({ type: 'fire', fire: true, x: drv.px, wy: drv.dist });
+    for (let j = 0; j < 14; j++) parts.push({ x: drv.px + rnd(-6, 6), y: PY() + rnd(-8, 8), vx: rnd(-50, 50), vy: rnd(-80, 10), life: rnd(0.3, 0.8), col: pick(['#fff6b0', '#ffd040', '#ff8020', '#e03010']), screen: true });
+  }
   for (let i = drv.booms.length - 1; i >= 0; i--) if ((drv.booms[i].t += dt) > 0.7) drv.booms.splice(i, 1);
   for (let i = drv.fires.length - 1; i >= 0; i--) { const f = drv.fires[i]; if ((f.t += dt) > f.life || scrY(f.wy) > LH + 40) drv.fires.splice(i, 1); else if (Math.random() < dt * 5) Snd.crackle(); }
+}
+const roadAheadOK = () => { const a = drv.dist + 150; return a > ruralEnd() + RTAPER + 30 && a < drv.D - 200; };
+function drawTractorBurn() {   // der Trecker steht kurz in Flammen
+  if (!(drv.burn > 0)) return;
+  const k = clamp(drv.burn / 0.5, 0.35, 1), x = Math.round(drv.px), y = Math.round(PY());
+  flames(x - 7, y - 16, 14, Math.round(18 * k), 7); flames(x - 5, y - 4, 10, Math.round(14 * k), 23);
+  if (Math.random() < 0.5) parts.push({ x: x + rnd(-5, 5), y: y - 10, vx: rnd(-10, 10), vy: rnd(10, 40), life: rnd(0.4, 0.9), col: pick(['#3a3a3a', '#1a1a1a', '#5a5a5a']), screen: true });
 }
 function drawApocFx() {
   for (const f of drv.fires || []) { const sy = scrY(f.wy); if (sy < -30 || sy > LH + 30) continue;
@@ -3147,11 +3162,12 @@ function driveHit(o) {
   // Bäume und Wracks bleiben stehen, alles andere wird auch ohne Road Rage platt gefahren (Schaden gibt es trotzdem)
   if (o.type === 'tree') { o.vx = 0; o.shake = 0.5; burst(o.x, scrY(o.wy), 10, ['#2f7a2a', '#4fa040', '#1e4a1a']); parts.forEach(q => { if (q.x === o.x) q.screen = true; }); }
   else if (o.type === 'wreck') { o.vx = 0; o.shake = 0.5; }
+  else if (o.fire) { /* Feuer: nichts zum Plattfahren */ }
   else rageSmash(o, true);
   if (drv.inv > 0) return;
   drv.inv = 1.0; drv.blinkK = drv.hitK ?? -1; shake = 0.4; Snd.crash(); vibrate(120);   // es blinkt nur das getroffene Teil (-1 = Trecker, sonst Hänger-Nummer)
   if (o.type === 'car') Snd.carHorn();
-  if (!o.bike) {   // ein Motorrad ist zu leicht, um den Zug zu verschieben
+  if (!o.bike && !o.fire) {   // ein Motorrad ist zu leicht, um den Zug zu verschieben
     drv.th += away * -0.12;
     for (const tr of drv.tr) tr.w += -away * rnd(0.6, 1.4);
   }
@@ -4926,7 +4942,7 @@ function render() {
   else if (state === 'shop') drawShop();
   else {
     if (m === 'drive') drawDriveWorld(); else drawFieldWorld();
-    if (state === 'play' && m === 'drive') drawHeli();   // ganz vorne, versperrt die Sicht
+    if (state === 'play' && m === 'drive') { drawTractorBurn(); drawHeli(); }   // ganz vorne, versperrt die Sicht
     if (state === 'play') drawHUD();
     else if (state === 'intro') drawIntro();
     else if (state === 'dayend') drawDayEnd();
