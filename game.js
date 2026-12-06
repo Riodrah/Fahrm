@@ -52,7 +52,7 @@ const UPG = [
   { id: 'ballen', short: 'BALLEN', name: 'BALLENHÄNGER', desc: '+1 BALLENHÄNGER (4 BALLEN)' },
   { id: 'feld', short: 'FELD', name: 'FELDGRÖSSE', desc: 'GRÖSSERES FELD' }
 ];
-const MAXLV = 4, COST = [80, 160, 320, 640];
+const MAXLV = 4, COST = [100, 200, 400, 800, 1500];
 const umax = u => u.max || MAXLV;
 const SAVE_KEY = 'fahrm_save';
 const defUp = () => Object.fromEntries(UPG.filter(u => !u.empty).map(u => [u.id, 0]));
