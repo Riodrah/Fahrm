@@ -1085,18 +1085,22 @@ function startWeek() { newWeek(); save.bought = []; setupDay(0); }
 function goMenu() { demoWeek(); drawField(); placeVehicle('combine', false); state = 'menu'; playMusic('title'); }
 // Eigene Musikstücke je Spielphase und Abschnitt (1 = Woche 1–4, 2 = Woche 5–7, 3 = Woche 8–10).
 // Fehlt ein Stück, läuft die eingebaute Musik.
-const MUSIC_FILES = {
-  'drive-1': 'music/drive-1.mp3',
-  'drive-2': 'music/drive-2.mp3',
-  'drive-3': 'music/drive-3.mp3',
-  'shop-1': 'music/shop.mp3', 'shop-2': 'music/shop.mp3', 'shop-3': 'music/shop.mp3'
-};
+// Feldarbeit (Pflügen, Säen, Ernten, Pressen) teilt sich ein Stück je Abschnitt.
+function musicFile(name, stage) {
+  const n = stage + 1;
+  if (name === 'plow' || name === 'sow' || name === 'harvest' || name === 'bale') return 'music/farm-' + n + '.mp3';
+  if (name === 'drive') return 'music/drive-' + n + '.mp3';
+  if (name === 'shop') return 'music/shop.mp3';
+  if (name === 'title') return 'music/title.mp3';
+  if (name === 'gameover') return 'music/gameover.mp3';
+  return null;
+}
 const StageMusic = (() => {
   let el = null, cur = '';
   const vol = () => (Snd.muted || Snd.musicOff ? 0 : 0.55);
   return {
     play(name, stage) {
-      const key = name + '-' + (stage + 1), f = MUSIC_FILES[key];
+      const f = musicFile(name, stage), key = f;
       if (!f) return false;
       if (cur === key && el) { el.volume = vol(); if (el.paused) el.play().catch(() => {}); return true; }
       this.stop(); el = new Audio(f); el.loop = true; el.volume = vol(); el.play().catch(() => {}); cur = key; return true;
@@ -3335,7 +3339,7 @@ function gameOver() {
   if (total > old) localStorage.setItem(HS_KEY, String(total));
   gOver = { t0: t, week: save.week, total };
   save = newGame(); storeSave();
-  state = 'gameover'; overAt = t; ui = {}; Snd.boom(); vibrate([200, 80, 300]);
+  state = 'gameover'; overAt = t; ui = {}; Snd.boom(); vibrate([200, 80, 300]); playMusic('gameover');
 }
 function drawGameOver() {
   R(0, 0, LW, LH, '#140404');
