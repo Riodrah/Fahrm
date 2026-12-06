@@ -3670,7 +3670,7 @@ function drawMenuBg() {
   const im = MENU_IMG;
   if (!im.complete || !im.naturalWidth) { drawFieldWorld(); return false; }
   const k = Math.max(LW / im.naturalWidth, LH / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
-  const dx = clamp(LW / 2 - w * 0.4, LW - w, 0), dy = clamp(LH / 2 - h * 0.5, LH - h, 0);   // Trecker und Auto im Bild
+  const dx = clamp(LW / 2 - w * 0.5, LW - w, 0), dy = clamp(LH / 2 - h * 0.44, LH - h, 0);   // Hubschrauber, Mähdrescher, Trecker und Auto im Bild
   g.imageSmoothingEnabled = true; g.drawImage(im, Math.round(dx), Math.round(dy), Math.round(w), Math.round(h)); g.imageSmoothingEnabled = false;
   return true;
 }
