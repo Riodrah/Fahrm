@@ -743,6 +743,9 @@ const Snd = (() => {
     gush() { noise(0.5, { vol: 0.18, freq: 500, type: 'lowpass' }); tone(70, 0.4, { type: 'triangle', slide: 40, vol: 0.2 }); },
     bikeBell() { tone(2100, 0.12, { vol: 0.06 }); tone(2100, 0.12, { vol: 0.05, when: 0.14 }); },
     carHorn() { tone(330, 0.18, { vol: 0.08, hold: true }); tone(415, 0.18, { vol: 0.08, hold: true }); },
+    sad() {   // trauriges Wah-wah-wah-waaah (absteigende Posaune)
+      [[233, 0.34, 220], [220, 0.34, 207], [207, 0.34, 196], [196, 1.1, 138]].forEach(([f, d, to], i) => { const w = 0.55 + i * 0.4; tone(f, d, { when: w, type: 'sawtooth', vol: 0.13, slide: to, hold: true }); tone(f / 2, d, { when: w, type: 'triangle', vol: 0.16, slide: to / 2, hold: true }); });
+    },
     boom() { noise(0.9, { vol: 0.9, freq: 500, type: 'lowpass' }); tone(160, 0.8, { vol: 0.3, slide: 30 }); },
     pick() { noise(0.05, { vol: 0.3, freq: 2400, type: 'bandpass', q: 2 }); tone(520, 0.08, { type: 'square', vol: 0.08, slide: 780 }); },
     baleDrop() { tone(95, 0.18, { type: 'triangle', vol: 0.4, slide: 45 }); noise(0.15, { vol: 0.35, freq: 350, type: 'lowpass' }); },
@@ -4046,7 +4049,7 @@ function gameOver() {
     dr: Array.from({ length: 7 }, () => ({ a: rnd(0, 6.283), d: rnd(1.0, 1.9), r: rnd(2, 7) })) }));
   gOver.cols = Array.from({ length: Math.ceil(LW / 4) }, (_, i) => ({ d: 0.18 + 0.16 * Math.sin(i * 0.37) + rnd(0, 0.2), v: rnd(0.75, 1.3) }));
   save = newGame(); storeSave();
-  state = 'gameover'; overAt = t; ui = {}; Snd.boom(); vibrate([200, 80, 300]); playMusic('gameover');
+  state = 'gameover'; overAt = t; ui = {}; Snd.boom(); Snd.sad(); vibrate([200, 80, 300]); playMusic('gameover');
 }
 const GO_SPL = 0.6;   // so lange spritzt das Blut, bevor der Game-Over-Schirm darunter auftaucht
 function drawGameOverBlood() {
