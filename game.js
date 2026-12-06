@@ -4197,7 +4197,7 @@ function drawFinale() {
       drawGameTitle(LW / 2, gy + bob, gs, 'GLÜCKWUNSCH!');
       drawGameTitle(LW / 2, gy + 9 * gs + 22, hs, 'NEUER HIGHSCORE!');
     } else {   // Rekord nicht geknackt: an derselben Stelle der alte, ungeschlagene Highscore als rote Tafel
-      const l1 = 'UNGESCHLAGENER HIGHSCORE:', l2 = getHigh() + ' €', hw = Math.min(LW - 8, Math.max(190, textW(l1, 1) + 16, textW(l2, 2) + 16)), hy = safeY + 54;
+      const l1 = 'IMMER NOCH UNGESCHLAGENER HIGHSCORE:', l2 = getHigh() + ' €', hw = Math.min(LW - 8, Math.max(190, textW(l1, 1) + 16, textW(l2, 2) + 16)), hy = safeY + 54;
       panel(Math.round((LW - hw) / 2), hy, hw, 40, UI_RED);
       drawText(l1, LW / 2, hy + 7, 1, '#fff', PAL.out, 'center'); drawText(l2, LW / 2, hy + 20, 2, PAL.y1, PAL.out, 'center');
     }
