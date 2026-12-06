@@ -2911,9 +2911,9 @@ function drawHeli() {
   const fade = clamp(h.t / 0.5, 0, 1) * clamp((HELI.tgo + h.hov + HELI.out - h.t) / 0.6, 0, 1);
   g.save();
   g.globalAlpha = fade;
-  const gr = g.createRadialGradient(lx, ly, 6, lx, ly, 84); gr.addColorStop(0, 'rgba(255,252,220,0.75)'); gr.addColorStop(0.55, 'rgba(255,246,190,0.4)'); gr.addColorStop(1, 'rgba(255,240,170,0)');
+  const gr = g.createRadialGradient(lx, ly, 6, lx, ly, 84); gr.addColorStop(0, 'rgba(255,254,235,0.95)'); gr.addColorStop(0.3, 'rgba(255,250,210,0.8)'); gr.addColorStop(0.65, 'rgba(255,246,190,0.5)'); gr.addColorStop(1, 'rgba(255,240,170,0)');
   g.fillStyle = gr; g.beginPath(); g.arc(lx, ly, 84, 0, 6.283); g.fill();
-  g.fillStyle = 'rgba(255,248,200,0.10)'; g.beginPath(); g.moveTo(x - 6, y); g.lineTo(lx - 70, ly); g.lineTo(lx + 70, ly); g.lineTo(x + 6, y); g.fill();   // Lichtkegel
+  g.fillStyle = 'rgba(255,248,200,0.17)'; g.beginPath(); g.moveTo(x - 6, y); g.lineTo(lx - 70, ly); g.lineTo(lx + 70, ly); g.lineTo(x + 6, y); g.fill();   // Lichtkegel
   g.globalAlpha = 1;
   // Schatten und Maschine, in Flugrichtung gedreht, 3-fach vergrößert
   // Nase immer ungefähr in Fahrtrichtung des Treckers (nach oben), neigt sich nur leicht in die Seitwärtsbewegung
