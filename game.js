@@ -2195,7 +2195,7 @@ function updateDrive(dt) {
     if (o.type === 'cyclist' && !o.hit && !carExit(o, dt)) cyclistAI(o, dt);
     if (o.type === 'ped' && o.z && !o.hit && !(o.grab > 0)) zombieWander(o, dt);   // Zombies rennen kopflos durcheinander, nicht gezielt auf dich zu
     if (o.grab > 0 || (o.z && !o.hit && (o.type === 'ped' || o.type === 'walker'))) zombieGrab(o, dt);
-    if (isCar(o) && !carExit(o, dt)) { if (o.bike) bikeAI(o, dt); else if (o.park || maybePark(o, dt)) carPark(o, dt); else if (o.lane != null) carAI(o, dt); }
+    if (isCar(o) && !o.crump && !carExit(o, dt)) { if (o.bike) bikeAI(o, dt); else if (o.park || maybePark(o, dt)) carPark(o, dt); else if (o.lane != null) carAI(o, dt); }
     if (o.wait > 0) { if (scrY(o.wy) > -20) o.wait -= dt; }
     else if (!(o.grab > 0)) { o.x += o.vx * dt; o.wy += o.s * dt; }
     o.anim = (o.anim || 0) + dt;
@@ -2430,7 +2430,18 @@ function carPark(o, dt) {
   } else m = 0;                                                                                              // steht am Bordstein
   o.s = m * o.dir; o.vx = 0;
 }
+// Auffahrunfall: der Hintermann kracht dem Vordermann ins Heck – beide leicht zusammengedrückt, bleiben stehen
+function rearEnd(c, lead) {
+  for (const [o, end] of [[c, 'f'], [lead, 'r']]) Object.assign(o, { crump: end, s: 0, base: 0, vx: 0, to: o.lane, blink: 0, flash: 0, sd: (Math.random() * 999) | 0 });
+  c.wy = lead.wy - c.dir * 20; c.x += (lead.x - c.x) * 0.5;
+  const sy = scrY((c.wy + lead.wy) / 2);
+  if (sy > -30 && sy < LH + 30) {
+    for (let j = 0; j < 16; j++) parts.push({ x: c.x + rnd(-6, 6), y: sy + rnd(-3, 3), vx: rnd(-55, 55), vy: rnd(-55, 55), life: rnd(0.3, 0.7), col: pick([PAL.glassHi, PAL.metal, '#ffffff', c.col, lead.col]), screen: true });
+    Snd.crash(); Snd.carHorn && Snd.carHorn(); addFloat(c.x, c.wy + 16, 'RUMMS!', '#fff');
+  }
+}
 function carAI(c, dt) {
+  if (c.crump) { c.s = 0; return; }
   // Vordermann in der eigenen Spur suchen
   let lead = null, gap = 1e9;
   for (const o of drv.obs) {
@@ -2458,6 +2469,7 @@ function carAI(c, dt) {
   else if (lead && gap < (lead.semi || c.semi ? 80 : lead.truck || c.truck ? 66 : 46)) want = c.dir > 0 ? Math.min(c.base, lead.s) : Math.max(c.base, lead.s);
   c.s += (want - c.s) * Math.min(1, dt * (lead && lead.train ? 8 : 4));
   const minGap = lead && lead.train ? (c.semi ? 38 : c.truck ? 26 : 14) : lead && (lead.semi || c.semi) ? 54 : lead && (lead.truck || c.truck) ? 42 : 26;
+  if (lead && !lead.train && lead.type === 'car' && !lead.hit && !lead.truck && !lead.bike && !c.truck && lead.dir === c.dir && c.to === c.lane && lead.to === lead.lane && gap < minGap + 8 && Math.abs(lead.x - c.x) < 5 && Math.random() < dt * 0.035) { rearEnd(c, lead); return; }   // Drängler fährt manchmal hinten drauf
   if (lead && gap < minGap) {
     if (lead.train) c.s = Math.min(c.s, lead.s * (0.55 + 0.45 * clamp(gap / minGap, 0, 1)));   // hinter dem Zug: kräftig bremsen und zurückfallen lassen, kein Sprung
     else c.wy = lead.wy - c.dir * minGap;
@@ -3719,6 +3731,13 @@ function drawDriveWorld() {
     const sy = scrY(o.wy);
     if (o.bike && o.type !== 'wreck') drawBike(o, sy);
     else if (o.truck && o.type !== 'wreck') drawTruck(o, sy);
+    else if (o.type === 'car' && o.crump) {   // nach Auffahrunfall: gestaucht, eingedrücktes Ende, Warnblinker, etwas Qualm
+      const x = Math.round(o.x), y = Math.round(sy), e = y + (o.crump === 'f' ? -o.dir : o.dir) * 10, up = e < y;
+      g.save(); g.translate(x, y); g.scale(1.07, 0.86); g.translate(-x, -y); carPixels(R, x, y, o.col, o.dir, 0); g.restore();
+      for (let k = -6; k < 6; k += 2) { const j = (hash(o.sd, k + 9) * 3) | 0; R(x + k, e + (up ? -1 : -j), 2, 1 + j, PAL.out); R(x + k, e + (up ? j : -j - 1), 2, 1, shadeCol(o.col, 0.55)); }
+      if (Math.floor(t * 2.5) % 2 === 0) for (const [bx, by] of [[-7, -9], [6, -9], [-7, 8], [6, 8]]) R(x + bx, y + by, 2, 2, '#ffb030');
+      if (o.crump === 'f') wreckSmoke(x, e, o.sd);
+    }
     else if (o.type === 'car') drawCar(o.x, sy, o.col, o.dir, o.spin, o);
     else if (o.type === 'deer') drawDeer(o.x, sy, o.vx ? (o.vx > 0 ? 1 : -1) : (o.dir || 1), o.anim, o.z);
     else if (o.type === 'tree') { o.shake = Math.max(0, (o.shake || 0) - 1 / 60); drawTree(Math.round(o.x + (o.shake > 0 ? Math.sin(t * 50) * 2 : 0)), Math.round(sy), o.r); }
