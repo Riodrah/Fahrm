@@ -1091,6 +1091,7 @@ function musicFile(name, stage) {
   if (name === 'plow' || name === 'sow' || name === 'harvest' || name === 'bale') return 'music/farm-' + n + '.mp3';
   if (name === 'drive') return 'music/drive-' + n + '.mp3';
   if (name === 'shop') return 'music/shop.mp3';
+  if (name === 'pay') return 'music/pay.mp3';
   if (name === 'title') return 'music/title.mp3';
   if (name === 'gameover') return 'music/gameover.mp3';
   return null;
