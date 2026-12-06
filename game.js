@@ -3910,7 +3910,7 @@ function drawIntro() {
   const pop = Math.min(1, (t - introAt) / 0.25), sk = fit(d.k, sc);
   const s2 = Math.max(2, Math.round(sk * (0.6 + 0.4 * pop)));
   drawGameTitle(LW / 2, y + Math.round((sk - s2) * 4.5) + Math.round(Math.sin(t * 2.5) * 3), s2, d.k, false);   // schwebt wie der Titel, ohne Bluttropfen
-  y += 9 * sk + 100;  // Name deutlich unter den großen Buchstaben
+  y += 9 * sk + 86;  // Name deutlich unter den großen Buchstaben
   drawGameTitle(LW / 2, y, fit(d.name, 3), d.name);
 }
 function summaryLines() {
