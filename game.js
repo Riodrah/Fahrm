@@ -104,7 +104,7 @@ const sowUnits = () => 6 + save.up.samen;              // Säreihen der Maschine
 const laneGap = () => sowUnits() * CELL;               // Arbeitsbreite = Spurabstand
 const SEED_RAD = [24, 30, 38, 48, 62];                // Säkreis je Saat-Stufe: wächst immer stärker, auf Stufe 4 sind 100 % möglich
 const seedR = () => SEED_RAD[save.up.samen] || 24;
-const plowPull = () => 1 - 0.2 * save.up.spur;
+const plowPull = () => save.up.spur >= MAXLV ? 0 : 1 - 0.2 * save.up.spur;   // volle Spurhalter-Stufe: kein Schlingern mehr
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * trailerCap();
 // nächster Hänger, in den noch Korn passt
