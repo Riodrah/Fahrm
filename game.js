@@ -1110,10 +1110,10 @@ function sowPos(d) {
 }
 
 function setupDay(i) {
-  dayIdx = i; parts = []; floats = []; shake = 0; ui = {}; if (wk) { wk.fastFrom = 0; wk.plowAll = false; wk.zombies = []; wk.drops = []; }
+  dayIdx = i; parts = []; floats = []; shake = 0; ui = {}; if (wk) { wk.fastFrom = 0; wk.ffReason = null; wk.plowAll = false; wk.zombies = []; wk.drops = []; }
   cb.dump = false; cb.blood = false; cb.imp = null; cb.redBale = false;
   const m = mode();
-  time = m === 'plow' || m === 'harvest' ? dayLen() : GAME_TIME; lastSec = 99;
+  time = m === 'plow' || m === 'harvest' || m === 'bale' ? dayLen() : GAME_TIME; lastSec = 99;
   if (m === 'plow') { drawField(); placeVehicle('plow', true); }
   else if (m === 'sow') { drawField(); buildSowPath(laneGap(), true); sow.leave = null; const p = sowPos(0); Object.assign(cb, { kind: 'seeder', x: p.x, y: p.y, a: p.a, moving: true, started: true }); door = 1; cam.x = p.x; cam.y = p.y; }
   else if (m === 'harvest') {
@@ -1133,7 +1133,7 @@ function setupDay(i) {
     drawField(); placeVehicle('loader', true); cb.carry = false;
     buildSowPath(laneGap()); const p0 = sowPos(0);
     Object.assign(baler, { wp: 0, d: 0, acc: 0, x: p0.x, y: p0.y, a: p0.a, speed: sow.len / baleTime(), odo: 0, home: null, made: 0 });
-    wk.baleEnd = null; wk.bales = []; wk.balesDelivered = 0;
+    wk.baleEnd = null; wk.baleFull = false; wk.bales = []; wk.balesDelivered = 0; baler.parked = false;
     trailers = Array.from({ length: 1 + (save.up.ballen || 0) }, (_, k) => ({ x: TRAIN_X, y: trainY(k), fill: 0, head: k === 0, bales: 0 }));
     preloadSets('loader');
   }
@@ -1373,8 +1373,7 @@ function updateField(dt, playing) {
   const fx = Math.cos(cb.a), fy = Math.sin(cb.a), rx = -fy, ry = fx;
   // zurück in der Scheune: Tag ist schnell vorbei
   if (playing && cb.started && !cb.home && cb.y > BARN.top + 30 && Math.abs(cb.x - BARN.x) < BARN.w / 2) { cb.home = { t: 0, p0: dayPlay() }; cb.moving = false; Snd.engineOff(); }
-  if (cb.home && playing && mode() === 'bale') { if (!wk.baleEnd) wk.baleEnd = 'home'; }
-  else if (cb.home && playing) { cb.home.t += dt; if (cb.home.t >= 2) { endDay(mode() === 'plow' && wk.plowAll ? 'done' : 'home'); return; } }
+  if (cb.home && playing) { cb.home.t += dt; if (cb.home.t >= 2) { endDay(mode() === 'plow' && wk.plowAll ? 'done' : 'home'); return; } }
   if (playing && !cb.started && cb.y < BARN.top - 20) {
     cb.started = true; Snd.rooster();
     addFloat(cb.x, cb.y - 36, 'GUTEN MORGEN!', PAL.y1);
@@ -1388,7 +1387,7 @@ function updateField(dt, playing) {
   const sec = Math.ceil(time);
   if (sec <= 5 && sec > 0 && sec !== lastSec) Snd.tick(sec === 1);
   lastSec = sec;
-  if (time <= 0) { time = 0; endDay(wk.fastFrom || wk.plowAll ? 'done' : 'night'); }
+  if (time <= 0) { time = 0; endDay(wk.ffReason || (wk.fastFrom || wk.plowAll ? 'done' : 'night')); }
 }
 function plowWork(dt, fx, fy, rx, ry, playing) {
   const w = plowHalf();
@@ -1464,7 +1463,11 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
     else if (near.length && !cb.capWarned) { cb.capWarned = true; Snd.buzz(); }
     if (!near.length) cb.capWarned = false;
   }
-  if (capFull && cb.tank > 0 && (full || remaining === 0)) { endDay('full'); return; }
+  // alle Hänger voll beladen, oder Feld leer und Korntank leer: der Tag spult sofort bis zum Abend vor
+  if (!wk.ffReason && (capFull || (remaining === 0 && cb.tank <= 0))) {
+    wk.ffReason = capFull ? 'full' : 'done'; wk.fastFrom = Math.max(0.5, time); Snd.fanfare();
+    addFloat(cb.x, cb.y - 36, capFull ? 'HÄNGER VOLL!' : 'FELD FERTIG!', PAL.y1);
+  }
   if (cb.unloading) {
     const tr = cb.unloading, amt = Math.min(cb.tank, UNLOAD_RATE * dt, trailerCap() - tr.korn);
     cb.tank -= amt; tr.korn += amt; wk.harvest += amt; cb.batch += amt;
@@ -1478,7 +1481,6 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
     if ((sndT.unload -= dt) <= 0) { Snd.unloadBlip(1 - cb.tank / TM); sndT.unload = 0.07; }
     if (cb.tank <= 0) {
       cb.tank = 0; finishBatch();
-      if (remaining === 0) { endDay('done'); return; }
     }
   } else if (cb.batch > 0) finishBatch();
 }
@@ -1548,9 +1550,10 @@ function balerHome(dt) {
     if (Math.hypot(tx - baler.x, ty - baler.y) < 16) baler.ring.shift();
     return;
   }
-  if (driveHome(baler, dt, v, 4)) { Snd.engineOff(); endDay(wk.baleEnd || 'done'); }   // Presse in der Scheune: Tag ist vorbei
+  if (driveHome(baler, dt, v, 4)) { baler.parked = true; Snd.engineOff(); }   // Presse steht in der Scheune, der Tag läuft weiter
 }
 function updateBaler(dt) {
+  if (baler.parked) return;
   if (baler.d >= sow.len || wk.baleEnd) { balerHome(dt); return; }
   baler.d = Math.min(sow.len, baler.d + baler.speed * dt);
   const p0 = sowPos(baler.d);
@@ -1593,8 +1596,8 @@ function loaderWork(fx, fy, playing) {
       burst(tr.x, tr.y - 10, 10, ['#e8c860', '#fff0a0', '#c9a040'], 35);
     }
   }
-  // alle Ballenhänger voll: Presse fährt heim, der Tag endet, wenn sie in der Scheune steht
-  if (!wk.baleEnd && !freeBaleTrailer() && (cb.carry || wk.bales.length || baler.d < sow.len)) { wk.baleEnd = 'full'; Snd.buzz(); addFloat(cb.x, cb.y - 36, 'HÄNGER VOLL!', PAL.redHi); }
+  // alle Ballenhänger voll beladen: der Tag spult sofort bis zum Abend vor
+  if (!wk.baleFull && !freeBaleTrailer()) { wk.baleFull = true; wk.ffReason = 'full'; wk.fastFrom = Math.max(0.5, time); Snd.fanfare(); addFloat(cb.x, cb.y - 36, 'HÄNGER VOLL!', PAL.y1); }
   return false;
 }
 function drawBale(x, y, rot) {
@@ -2875,10 +2878,9 @@ function dayPlay() {
   if (m === 'sow') { const L = sow.leave; if (!L) return clamp(sow.d / (sow.len || 1), 0, 1) * 0.8;
     if (L.inBarn) return L.inBarn.p0 + (1 - L.inBarn.p0) * Math.min(1, L.inBarn.t / 1.8);
     return L.p0 + (0.96 - L.p0) * (1 - Math.exp(-L.t / 5)); }   // Heimfahrt: Zeit läuft weiter, Vorspulen erst in der Scheune
-  if (m === 'bale') return baler.home ? baler.home.p0 + (1 - baler.home.p0) * clamp(1 - balerLeft() / baler.home.d0, 0, 1) : clamp(baler.d / (sow.len || 1), 0, 1) * 0.88;
   if (m === 'drive') return drv.turn ? drv.turn.p0 + (1 - drv.turn.p0) * Math.min(1, drv.turn.t / 2) : (drv.outro ? 13 / 16 + 3 / 16 * clamp((drv.dist - drv.D) / FAB_OFF, 0, 1) : clamp(drv.dist / drv.D, 0, 1) * 13 / 16);
-  if (cb.home && (m === 'plow' || m === 'harvest')) return cb.home.p0 + (1 - cb.home.p0) * Math.min(1, cb.home.t / 1.8);
-  if (m === 'plow' || m === 'harvest') return clamp(1 - time / dayLen(), 0, 1);
+  if (cb.home && (m === 'plow' || m === 'harvest' || m === 'bale')) return cb.home.p0 + (1 - cb.home.p0) * Math.min(1, cb.home.t / 1.8);
+  if (m === 'plow' || m === 'harvest' || m === 'bale') return clamp(1 - time / dayLen(), 0, 1);
   return 0.4;
 }
 function skyColor(p) {
