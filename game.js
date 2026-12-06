@@ -90,6 +90,8 @@ const speedMul = () => 0.7 + 0.2 * save.up.tempo;
 // Woche 1–2 alles ruhig, 3–4 kippt es, ab Woche 5 volle Apokalypse
 const APOC = [0, 0, 0, 0.45, 0.65, 0.8, 0.88, 0.94, 0.97, 1, 1];
 const apoc = () => APOC[Math.min(10, save.week || 1)] || 0;
+// Liefer-Gefahr steigt jede Woche gleichmäßig: Woche 3 ≈ 0.13, Woche 6 = 0.5, Woche 10 = 1
+const horde = () => clamp(((save.week || 1) - 2) / 8, 0, 1);
 const apocStage = () => (save.week || 1) >= 5 ? 2 : (save.week || 1) >= 3 ? 1 : 0;
 const mixHex = (a, b, k) => { const A = hex(a), B = hex(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
 const ZSKIN = ['#8aa070', '#7a9468', '#9aa878'], ZCLOTH = ['#4a5a7a', '#6a5a4a', '#5a4a5a', '#4a6a4a', '#7a6a5a'];
@@ -1897,19 +1899,19 @@ function updateDrive(dt) {
   if (ahead < drv.D - 40 && roadAhead) {
     // Autos (Gegenverkehr erst, wenn der Zug selbst auf der Straße ist)
     if ((drv.nCar -= step) <= 0) {
-      drv.nCar = (city ? rnd(70, 130) : rnd(110, 200)) / diff / (1 + 0.6 * apoc());   // Apokalypse: deutlich mehr Verkehr
+      drv.nCar = (city ? rnd(70, 130) : rnd(110, 200)) / diff / (1 + 0.6 * horde());   // Apokalypse: deutlich mehr Verkehr
       if (roadOK && Math.random() < 0.6) spawnCar(Math.random() < 0.5 ? 0 : 1, ahead, -rnd(50, 80));
       else { const ln = Math.random() < 0.6 ? 3 : 2; spawnCar(ln, ahead, drv.v * (ln === 3 ? rnd(0.35, 0.55) : rnd(0.55, 0.75))); }
     }
     // Auto von hinten überholt dich und schert vor dir ein
     if (roadOK && (drv.nPass -= step) <= 0) {
-      drv.nPass = rnd(450, 800) / diff / (1 + apoc());
+      drv.nPass = rnd(450, 800) / diff / (1 + horde());
       const free = [2, 3].filter(k => !trainInLane(k));
-      if (free.length) { const c = spawnCar(pick(free), drv.dist - (LH - PY()) - 20, drv.v * rnd(1.5, 1.8) * (1 + 0.4 * apoc())); if (c) c.cutIn = rnd(40, 70); }
+      if (free.length) { const c = spawnCar(pick(free), drv.dist - (LH - PY()) - 20, drv.v * rnd(1.5, 1.8) * (1 + 0.4 * horde())); if (c) c.cutIn = rnd(40, 70); }
     }
     // Apokalypse: Geisterfahrer kommen dir auf deiner Seite entgegen
     if (apocStage() && roadOK && (drv.nGhost = (drv.nGhost ?? rnd(250, 500)) - step) <= 0) {
-      drv.nGhost = apocStage() === 2 ? rnd(350, 650) : rnd(900, 1500);
+      drv.nGhost = rnd(1300 - 950 * horde(), 1900 - 1250 * horde());
       const lane = pick([2, 3]), wy = ahead + 20;
       if (laneFree(lane, wy, 70)) drv.obs.push({ type: 'car', ghost: true, lane: null, to: null, x: laneX(lane), gx0: laneX(lane), wy, s: -rnd(70, 100), vx: 0, dir: -1, col: pick(CAR_COLS), blink: 0, cool: 1e9, ws: rnd(0, 6) });
     }
@@ -1945,15 +1947,15 @@ function updateDrive(dt) {
         phase: 'wait', trig: trig - k * 8, stopX: x0 + rnd(-RW * 0.3, RW * 0.3), pause: z ? 0.2 : rnd(0.5, 1.1), spd: rnd(42, 56) * (z ? 1.35 : 1), z }); }
     }
     if (city && (drv.nPed -= step) <= 0) {
-      drv.nPed = rnd(60, 120) / diff * (1 - 0.55 * apoc());
+      drv.nPed = rnd(60, 120) / diff * (1 - 0.55 * horde());
       const fromL = Math.random() < 0.5, z = Math.random() < apoc() * 0.9;   // langsame Passanten werden zu schnelleren Zombies
       drv.obs.push({ type: 'ped', x: fromL ? L - 12 : Rr + 12, wy: ahead + rnd(0, 60), s: 0, vx: (fromL ? 1 : -1) * (z ? rnd(26, 40) : rnd(14, 24)), col: z ? pick(ZCLOTH) : pick(SHIRTS), dir: fromL ? 1 : -1, z, sd: (Math.random() * 99) | 0 });
     }
     // Zombie-Horden: ab Woche 3 torkeln Gruppen über die Straße, ab Woche 5 richtig viele
     if (apocStage() && ahead > RE + 20 && (drv.nHorde = (drv.nHorde ?? rnd(80, 200)) - step) <= 0) {
-      const st2 = apocStage() === 2;
-      drv.nHorde = st2 ? rnd(150, 300) : rnd(420, 700);
-      const n = st2 ? 4 + ((Math.random() * 6) | 0) : 2 + ((Math.random() * 3) | 0), wy0 = ahead + rnd(10, 40);
+      const hz = horde();   // Woche 3: vereinzelt 1–2 … Woche 10: alle paar Sekunden 4–9
+      drv.nHorde = rnd(800 - 650 * hz, 1100 - 800 * hz);
+      const n = 1 + Math.round(hz * 3) + ((Math.random() * (2 + hz * 4)) | 0), wy0 = ahead + rnd(10, 40);
       for (let k = 0; k < n; k++) {
         const edge = Math.random() < 0.5, fromL = Math.random() < 0.5;
         drv.obs.push({ type: 'ped', x: edge ? (fromL ? L - 10 : Rr + 10) : rnd(L + 8, Rr - 8), wy: wy0 + rnd(-10, 60), s: 0, vx: edge ? (fromL ? 1 : -1) * rnd(20, 34) : rnd(-12, 12),
@@ -2242,16 +2244,16 @@ function carAI(c, dt) {
     if (lead && gap < 70 && Math.abs(lead.s) < Math.abs(c.s) - 4) go = true;                 // Langsamen überholen
     if (lead && lead.type === 'wreck' && gap < 110) go = true;                                // um Wracks herum
     else if (c.cutIn != null && rel > c.cutIn) { go = trainInLane(other); c.cutIn = null; }   // vor dir einscheren
-    else if (Math.random() < dt * (0.3 + 0.8 * apoc())) go = true;                           // einfach so (öfter, in der Apokalypse ständig)
+    else if (Math.random() < dt * (0.3 + 0.8 * horde())) go = true;                           // einfach so (öfter, in der Apokalypse ständig)
     if (c.truck) go = Math.random() < 0.3;   // LKW: nur ab und zu
     if (go && laneFree(other, c.wy, c.truck ? 60 : 40, c) && !(rel > -90 && rel < 90 && trainInLane(other) && c.truck) && !(c.dir > 0 && rel < 20 && trainInLane(other))) { c.to = other; c.blink = c.truck ? 1.2 : 0.6; }
-    c.cool = c.truck ? rnd(8, 16) : rnd(0.8, 2) * (1 - 0.4 * apoc());
+    c.cool = c.truck ? rnd(8, 16) : rnd(0.8, 2) * (1 - 0.4 * horde());
   }
   // Apokalypse: Autos schlingern und geben unberechenbar Gas
-  if (!c.truck && apoc() > 0) {
+  if (!c.truck && horde() > 0) {
     c.ws = c.ws ?? rnd(0, 6);
-    c.x += Math.sin(t * 2.6 + c.ws) * 16 * apoc() * dt;
-    if (Math.random() < dt * 0.5 * apoc()) c.s = c.base * rnd(0.6, 1.6);
+    c.x += Math.sin(t * 2.6 + c.ws) * 16 * horde() * dt;
+    if (Math.random() < dt * 0.5 * horde()) c.s = c.base * rnd(0.6, 1.6);
   }
   if (c.to !== c.lane) {
     if (c.blink > 0) { c.blink -= dt; return; }
@@ -2393,7 +2395,7 @@ function carChaos(dt) {
     }
     if (!c.truck || c.type !== 'car' || c.hit || c.exit || c.spilled) continue;
     const sy = scrY(c.wy);
-    if (sy < 20 || sy > PY() - 50 || Math.random() >= dt * 0.35 * apoc()) continue;
+    if (sy < 20 || sy > PY() - 50 || Math.random() >= dt * 0.35 * horde()) continue;
     c.spilled = true;
     const rear = c.wy - c.dir * truckHH(c), n = c.semi ? 3 + ((Math.random() * 2) | 0) : 3 + ((Math.random() * 3) | 0);
     for (let k = 0; k < n; k++) drv.obs.push({ type: 'cargo', log: !!c.semi, x: c.x + rnd(-7, 7), wy: rear - c.dir * k * rnd(6, 11), s: c.s * rnd(0.25, 0.55), vx: rnd(-35, 35),
