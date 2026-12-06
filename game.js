@@ -2927,8 +2927,8 @@ function cyclistSplat(o) {
   drv.splats.push(Object.assign({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0 }, victim(o)));
   const sy = scrY(o.wy);
   for (let j = 0; j < 18; j++) parts.push({ x: o.x + rnd(-3, 3), y: sy + rnd(-3, 3), vx: rnd(-60, 60), vy: rnd(-60, 60), life: rnd(0.3, 0.8), col: pick(['#b41c1c', '#e04848', '#6a0c0c', PAL.metal, o.col]), screen: true });
-  const before = drv.rage; drv.rage = Math.min(rageMax(), drv.rage + 3);
-  addFloat(o.x, o.wy + 14, '+' + (drv.rage - before), '#ffb030', false, 'flame');
+  drv.rage = Math.min(rageMax(), drv.rage + 3);
+  addFloat(o.x, o.wy + 14, '+3', '#ffb030', false, 'flame');
   Snd.splat(); Snd.crash(); vibrate([40, 20, 40]); shake = 0.2; drv.rageFlash = 0.4;
 }
 function deerAI(o, dt) {
