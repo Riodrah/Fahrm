@@ -1803,6 +1803,35 @@ function spawnFieldZombie() {
   if (Math.random() < 0.5) Snd.groan();
 }
 // Zombies laufen langsam auf die Maschine zu; Berührung je nach Fahrzeug
+// Sperrflächen für Zombies: Scheune sowie der geparkte Trecker mit seinen Hängern (Ernten und Ballenpressen)
+function zombieZones() {
+  const Z = [[BARN.x - BARN.w / 2, BARN.top, BARN.w, BARN.h]];
+  if ((mode() === 'harvest' || mode() === 'bale') && trailers.length) {   // der ganze Zug als ein Block, damit keiner an den Lücken hängen bleibt
+    const rs = trailers.flatMap(trailerRects), x0 = Math.min(...rs.map(r => r[0])), y0 = Math.min(...rs.map(r => r[1]));
+    Z.push([x0, y0, Math.max(...rs.map(r => r[0] + r[2])) - x0, Math.max(...rs.map(r => r[1] + r[3])) - y0]);
+  }
+  return Z;
+}
+// schiebt einen Zombie aus der Sperrfläche zur nächsten Kante und lässt ihn daran entlang ums Hindernis laufen
+function zombieBlock(z, gx, gy, step, px = z.x, py = z.y) {
+  const P = 5; let touch = false;
+  for (const [x, y, w, h] of zombieZones()) {
+    const L = x - P, T = y - P, Rr = x + w + P, B = y + h + P;
+    if (z.x <= L || z.x >= Rr || z.y <= T || z.y >= B) continue;
+    touch = true;
+    const dep = [z.y - T, Rr - z.x, B - z.y, z.x - L];   // Kanten im Uhrzeigersinn: oben, rechts, unten, links
+    let e = dep.indexOf(Math.min(...dep));
+    // Umlaufrichtung (1 = im Uhrzeigersinn) einmal wählen und beibehalten; an der Ecke geht es auf der nächsten Kante weiter, sonst pendelt er dort
+    if (z.turn && z.edge != null) { const nx = (z.edge + z.turn + 4) % 4; if (dep[nx] < 3) e = nx; }
+    if (!z.turn) z.turn = (e === 0 ? gx > (L + Rr) / 2 : e === 1 ? gy > (T + B) / 2 : e === 2 ? gx < (L + Rr) / 2 : gy < (T + B) / 2) ? 1 : -1;
+    z.edge = e;
+    // an der Kante zählt nur die Umlaufrichtung, nicht der Zug zum Ziel (sonst bleibt er an der Wand stehen)
+    if (e === 0) { z.y = T; z.x = px + z.turn * step; } else if (e === 1) { z.x = Rr; z.y = py + z.turn * step; }
+    else if (e === 2) { z.y = B; z.x = px - z.turn * step; } else { z.x = L; z.y = py - z.turn * step; }
+    px = z.x; py = z.y;
+  }
+  if (touch) z.turnT = 90; else if (z.turn && --z.turnT <= 0) { z.turn = 0; z.edge = null; }
+}
 function updateFieldZombies(dt) {
   const st = apocStage(), Z = wk.zombies || (wk.zombies = []);
   if (st && cb.started && !cb.home && !cb.autoHome) {
@@ -1822,7 +1851,9 @@ function updateFieldZombies(dt) {
       gx = z.tgt[0]; gy = z.tgt[1]; sp = z.v * 0.55;
     }
     const dx = gx - z.x, dy = gy - z.y, d = Math.hypot(dx, dy) || 1, wob = Math.sin(t * 1.3 + z.wob) * 0.6;
+    const zpx = z.x, zpy = z.y;
     z.x += (dx / d * Math.cos(wob) - dy / d * Math.sin(wob)) * sp * dt; z.y += (dy / d * Math.cos(wob) + dx / d * Math.sin(wob)) * sp * dt;
+    zombieBlock(z, gx, gy, sp * dt, zpx, zpy);
     // die automatische Presse walzt Zombies einfach platt (auch bevor du losfährst)
     if (!z.dead && mode() === 'bale' && !baler.parked && Math.hypot(z.x - baler.x, z.y - baler.y) < 16) { squashZombie(z); baler.gore = (baler.gore || 0) + 1; continue; }   // fährt einfach weiter, wird nur blutiger
     if (!cb.started) continue;
