@@ -1027,6 +1027,24 @@ function buildCombine(reelFrame, augerOut, hh, wf = 0, st = 0, blood = 0) {
     R(-hh, -27, 1, 6, PAL.g1); R(hh - 1, -27, 1, 6, PAL.g1);
   });
 }
+// Strohballen von oben: Halme längs, zwei Schnüre quer, Licht von links oben (rot = Zombie drin)
+function balePx(R, x0, y0, w, h, red, sd = 0) {
+  const vert = h > w, C = red ? ['#a82020', '#d2463a', '#f0705c', '#7e1414', '#4a0a0a'] : ['#e0b94e', '#f3d877', '#fff2ac', '#c0983a', '#8a6626'];
+  R(x0 - 1, y0 - 1, w + 2, h + 2, PAL.out); R(x0, y0, w, h, C[0]);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {   // kurze Halm-Striche in Längsrichtung
+    const r = vert ? hash(i * 5 + sd + 1, (j >> 1) * 7 + i) : hash((i >> 1) * 3 + sd + j, j * 5 + 11);
+    if (r < 0.24) R(x0 + i, y0 + j, 1, 1, C[1]); else if (r > 0.8) R(x0 + i, y0 + j, 1, 1, C[3]);
+  }
+  R(x0, y0, w, 1, C[2]); R(x0, y0 + 1, 1, h - 1, C[1]); R(x0, y0 + h - 1, w, 1, C[3]); R(x0 + w - 1, y0 + 1, 1, h - 1, C[3]);
+  for (const k of [0.3, 0.7]) {
+    if (vert) { const yy = y0 + Math.round(h * k) - 1; R(x0, yy, w, 1, C[4]); R(x0, yy + 1, w, 1, C[3]); R(x0, yy, 1, 1, C[3]); }
+    else { const xx = x0 + Math.round(w * k) - 1; R(xx, y0, 1, h, C[4]); R(xx + 1, y0 + 1, 1, h - 1, C[3]); R(xx, y0, 1, 1, C[3]); }
+  }
+}
+const BALE_CV = {};
+function baleCv(w, h, red) { const k = w + '_' + h + (red ? 'r' : ''); if (!BALE_CV[k]) { const c = mkCanvas(w + 2, h + 2), x = c.getContext('2d'); balePx((a, b, ww, hh, col) => { x.fillStyle = col; x.fillRect(a, b, ww, hh); }, 1, 1, w, h, red); BALE_CV[k] = c; } return BALE_CV[k]; }
+// aufgespießter Ballen vorne am Frontlader; wird erst nach dem Blut aufs Fahrzeug gemalt, damit er sauber bleibt
+function loaderBalePx(R, rd) { balePx(R, -6, -44, 12, 10, rd); R(-6, -33, 1, 2, PAL.metal); R(5, -33, 1, 2, PAL.metal); }
 function buildTractor(impl, w, wf = 0, st = 0, bl = 0) {
   return sprCanvas(R => {
     if (impl === 'plow') {
@@ -1050,11 +1068,7 @@ function buildTractor(impl, w, wf = 0, st = 0, bl = 0) {
       // lange Ballenspieße
       for (const x of [-6, 5]) { R(x - 1, -45, 3, 15, PAL.out); R(x, -44, 1, 14, PAL.metal); R(x, -45, 1, 1, '#fff'); }
       if (impl === 'loaderBale' || impl === 'loaderBaleRed') {   // aufgespießter Ballen, fest vorne am Frontlader (rot = Zombie drin)
-        const rd = impl === 'loaderBaleRed', b0 = rd ? '#a01818' : '#e8c860', b1 = rd ? '#d84030' : '#fff0a0', b2 = rd ? '#6a0c0c' : '#c9a040';
-        R(-7, -45, 14, 12, PAL.out); R(-6, -44, 12, 10, b0);
-        R(-6, -44, 12, 1, b1); R(-6, -41, 12, 1, b2); R(-6, -37, 12, 1, b2); R(5, -44, 1, 10, b2);
-        if (rd) { R(-3, -40, 3, 2, '#c9a040'); R(2, -36, 2, 1, '#c9a040'); R(-5, -33, 1, 2, '#b41c1c'); R(3, -32, 1, 2, '#b41c1c'); }
-        R(-6, -33, 1, 2, PAL.metal); R(5, -33, 1, 2, PAL.metal);
+        loaderBalePx(R, impl === 'loaderBaleRed');
       }
     } else if (impl === 'seeder') {
       R(-1, 7, 2, 6, PAL.out);
@@ -1703,14 +1717,9 @@ function loaderWork(fx, fy, playing) {
 }
 function drawBale(x, y, rot) {
   x = Math.round(x); y = Math.round(y);
-  if (rot) {   // längs (11 x 15) für den Hänger
-    R(x - 5, y - 7, 11, 15, PAL.out); R(x - 4, y - 6, 9, 13, '#e8c860');
-    R(x - 4, y - 6, 9, 1, '#fff0a0'); R(x - 1, y - 6, 1, 13, '#c9a040'); R(x + 2, y - 6, 1, 13, '#c9a040'); R(x - 4, y + 6, 9, 1, '#c9a040');
-    return;
-  }
+  if (rot) { g.drawImage(baleCv(9, 13), x - 5, y - 7); return; }   // längs für den Hänger
   R(x - 5, y + 5, 14, 2, 'rgba(0,0,0,0.25)');
-  R(x - 7, y - 6, 14, 12, PAL.out); R(x - 6, y - 5, 12, 10, '#e8c860');
-  R(x - 6, y - 5, 12, 1, '#fff0a0'); R(x - 6, y - 2, 12, 1, '#c9a040'); R(x - 6, y + 2, 12, 1, '#c9a040'); R(x + 5, y - 5, 1, 10, '#c9a040');
+  g.drawImage(baleCv(12, 10), x - 7, y - 6);
 }
 // Ballenhänger: gleicher Wagen wie beim Liefern, mit Bretterboden und bis zu 4 Ballen (2 x 2, hinten zuerst)
 function buildBaleWagon(n) {
@@ -1719,8 +1728,7 @@ function buildBaleWagon(n) {
     for (let k = -15; k < 22; k += 5) R(-11, k, 23, 1, PAL.woodDk);   // Bretterboden
     for (let i = 0; i < n; i++) {   // 2 x 2 Ballen längs, hinten zuerst (gleich groß wie am Frontlader)
       const x = -5 + (i % 2) * 11, y = 13 - ((i / 2) | 0) * 16;
-      R(x - 5, y - 7, 11, 15, PAL.out); R(x - 4, y - 6, 9, 13, '#e8c860');
-      R(x - 4, y - 6, 9, 1, '#fff0a0'); R(x - 1, y - 6, 1, 13, '#c9a040'); R(x + 2, y - 6, 1, 13, '#c9a040'); R(x - 4, y + 6, 9, 1, '#c9a040');
+      balePx(R, x - 4, y - 6, 9, 13, false, i * 3);
     }
   });
 }
@@ -3357,13 +3365,14 @@ function drawVehicle() {
   if (moved < 20) cb.odo = (cb.odo || 0) + moved;
   cb.lx = cb.x; cb.ly = cb.y;
   const wf = wheelFrame(cb.odo || 0), st = steerVis(cb, cb.a);
-  let key, build;
+  let key, build, post;
   const gl = goreLv();
   if (cb.kind === 'plow') { const w = plowHalf(), bl = cb.plowBlood > 1.5 ? 2 : cb.plowBlood > 0 ? 1 : 0; key = 'p' + w + 'b' + bl; build = () => buildTractor('plow', w, wf, st, bl); }
-  else if (cb.kind === 'loader') { const im = cb.carry ? (cb.redBale ? 'loaderBaleRed' : 'loaderBale') : 'loader'; key = 'l' + (cb.carry ? 'b' : '') + (cb.carry && cb.redBale ? 'r' : ''); build = () => buildTractor(im, 0, wf, st); }
+  else if (cb.kind === 'loader') { const cr = cb.carry, rd = cb.redBale; key = 'l' + (cr ? 'b' : '') + (cr && rd ? 'r' : ''); build = () => buildTractor('loader', 0, wf, st);
+    if (cr) post = c => { const x2 = c.getContext('2d'); loaderBalePx((x, y, w, h, col) => { x2.fillStyle = col; x2.fillRect(x + SPR / 2, y + SPR / 2, w, h); }, rd); }; }
   else if (cb.kind === 'seeder') { const w = Math.min(61, seedR()); key = 's' + w; build = () => buildTractor('seeder', w, wf, st); }
   else { const hh = headerHalf(), r = cb.reel, au = cb.unloading || cb.dump ? 1 : 0, bl = cb.blood ? 1 : 0; key = 'c' + r + au + hh + 'b' + bl; build = () => buildCombine(r, au, hh, wf, st, bl); }
-  const s = rotFine(key + '_' + wf + '_' + st + 'g' + gl, () => goreify(build(), gl), cb.a);
+  const s = rotFine(key + '_' + wf + '_' + st + 'g' + gl, () => { const c = goreify(build(), gl); if (post) post(c); return c; }, cb.a);
   const x = Math.round(cb.x) - RSPR / 2, y = Math.round(cb.y) - RSPR / 2;
   g.drawImage(s.sh, x + 2, y + 3); g.drawImage(s.spr, x, y);
 }
@@ -4093,7 +4102,7 @@ function hudBox(x, y, icon, txt, alignRight) {
   if (icon) {
     g.save(); g.translate(bx + 7, y + 7); g.scale(2, 2);
     if (icon === 'ear') drawEar(0, 0); else if (icon === 'sack') drawSack(0, 1); else if (icon === 'sprout') drawSprout(0, 1);
-    else if (icon === 'bale') { R(-1, 1, 8, 8, PAL.out); R(0, 2, 6, 6, '#e8c860'); R(0, 2, 6, 1, '#fff0a0'); R(0, 5, 6, 1, '#c9a040'); }
+    else if (icon === 'bale') { balePx(R, 0, 2, 6, 6); }
     g.restore();
   }
   drawText(txt, bx + tx, y + 6, 3, '#fff');
