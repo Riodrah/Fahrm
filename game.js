@@ -1455,11 +1455,11 @@ function updateField(dt, playing) {
   spd *= impK;
   const px0 = cb.x, py0 = cb.y;
   if (canDrive) {
-    const a0 = cb.a, PIV = cb.kind === 'combine' ? 11 : cb.kind === 'loader' ? 5 : 0;
+    const a0 = cb.a, PIV = cb.kind === 'combine' ? 11 : cb.kind === 'loader' ? -4 : 0;
     cb.a += steer * TURN * (cb.kind === 'loader' ? 1.4 : 1) * dt;   // Frontlader lenkt stärker ein
     // der schräge Pflug zerrt den Trecker mal nach links, mal nach rechts
     if (playing && cb.kind === 'plow' && cb.started && !cb.autoHome) cb.a += (0.95 * Math.sin(t * 0.85) + 0.45 * Math.sin(t * 2.3 + 1.3) + 0.25 * Math.sin(t * 5.1 + 0.4) + 0.15) * 1.55 * plowPull() * dt;
-    if (PIV) { cb.x += (Math.cos(a0) - Math.cos(cb.a)) * PIV; cb.y += (Math.sin(a0) - Math.sin(cb.a)) * PIV; }   // dreht um einen Punkt PIV vor der Mitte
+    if (PIV) { cb.x += (Math.cos(a0) - Math.cos(cb.a)) * PIV; cb.y += (Math.sin(a0) - Math.sin(cb.a)) * PIV; }   // dreht um einen Punkt PIV vor der Mitte (Mähdrescher: Vorderachse; Frontlader: Hinterachse, die Vorderräder lenken)
     cb.x = clamp(cb.x + Math.cos(cb.a) * spd * dt, 18, W - 18);
     cb.y = clamp(cb.y + Math.sin(cb.a) * spd * dt, 18, H - 18);
     barnWalls(px0, py0);
