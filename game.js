@@ -858,8 +858,8 @@ TILES[BLIGHT] = makeTiles((x, y, n, v) => {   // rötlich-schwarz verseuchte Saa
   if (col && y % 4 === 1) return n < 0.6 ? '#2a0806' : '#6a1410';
   return (y % 4) < 2 ? (n < 0.4 ? '#4a2018' : '#3a1812') : (n < 0.5 ? '#22100c' : '#2c140e');
 });
-TILES[SICK] = makeTiles((x, y, n) => (x % 3 === 0 && ((y + ((x / 3) | 0) * 2) & 3) < 2 && n < 0.6) ? (n < 0.15 ? '#8a9a5a' : '#b4b4a0')   // krankes Korn: grau, fleckig, schimmelig
-  : n < 0.14 ? '#4a4a40' : n < 0.5 ? '#7a786a' : n < 0.85 ? '#8e8c7c' : '#6a7448');
+TILES[SICK] = makeTiles((x, y, n) => (x % 3 === 0 && ((y + ((x / 3) | 0) * 2) & 3) < 2 && n < 0.6) ? (n < 0.3 ? '#8a9a42' : '#b0482a')   // krankes Korn: grünlich-braun-rot, fleckig, faulig
+  : n < 0.18 ? '#4a2e18' : n < 0.42 ? '#76552c' : n < 0.62 ? '#6a7432' : n < 0.84 ? '#843420' : '#5e6a2a');
 TILES[BALED] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#b49658' : '#9c804c') : (n < 0.3 ? '#74582f' : n < 0.75 ? '#866a40' : '#927448'));
 TILES[STUBBLE] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#d6bd78' : '#c2a463') : (n < 0.22 ? '#8c6e3e' : n < 0.7 ? '#ad8f55' : '#b89a5c'));
 
@@ -1549,7 +1549,7 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
   if (!full) for (let lx = -hh; lx <= hh; lx += 3) for (const d of [20, 24, 27]) got += workCell(cb.x + rx * lx + fx * d, cb.y + ry * lx + fy * d, WHEAT, STUBBLE);
   let bad = 0;
   if (!full) for (let lx = -hh; lx <= hh; lx += 3) for (const d of [20, 24, 27]) bad += workCell(cb.x + rx * lx + fx * d, cb.y + ry * lx + fy * d, SICK, STUBBLE);
-  if (bad) for (let i = 0; i < 3; i++) parts.push({ x: cb.x + fx * 22 + rx * rnd(-hh, hh), y: cb.y + fy * 22 + ry * rnd(-hh, hh), vx: rnd(-12, 12), vy: rnd(-16, 4), life: rnd(0.4, 0.9), col: pick(['#7a786a', '#5a5a50', '#8a9a5a', '#4a4a40']) });   // krankes Korn zerfällt nur zu grauem Staub
+  if (bad) for (let i = 0; i < 3; i++) parts.push({ x: cb.x + fx * 22 + rx * rnd(-hh, hh), y: cb.y + fy * 22 + ry * rnd(-hh, hh), vx: rnd(-12, 12), vy: rnd(-16, 4), life: rnd(0.4, 0.9), col: pick(['#76552c', '#6a7432', '#843420', '#4a2e18']) });   // krankes Korn zerfällt nur zu fauligem Staub
   if (got) { cb.harv = 0.15; remaining -= got; if (playing) cb.tank = Math.min(TM, cb.tank + got); }
   else cb.harv -= dt;
   if (!playing && remaining < COLS * ROWS * 0.25) { demoWeek(); drawField(); remaining = COLS * ROWS; }
@@ -4363,10 +4363,10 @@ function drawHUD() {
   } else if (m === 'bale') {
     hudBox(4, top, 'bale', String(wk.balesDelivered));
   } else if (m === 'harvest') {
-    hudBox(4, top, 'ear', String(Math.round(wk.harvest)));   // links oben wie an den anderen Tagen
-    const full = cb.tank >= tankMax(), gr = 19, nSaw = 4 * (save.up.brecher || 0), sawW = nSaw ? 8 + 34 : 0;
-    const ext = Math.min(12 * (save.up.tank || 0), Math.floor((LW - 12 - sawW) / 2) - gr);
-    const left = Math.round((LW - (2 * (gr + ext) + sawW)) / 2), cy = top + HUD_H + 8 + gr;   // Tank und Sägeblatt zusammen mittig
+    const bw = hudBox(4, top, 'ear', String(Math.round(wk.harvest)));   // links oben wie an den anderen Tagen
+    const full = cb.tank >= tankMax(), gr = 19, nSaw = 4 * (save.up.brecher || 0), sawW = nSaw ? 8 + 34 : 0, x0 = 4 + bw + 6;
+    const ext = Math.max(0, Math.min(12 * (save.up.tank || 0), Math.floor((LW - x0 - 6 - sawW) / 2) - gr));
+    const left = Math.max(x0, Math.round((LW - (2 * (gr + ext) + sawW)) / 2)), cy = top + Math.round(HUD_H / 2);   // Tank und Sägeblatt oben auf Höhe der Korn-Kachel, rechts daneben
     drawTankGauge(left + gr + ext, cy, gr, cb.tank / tankMax(), full, ext, cb.blood);
     if (nSaw) drawSaw(left + 2 * (gr + ext) + 8 + 17, cy, nSaw, wk.crush || 0);
   } else if (m === 'drive') {
