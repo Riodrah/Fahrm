@@ -4288,18 +4288,19 @@ function barSky(p) {
 }
 const BAR_H = 22;   // Tagesleiste oben, etwas höher
 // Pause-Knopf ganz oben rechts in der Blutschrift; pausiert zeigt er "weiter"
-const PAUSE_W = 24;
+const PAUSE_W = 33;   // Kachel so groß wie die Anzeige-Kacheln (HUD_H)
 let paused = false;
-const pauseRect = () => ({ x: LW - PAUSE_W - 2, y: 0, w: PAUSE_W + 2, h: safeT + BAR_H + 10 });
+const hudTop = () => safeT + BAR_H + 9;
+const pauseRect = () => ({ x: LW - PAUSE_W - 8, y: hudTop() - 6, w: PAUSE_W + 8, h: PAUSE_W + 12 });   // etwas größer zum Treffen
 function setPause(on) {
   if (paused === on) return;
   paused = on; ptrs.clear(); keys.L = keys.R = false;
   if (on) { Snd.click(); Snd.suspend(); StageMusic.pause(); } else { Snd.resume(); StageMusic.resume(); Snd.click(); last = performance.now(); }
 }
 function drawPauseBtn() {
-  const h = safeT + BAR_H, x = LW - PAUSE_W;
-  R(x - 1, 0, PAUSE_W + 1, h - 3, 'rgba(20,0,0,0.45)'); R(x - 2, 0, 1, h - 3, PAL.out);
-  drawGameTitle(x + PAUSE_W / 2 - 2 + (paused ? 1 : 0), safeT + Math.round((BAR_H - 3 - 18) / 2), 2, paused ? '▶' : '‖', true);
+  const y = hudTop(), x = LW - 4 - PAUSE_W;   // rechts oben in der Kachel-Reihe, auf Höhe von Tank und Sägeblatt
+  panel(x, y, PAUSE_W, HUD_H, UI_RED);
+  drawGameTitle(x + PAUSE_W / 2 - 1 + (paused ? 1 : 0), y + Math.round((HUD_H - 18) / 2) - 1, 2, paused ? '▶' : '‖', true);
 }
 function drawPauseScreen() {
   g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, 0, LW, LH);
@@ -4310,7 +4311,7 @@ function drawPauseScreen() {
 function drawSunBar() {
   const h = safeT + BAR_H;
   for (let x = 0; x < LW; x++) R(x, 0, 1, h, 'rgb(' + barSky(x / (LW - 1)).join(',') + ')');
-  const p = dayProgress(), sx = Math.round(p * (LW - 11 - PAUSE_W)) + 5;   // rechts ist Platz für den Pause-Knopf
+  const p = dayProgress(), sx = Math.round(p * (LW - 11)) + 5;
   R(0, 0, sx, h, 'rgba(0,0,0,0.25)');
   R(0, h - 3, LW, 2, '#3f7a28'); R(0, h - 1, LW, 1, PAL.out);
   const k = clamp(Math.floor((h - 5) / 8), 1, 3), sz = 7 * k, sy = Math.round((h - 3 - sz) / 2), x0 = Math.round(sx - sz / 2);
@@ -4383,7 +4384,7 @@ function hudBox(x, y, icon, txt, alignRight) {
   // größere Kachel: Schrift Größe 3, Symbol doppelt so groß
   const iw = icon === 'sprout' ? 7 : icon === 'bale' ? 7 : icon ? 5 : 0, tx = icon ? 7 + iw * 2 + 5 : 7;
   const w = tx + textW(txt, 3) + 10;
-  const bx = alignRight === 'center' ? Math.round((LW - w) / 2) : alignRight ? LW - 4 - w : x;
+  const bx = alignRight === 'center' ? Math.round((LW - w) / 2) : alignRight ? LW - 4 - w - (state === 'play' ? PAUSE_W + 4 : 0) : x;   // rechts sitzt der Pause-Knopf
   panel(bx, y, w, HUD_H, UI_RED);   // Anzeige-Kacheln immer dunkelrot
   if (icon) {
     g.save(); g.translate(bx + 7, y + 7); g.scale(2, 2);
@@ -4407,8 +4408,8 @@ function drawHUD() {
   } else if (m === 'harvest') {
     const bw = hudBox(4, top, 'ear', String(Math.round(wk.harvest)));   // links oben wie an den anderen Tagen
     const full = cb.tank >= tankMax(), gr = 19, nSaw = 4 * (save.up.brecher || 0), sawW = nSaw ? 8 + 34 : 0, x0 = 4 + bw + 6;
-    const ext = Math.max(0, Math.min(12 * (save.up.tank || 0), Math.floor((LW - x0 - 6 - sawW) / 2) - gr));
-    const left = Math.max(x0, Math.round((LW - (2 * (gr + ext) + sawW)) / 2)), cy = top + Math.round(HUD_H / 2);   // Tank und Sägeblatt oben auf Höhe der Korn-Kachel, rechts daneben
+    const ext = Math.max(0, Math.min(12 * (save.up.tank || 0), Math.floor((LW - x0 - 6 - sawW - PAUSE_W - 8) / 2) - gr));
+    const left = Math.max(x0, Math.min(LW - PAUSE_W - 12 - (2 * (gr + ext) + sawW), Math.round((LW - (2 * (gr + ext) + sawW)) / 2))), cy = top + Math.round(HUD_H / 2);   // Tank und Sägeblatt oben auf Höhe der Korn-Kachel, rechts daneben
     drawTankGauge(left + gr + ext, cy, gr, cb.tank / tankMax(), full, ext, cb.blood);
     if (nSaw) drawSaw(left + 2 * (gr + ext) + 8 + 17, cy, nSaw, wk.crush || 0);
   } else if (m === 'drive') {
