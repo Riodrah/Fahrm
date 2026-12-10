@@ -108,7 +108,8 @@ const SEED_RAD = [24, 30, 38, 48, 62];                // Säkreis je Saat-Stufe:
 const seedR = () => SEED_RAD[save.up.samen] || 24;
 const SEED_HALF = [18, 24, 30, 37, 46];               // halbe Breite der Sämaschine je Saat-Stufe (etwas breiter als der Pflug)
 const seedHalf = () => SEED_HALF[save.up.samen] || 18;
-const SEED_MUL = 55;                                  // Saat pro Stein-/Zombie-Punkt: jede Ackerzelle braucht 1 Saat (Woche 9, großes Feld: reicht bei gutem Spiel gerade so)
+const SEED_STONE = [0, 20, 50, 80];                   // Saat je Steingröße (klein, mittel, groß); jede Ackerzelle braucht 1 Saat
+const SEED_ZOMBIE = 50;                               // Saat für einen Zombie unterm Pflug
 const plowPull = () => save.up.spur >= MAXLV ? 0 : 1 - 0.2 * save.up.spur;   // volle Spurhalter-Stufe: kein Schlingern mehr
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * trailerCap();
@@ -1577,9 +1578,9 @@ function plowWork(dt, fx, fy, rx, ry, playing) {
     if (Math.abs(lx) > w + 4 || bk < 9 || bk > 27) continue;
     wk.stones.splice(i, 1);
     if (!playing) continue;
-    const got = stoneSz(s) - 1;                            // klein 0, mittel 1, groß 2 Saat
-    wk.seeds += got * SEED_MUL; wk.stonesCollected++;
-    if (got) { addFloat(s.x, s.y - 10, '+' + got * SEED_MUL, '#9fe08a', false, 'sprout'); burst(s.x, s.y, 12, [PAL.stone, PAL.stoneHi, '#9fe08a', '#5cc24e']); Snd.pling(); }
+    const got = SEED_STONE[stoneSz(s)] || 0;               // klein 20, mittel 50, groß 80 Saat
+    wk.seeds += got; wk.stonesCollected++;
+    if (got) { addFloat(s.x, s.y - 10, '+' + got, '#9fe08a', false, 'sprout'); burst(s.x, s.y, 12, [PAL.stone, PAL.stoneHi, '#9fe08a', '#5cc24e']); Snd.pling(); }
     else { burst(s.x, s.y, 10, [PAL.stone, PAL.stoneHi, PAL.stoneDk]); Snd.click(); }
   }
 }
@@ -1933,7 +1934,7 @@ function updateFieldZombies(dt) {
     const body = Math.abs(lx) < 11 && fw > -18 && fw < 16;
     if (cb.kind === 'plow') {
       const w = plowHalf(), bk = -fw - lx * PLOW_SKEW;
-      if (body || (Math.abs(lx) < w + 3 && bk > 8 && bk < 28)) { squashZombie(z); cb.plowBlood = 4; addGore(); wk.seeds += SEED_MUL; addFloat(z.x, z.y - 10, '+' + SEED_MUL, '#9fe08a', false, 'sprout'); Snd.pling(); }
+      if (body || (Math.abs(lx) < w + 3 && bk > 8 && bk < 28)) { squashZombie(z); cb.plowBlood = 4; addGore(); wk.seeds += SEED_ZOMBIE; addFloat(z.x, z.y - 10, '+' + SEED_ZOMBIE, '#9fe08a', false, 'sprout'); Snd.pling(); }
     } else if (cb.kind === 'seeder') {
       if (body || (Math.abs(lx) < seedHalf() + 2 && -fw > 8 && -fw < 26)) {
         if (state === 'play' && mode() === 'sow') {   // Blut verseucht die Saat drumherum; kostet Trecker-Reparatur wie beim Liefern
