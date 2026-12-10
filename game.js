@@ -929,6 +929,21 @@ function newWeek() {
 function demoWeek() { setFieldSize(save.up.feld); wk = { cells: new Uint8Array(COLS * ROWS).fill(WHEAT), stones: [], seeds: 0, harvest: 0 }; }
 const cellCount = st => wk.cells.reduce((a, v) => a + (v === st ? 1 : 0), 0);
 
+// krankes Korn: Körper in der Mitte, dazu 5–8 gebogene Arme, die nach außen dünner werden
+function sickOctopus(x, y) {
+  const mark = i => { if (wk.cells[i] === WHEAT) wk.cells[i] = SICK; };
+  cellsAround(x, y, 13, mark);
+  const n = 5 + ((Math.random() * 4) | 0), a0 = rnd(0, Math.PI * 2);
+  for (let k = 0; k < n; k++) {
+    let a = a0 + k * Math.PI * 2 / n + rnd(-0.3, 0.3), px = x + Math.cos(a) * 9, py = y + Math.sin(a) * 9;
+    const len = rnd(26, 50), bend = rnd(-1, 1) * 0.09, wig = rnd(0, 6);
+    for (let d = 0; d < len; d += 3) {
+      a += bend + Math.sin(d * 0.18 + wig) * 0.08;   // Arm kringelt sich
+      px += Math.cos(a) * 3; py += Math.sin(a) * 3;
+      cellsAround(px, py, Math.max(4.5, 9 * (1 - d / len)), mark);
+    }
+  }
+}
 function cellsAround(x, y, rad, fn) {
   const c0 = Math.floor((x - rad - MARGIN) / CELL), c1 = Math.floor((x + rad - MARGIN) / CELL), r0 = Math.floor((y - rad - MARGIN) / CELL), r1 = Math.floor((y + rad - MARGIN) / CELL);
   for (let r = Math.max(0, r0); r <= Math.min(ROWS - 1, r1); r++) for (let c = Math.max(0, c0); c <= Math.min(COLS - 1, c1); c++)
@@ -1239,7 +1254,7 @@ function setupDay(i) {
   else if (m === 'sow') { drawField(); placeVehicle('seeder', true); wk.sowAll = false; wk.seedOut = false; wk.crows = []; wk.nCrow = rnd(3, 6); }
   else if (m === 'harvest') {
     for (let k = 0; k < wk.cells.length; k++) if (wk.cells[k] === SPROUT) wk.cells[k] = WHEAT; else if (wk.cells[k] === BLIGHT) wk.cells[k] = SICK;
-    for (const [bx, by] of wk.blight || []) cellsAround(bx, by, 18, i => { if (wk.cells[i] === WHEAT) wk.cells[i] = SICK; });   // über die Woche breitet sich die Krankheit etwas aus
+    for (const [bx, by] of wk.blight || []) sickOctopus(bx, by);   // über die Woche breitet sich die Krankheit aus wie ein Oktopus
     drawField(); placeVehicle('combine', true); lives = LIVES; remaining = cellCount(WHEAT);
     trailers = [];
     for (let k = 0; k < trailerCount(); k++) trailers.push({ x: TRAIN_X, y: trainY(k), fill: 0, korn: 0, head: k === 0 });
