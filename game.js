@@ -2764,24 +2764,37 @@ function windFlames(cx, y, w, len, sd, wind) {
     g.fillStyle = 'rgba(' + (ph < 0.2 ? '58,40,30' : '36,36,40') + ',' + (0.55 * (1 - ph)).toFixed(2) + ')';
     g.fillRect(px - r, py - r + 1, r * 2, r * 2 - 2); g.fillRect(px - r + 1, py - r, r * 2 - 2, r * 2);
   }
-  // Flammenzungen: Spalten über die Breite, jede flattert unterschiedlich lang nach hinten
-  const hw = Math.max(2, Math.round(w / 2));
-  for (let k = -hw; k <= hw; k++) {
-    const u = Math.abs(k) / (hw + 1), env = Math.max(0.15, 1 - u * u);
-    const flick = 0.6 + 0.4 * Math.sin(t * 19 + k * 1.7 + sd) * Math.sin(t * 7.3 - k * 0.6 + sd * 2);
-    const ll = Math.round(L * env * flick); if (ll <= 0) continue;
-    const sway = j => Math.round(Math.sin(t * 14 + j * 0.35 + k + sd) * j * 0.08 * (1 + wind));
-    for (let j = 0; j < ll; j++) {
-      const f = j / ll, c = f < 0.18 * env ? '#fff6c8' : f < 0.42 ? '#ffd040' : f < 0.7 ? '#ff7a1c' : f < 0.92 ? '#d02c14' : '#6a1406';
-      R(cx + k + sway(j), y + j, 1, 1, c);
+  // runde Feuerzungen: weiche Kugeln, die nach hinten kleiner werden und sanft hin und her wehen
+  const disc = (x0, y0, r, c) => { if (r < 0.6) return; g.fillStyle = c; g.beginPath(); g.arc(x0, y0, r, 0, 6.283); g.fill(); };
+  const nT = Math.max(2, Math.round(w / 5)), rw = w * 0.5, layers = [['#6a1406', 1], ['#d02c14', 0.82], ['#ff7a1c', 0.62], ['#ffd040', 0.42], ['#fff6c8', 0.2]];
+  const tongues = [];
+  for (let k = 0; k < nT; k++) {
+    const off = nT === 1 ? 0 : (k / (nT - 1) - 0.5) * w * 0.7, ph = sd * 0.7 + k * 1.9;
+    const tl = L * (0.7 + 0.3 * Math.sin(t * 3.1 + ph)) * (1 - Math.abs(off) / (w + 2) * 0.6);
+    const pts = [];
+    for (let j = 0; j <= 10; j++) {
+      const f = j / 10, sw = Math.sin(t * 6 + ph - f * 4) * f * (2 + 3 * wind) + Math.sin(t * 2.3 + ph) * f * 2;
+      pts.push([cx + off * (1 - f * 0.4) + sw, y + f * tl, Math.max(0.5, rw * 0.75 * Math.pow(1 - f, 0.8) + 0.6)]);
     }
-    if (Math.sin(t * 15 + k * 2.3 + sd * 3) > 0.6) R(cx + k + sway(ll), y + ll + 2 + (((t * 30 + k) % 4) | 0), 1, 2, '#ff9a30');   // abreißende Fetzen
+    tongues.push(pts);
   }
+  for (const [c, m] of layers) for (const pts of tongues) for (let j = 0; j < pts.length; j++) { const [px, py, r] = pts[j]; if (m < 0.25 && j > 3) break; disc(px, py, r * m, c); }
   // Funken fliegen nach hinten weg
   for (let k = 0; k < 6; k++) {
     const ph = (t * (1.2 + hash(sd, k + 20)) + hash(k, sd)) % 1;
     R(Math.round(cx + (hash(sd, k + 30) - 0.5) * w * 1.6 + Math.sin(ph * 9 + k) * 4), Math.round(y + ph * (L + 40 * (0.5 + wind))), 1, 1, ph < 0.5 ? '#ffe070' : '#ff8a30');
   }
+}
+function roundTongues(cx, y, w, h, sd) {   // aufsteigende runde Feuerzungen
+  const disc = (x0, y0, r, c) => { if (r < 0.6) return; g.fillStyle = c; g.beginPath(); g.arc(x0, y0, r, 0, 6.283); g.fill(); };
+  const nT = Math.max(2, Math.round(w / 5)), layers = [['#6a1406', 1], ['#d02c14', 0.8], ['#ff7a1c', 0.6], ['#ffd040', 0.4], ['#fff6c8', 0.2]], T = [];
+  for (let k = 0; k < nT; k++) {
+    const off = nT === 1 ? 0 : (k / (nT - 1) - 0.5) * w * 0.75, ph = sd * 0.7 + k * 1.9;
+    const th = h * (0.75 + 0.25 * Math.sin(t * 3.4 + ph)) * (1 - Math.abs(off) / (w + 2) * 0.7), pts = [];
+    for (let j = 0; j <= 8; j++) { const f = j / 8; pts.push([cx + off + Math.sin(t * 5 + ph - f * 3.5) * f * 2.5, y - 1 - f * th, Math.max(0.5, w * 0.3 * Math.pow(1 - f, 0.8) + 0.6)]); }
+    T.push(pts);
+  }
+  for (const [c, m] of layers) for (const pts of T) for (let j = 0; j < pts.length; j++) { const [px, py, r] = pts[j]; if (m < 0.25 && j > 2) break; disc(px, py, r * m, c); }
 }
 function flames(x, y, w, h, sd) {
   x = Math.round(x); y = Math.round(y);
@@ -2797,8 +2810,9 @@ function flames(x, y, w, h, sd) {
     g.fillStyle = 'rgba(' + (ph < 0.25 ? '58,40,30' : '36,36,40') + ',' + (0.6 * (1 - ph)).toFixed(2) + ')';
     g.fillRect(px - r, py - r + 1, r * 2, r * 2 - 2); g.fillRect(px - r + 1, py - r, r * 2 - 2, r * 2);
   }
-  // Flammenzungen
-  for (let k = 0; k < w; k++) {
+  // Flammenzungen: manche Feuer rundlich und weich, andere pixelig-zackig
+  if (hash(sd, 97) < 0.5) roundTongues(cx, y, w, h, sd);
+  else for (let k = 0; k < w; k++) {
     const u = (k + 0.5) / w, env = Math.max(0, 1 - Math.pow(Math.abs(u - 0.5) * 2, 1.6));
     const tongue = 0.55 + 0.45 * Math.sin(k * 0.9 + sd * 1.3 + t * 7) * Math.sin(k * 0.37 - t * 4.3 + sd);
     const hh = Math.round(h * env * (0.5 + 0.5 * tongue) * (0.82 + 0.18 * Math.sin(t * 23 + k * 2.1 + sd)));
