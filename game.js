@@ -2764,21 +2764,7 @@ function windFlames(cx, y, w, len, sd, wind) {
     g.fillStyle = 'rgba(' + (ph < 0.2 ? '58,40,30' : '36,36,40') + ',' + (0.55 * (1 - ph)).toFixed(2) + ')';
     g.fillRect(px - r, py - r + 1, r * 2, r * 2 - 2); g.fillRect(px - r + 1, py - r, r * 2 - 2, r * 2);
   }
-  // runde Feuerzungen: weiche Kugeln, die nach hinten kleiner werden und sanft hin und her wehen
-  const disc = pixDisc;
-  const nT = Math.max(2, Math.round(w / 5)), rw = w * 0.5, layers = [['#6a1406', 1], ['#d02c14', 0.82], ['#ff7a1c', 0.62], ['#ffd040', 0.42], ['#fff6c8', 0.2]];
-  const tongues = [];
-  for (let k = 0; k < nT; k++) {
-    const off = nT === 1 ? 0 : (k / (nT - 1) - 0.5) * w * 0.7, ph = sd * 0.7 + k * 1.9;
-    const tl = L * (0.7 + 0.3 * Math.sin(t * 3.1 + ph)) * (1 - Math.abs(off) / (w + 2) * 0.6);
-    const pts = [];
-    for (let j = 0; j <= 10; j++) {
-      const f = j / 10, sw = Math.sin(t * 6 + ph - f * 4) * f * (2 + 3 * wind) + Math.sin(t * 2.3 + ph) * f * 2;
-      pts.push([cx + off * (1 - f * 0.4) + sw, y + f * tl, Math.max(0.5, rw * 0.75 * Math.pow(1 - f, 0.8) + 0.6)]);
-    }
-    tongues.push(pts);
-  }
-  for (const [c, m] of layers) for (const pts of tongues) for (let j = 0; j < pts.length; j++) { const [px, py, r] = pts[j]; if (m < 0.25 && j > 3) break; disc(px, py, r * m, c); }
+  fireTongues(cx, y, w, L, sd, 1, wind);   // runde Feuerzungen wehen nach hinten
   // Funken fliegen nach hinten weg
   for (let k = 0; k < 6; k++) {
     const ph = (t * (1.2 + hash(sd, k + 20)) + hash(k, sd)) % 1;
@@ -2791,17 +2777,28 @@ function pixDisc(x0, y0, r, c) {
   const cx = Math.round(x0), cy = Math.round(y0), ri = Math.round(r);
   for (let dy = -ri; dy <= ri; dy++) { const hw = Math.round(Math.sqrt(Math.max(0, r * r - dy * dy)) - 0.25); if (hw >= 0) R(cx - hw, cy + dy, hw * 2 + 1, 1, c); }
 }
-function roundTongues(cx, y, w, h, sd) {   // aufsteigende runde Feuerzungen
-  const disc = pixDisc;
-  const nT = Math.max(2, Math.round(w / 5)), layers = [['#6a1406', 1], ['#d02c14', 0.8], ['#ff7a1c', 0.6], ['#ffd040', 0.4], ['#fff6c8', 0.2]], T = [];
+// rundliche Pixel-Feuerzungen, die so wild flackern wie die zackigen: Höhe zuckt schnell, Ränder zittern, Spitzen reißen ab
+// dir: -1 = steigen nach oben, +1 = wehen nach hinten (Fahrtwind)
+function fireTongues(cx, y, w, len, sd, dir, wind = 0) {
+  const nT = 1 + Math.floor(hash(sd, 5) * 3), q = Math.floor(t * 16), T = [];   // 1–3 Zungen, verstreut
+  const layers = [['#6a1406', 1], ['#d02c14', 0.8], ['#ff7a1c', 0.6], ['#ffd040', 0.4], ['#fff6c8', 0.2]];
   for (let k = 0; k < nT; k++) {
-    const off = nT === 1 ? 0 : (k / (nT - 1) - 0.5) * w * 0.75, ph = sd * 0.7 + k * 1.9;
-    const th = h * (0.75 + 0.25 * Math.sin(t * 3.4 + ph)) * (1 - Math.abs(off) / (w + 2) * 0.7), pts = [];
-    for (let j = 0; j <= 8; j++) { const f = j / 8; pts.push([cx + off + Math.sin(t * 5 + ph - f * 3.5) * f * 2.5, y - 1 - f * th, Math.max(0.5, w * 0.3 * Math.pow(1 - f, 0.8) + 0.6)]); }
+    const sz = nT === 1 ? 1 : 0.55 + 0.45 * hash(sd, k + 21), off = nT === 1 ? (hash(sd, 9) - 0.5) * w * 0.3 : (hash(sd, k + 11) - 0.5) * w * 0.9, base = w * (nT === 1 ? 0.28 : 0.2) * sz + 1;
+    const tongue = 0.55 + 0.45 * Math.sin(k * 0.9 + sd * 1.3 + t * 7) * Math.sin(k * 0.37 - t * 4.3 + sd);
+    const L = len * sz * (0.55 + 0.45 * tongue) * (0.82 + 0.18 * Math.sin(t * 23 + k * 2.1 + sd)), n = Math.max(2, Math.round(L / 2)), pts = [];
+    for (let j = 0; j <= n; j++) {
+      const f = j / n, jit = 0.8 + 0.4 * hash(k * 31 + j + sd, q);
+      const sw = Math.sin(t * 11 + k * 1.7 + sd - f * 5) * f * (1.5 + 3 * wind);
+      pts.push([cx + off + sw, y + dir * f * L, Math.max(0.5, base * Math.pow(1 - f, 1.5) * jit + 0.4)]);
+    }
     T.push(pts);
+    // abreißende Spitze: kleiner Fetzen löst sich und verglüht
+    const ph = (t * (2.2 + hash(sd, k) * 1.5) + hash(k, sd)) % 1, tip = pts[pts.length - 1];
+    if (ph < 0.7) T.push([[tip[0] + Math.sin(t * 13 + k) * 1.5, tip[1] + dir * (2 + ph * (6 + 10 * wind)), Math.max(0.6, base * 0.35 * (1 - ph))]]);
   }
-  for (const [c, m] of layers) for (const pts of T) for (let j = 0; j < pts.length; j++) { const [px, py, r] = pts[j]; if (m < 0.25 && j > 2) break; disc(px, py, r * m, c); }
+  for (const [c, m] of layers) for (const pts of T) for (let j = 0; j < pts.length; j++) { const [px, py, r] = pts[j]; if (m < 0.25 && j > 1) break; pixDisc(px, py, r * m + (m === 1 ? 0.5 : 0), c); }
 }
+function roundTongues(cx, y, w, h, sd) { fireTongues(cx, y - 1, w, h, sd, -1); }   // aufsteigende runde Feuerzungen
 function flames(x, y, w, h, sd) {
   x = Math.round(x); y = Math.round(y);
   const cx = x + w / 2;
