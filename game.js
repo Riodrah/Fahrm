@@ -1938,7 +1938,8 @@ function updateFieldZombies(dt) {
     } else if (cb.kind === 'seeder') {
       if (body || (Math.abs(lx) < seedHalf() + 2 && -fw > 8 && -fw < 26)) {
         if (state === 'play' && mode() === 'sow') {   // Blut verseucht die Saat drumherum; kostet Trecker-Reparatur wie beim Liefern
-          newBlight(z.x, z.y); wk.costSowZ = (wk.costSowZ || 0) + 10;
+          if (cellAt(z.x, z.y) >= 0) newBlight(z.x, z.y);   // nur auf dem Acker verseucht das Blut die Saat
+          wk.costSowZ = (wk.costSowZ || 0) + 10;
         }
         squashZombie(z); addGore();
       }
