@@ -2750,6 +2750,39 @@ function wreckSmoke(x, sy, sd) {
 }
 // Flammen (Häuser, Windmühle)
 // Feuer: warmer Schein, züngelnde Flammen mit hellem Kern, aufsteigende Funken und eine dicke Rauchsäule
+// Feuer im Fahrtwind: die Flammen schlagen nach hinten (im Bild nach unten), je schneller, desto länger und flacher
+function windFlames(cx, y, w, len, sd, wind) {
+  cx = Math.round(cx); y = Math.round(y); wind = clamp(wind, 0, 1.4);
+  const L = Math.round(len * (0.55 + 0.6 * wind));
+  { const rr = w + L * 0.6, gl = g.createRadialGradient(cx, y + L * 0.3, 1, cx, y + L * 0.3, rr), a = 0.24 + 0.07 * Math.sin(t * 11 + sd);
+    gl.addColorStop(0, 'rgba(255,140,40,' + a.toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,90,20,0)');
+    g.fillStyle = gl; g.fillRect(Math.round(cx - rr), Math.round(y + L * 0.3 - rr), Math.round(rr * 2), Math.round(rr * 2)); }
+  // Rauchfahne weht lang nach hinten
+  for (let k = 0; k < 9; k++) {
+    const ph = (t * (0.9 + wind * 0.8) + k / 9 + hash(sd, k)) % 1, r = Math.round(2 + ph * (3 + w * 0.4));
+    const px = Math.round(cx + Math.sin(ph * 6 + k + t * 3) * (2 + ph * 6)), py = Math.round(y + L * 0.6 + ph * (40 + 70 * wind));
+    g.fillStyle = 'rgba(' + (ph < 0.2 ? '58,40,30' : '36,36,40') + ',' + (0.55 * (1 - ph)).toFixed(2) + ')';
+    g.fillRect(px - r, py - r + 1, r * 2, r * 2 - 2); g.fillRect(px - r + 1, py - r, r * 2 - 2, r * 2);
+  }
+  // Flammenzungen: Spalten über die Breite, jede flattert unterschiedlich lang nach hinten
+  const hw = Math.max(2, Math.round(w / 2));
+  for (let k = -hw; k <= hw; k++) {
+    const u = Math.abs(k) / (hw + 1), env = Math.max(0.15, 1 - u * u);
+    const flick = 0.6 + 0.4 * Math.sin(t * 19 + k * 1.7 + sd) * Math.sin(t * 7.3 - k * 0.6 + sd * 2);
+    const ll = Math.round(L * env * flick); if (ll <= 0) continue;
+    const sway = j => Math.round(Math.sin(t * 14 + j * 0.35 + k + sd) * j * 0.08 * (1 + wind));
+    for (let j = 0; j < ll; j++) {
+      const f = j / ll, c = f < 0.18 * env ? '#fff6c8' : f < 0.42 ? '#ffd040' : f < 0.7 ? '#ff7a1c' : f < 0.92 ? '#d02c14' : '#6a1406';
+      R(cx + k + sway(j), y + j, 1, 1, c);
+    }
+    if (Math.sin(t * 15 + k * 2.3 + sd * 3) > 0.6) R(cx + k + sway(ll), y + ll + 2 + (((t * 30 + k) % 4) | 0), 1, 2, '#ff9a30');   // abreißende Fetzen
+  }
+  // Funken fliegen nach hinten weg
+  for (let k = 0; k < 6; k++) {
+    const ph = (t * (1.2 + hash(sd, k + 20)) + hash(k, sd)) % 1;
+    R(Math.round(cx + (hash(sd, k + 30) - 0.5) * w * 1.6 + Math.sin(ph * 9 + k) * 4), Math.round(y + ph * (L + 40 * (0.5 + wind))), 1, 1, ph < 0.5 ? '#ffe070' : '#ff8a30');
+  }
+}
 function flames(x, y, w, h, sd) {
   x = Math.round(x); y = Math.round(y);
   const cx = x + w / 2;
@@ -3579,8 +3612,9 @@ function drawRival() {
   const sy = Math.round(scrY(r.wy)), s = rotFine('rv_' + wf + '_' + lv, () => damageify(recolorBlue(buildTractor('none', 0, wf, 0)), lv), -Math.PI / 2 + r.th);
   if (!(blink && r.blinkK === -1)) { g.drawImage(s.sh, Math.round(r.x) - RSPR / 2 + 2, sy - RSPR / 2 + 3); g.drawImage(s.spr, Math.round(r.x) - RSPR / 2, sy - RSPR / 2); }
   if (lv >= 1 && lv < 4) wreckSmoke(r.x, sy - 4, r.sd);
-  if (lv === 3) flames(r.x - 4, sy - 10, 8, 6, r.sd);
-  if (r.ph === 'burn') flames(r.x - 8, sy, 16, 14, r.sd);
+  const wind = r.v / 75;   // Fahrtwind
+  if (lv === 3) windFlames(r.x, sy - 8, 8, 18, r.sd, wind);
+  if (r.ph === 'burn') { if (wind > 0.15) windFlames(r.x, sy - 12, 18, 40, r.sd, wind); else flames(r.x - 8, sy, 16, 14, r.sd); }
 }
 
 // ---------- Update allgemein ----------
@@ -4510,6 +4544,14 @@ function drawHUD() {
       const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / 50), y = LH - safeB - H - 26, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       const fy0 = y + H - 40, fcx = 17;
       const blue = drv.god > 0 && (drv.god > 1.2 || Math.floor(t * 8) % 2);   // blaue Wut, blinkt kurz vor dem Ende
+      // blaue Wut: der ganze Balken pulsiert groß, dahinter ein blauer Schein
+      const pulse = drv.god > 0, pcy = y + H / 2, wl = 2, wr = X + bw + 2, pcx = (wl + wr) / 2, pby = y + H + 2;   // wächst vom unteren Rand nach oben
+      if (pulse) {
+        const smax = Math.min(1.45, (LW - 2) / (wr - wl)), sc = 1 + (smax - 1) * (0.5 + 0.5 * Math.sin(t * 9)), gr = g.createRadialGradient(pcx, pcy, 4, pcx, pcy, LW * 0.6);
+        gr.addColorStop(0, 'rgba(60,140,255,' + (0.35 + 0.15 * Math.sin(t * 9)).toFixed(2) + ')'); gr.addColorStop(1, 'rgba(40,80,255,0)');
+        g.fillStyle = gr; g.fillRect(0, pcy - LW * 0.6, LW, LW * 1.2);
+        g.save(); g.translate(wl, pby); g.scale(sc, sc); g.translate(-wl, -pby);   // wächst von links unten, bleibt im Bild
+      }
       const C = blue ? ['#1838c8', '#3c8cff', '#c8f4ff', '#ffffff', '#0a1440'] : ['#e04020', '#ff9a30', '#ffe060', '#fff6c0', '#3a1a10'];
       drawRageFlame(3, fy0, 4, C.slice(0, 3)); drawRageFace(fcx, fy0);
       R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, C[4]);
@@ -4528,6 +4570,7 @@ function drawHUD() {
         }
         if (fw > 2) R(X + fw - 1, y - 1, 1, H + 1, PAL.out);
       }
+      if (pulse) g.restore();
     }
   }
 }
