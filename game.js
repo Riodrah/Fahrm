@@ -2012,6 +2012,25 @@ function finishBatch() { addFloat(cb.x, cb.y - 30, '+' + Math.round(cb.batch), P
 function sowWork(dt, fx, fy, rx, ry, playing) {
   if (!playing || !cb.started || !cb.moving || cb.home) return;
   const w = seedHalf();
+  // Stein erwischt: wie beim Mähdrescher ohne Brecher – Stein zerbricht, Motor raucht kurz, Reparatur am Zahltag
+  if (!(cb.stall > 0)) for (let i = wk.stones.length - 1; i >= 0; i--) {
+    const s = wk.stones[i], rad = [0, 4, 6, 8][stoneSz(s)];
+    let hit = Math.hypot(s.x - cb.x, s.y - cb.y) < rad + 9;
+    for (let lx = -w; lx <= w && !hit; lx += 4) hit = Math.hypot(s.x - (cb.x + rx * lx - fx * 17), s.y - (cb.y + ry * lx - fy * 17)) < rad + 4;
+    if (!hit) continue;
+    wk.stones.splice(i, 1); crumbleStone(s); wk.costSowZ = (wk.costSowZ || 0) + 100;
+    burst(s.x, s.y, 16, [PAL.stone, PAL.stoneHi, PAL.stoneDk, '#fff']);
+    shake = 0.6; Snd.stone(); vibrate([90, 40, 90, 40, 140]);
+    cb.stall = 1; smokePuff(34, 85);
+    addFloat(s.x, s.y - 12, 'STEIN! MOTOR AUS', PAL.redHi);
+    break;
+  }
+  if (cb.stall > 0) {
+    smoke(0.9, dt); if (Math.random() < dt * 25) smokePuff(1, 45);
+    cb.stall -= dt;
+    if (cb.stall <= 0) { cb.stall = 0; Snd.ignition(); addFloat(cb.x, cb.y - 34, 'WEITER GEHTS!', '#9fe08a'); }
+    return;
+  }
   let n = 0;
   if (wk.seeds > 0 && !cb.autoHome) for (let lx = -w + 1; lx <= w - 1 && wk.seeds > 0; lx += 3) for (const d of [13, 17, 21]) {
     const i = cellAt(cb.x + rx * lx - fx * d, cb.y + ry * lx - fy * d);
