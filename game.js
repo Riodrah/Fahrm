@@ -3259,7 +3259,7 @@ function apocAmbience(dt) {
   // Trecker fährt durchs Feuer: brennt kurz und nimmt Schaden wie bei einem Auto-Wrack
   drv.burn = Math.max(0, (drv.burn || 0) - dt);
   for (const f of drv.fires) if (!f.used && f.t > 0.5 && Math.abs(f.x - drv.px) < 12 && Math.abs(f.wy - drv.dist) < 13) {
-    f.used = true; drv.burn = 1.8; drv.hitK = -1; Snd.explode(0.35);
+    f.used = true; drv.burn = 1.8; drv.burnSd = (Math.random() * 9999) | 0; drv.hitK = -1; Snd.explode(0.35);
     if (drv.rage > 0) { if (!(drv.god > 0)) drv.rage = Math.max(0, drv.rage - 1); shake = 0.3; }   // Road Rage: durchs Feuer ohne Schaden, kostet nur etwas Wut
     else driveHit({ type: 'fire', fire: true, x: drv.px, wy: drv.dist });
     for (let j = 0; j < 14; j++) parts.push({ x: drv.px + rnd(-6, 6), y: PY() + rnd(-8, 8), vx: rnd(-50, 50), vy: rnd(-80, 10), life: rnd(0.3, 0.8), col: pick(['#fff6b0', '#ffd040', '#ff8020', '#e03010']), screen: true });
@@ -3268,11 +3268,19 @@ function apocAmbience(dt) {
   for (let i = drv.fires.length - 1; i >= 0; i--) { const f = drv.fires[i]; if ((f.t += dt) > f.life || scrY(f.wy) > LH + 40) drv.fires.splice(i, 1); else if (Math.random() < dt * 5) Snd.crackle(); }
 }
 const roadAheadOK = () => { const a = drv.dist + 150; return a > ruralEnd() + RTAPER + 30 && a < drv.D - 200; };
+// 1–3 Brandstellen an zufälligen, aber festen Stellen am Trecker (je Brand neu ausgewürfelt)
+function burnSpots(x, y, sd, k, wind, big = 1) {
+  const n = 1 + Math.floor(hash(sd, 61) * 3);
+  for (let i = 0; i < n; i++) {
+    const ox = Math.round((hash(sd, 62 + i) - 0.5) * 12), oy = Math.round((hash(sd, 66 + i) - 0.5) * 22) - 4;
+    const sz = (i === 0 ? 1 : 0.6 + 0.35 * hash(sd, 70 + i)) * big;
+    windFlames(x + ox, y + oy, Math.max(4, Math.round(11 * k * sz)), Math.max(5, Math.round(17 * k * sz)), sd + i * 13, wind);
+  }
+}
 function drawTractorBurn() {   // der Trecker steht kurz in Flammen
   if (!(drv.burn > 0)) return;
   const k = clamp(drv.burn / 0.5, 0.35, 1), x = Math.round(drv.px), y = Math.round(PY());
-  const wind = drv.v / 75;   // rundliche Pixelflammen, die im Fahrtwind nach hinten wehen
-  windFlames(x, y - 12, Math.round(12 * k), Math.round(18 * k), 7, wind); windFlames(x, y + 2, Math.round(9 * k), Math.round(14 * k), 23, wind);
+  burnSpots(x, y, drv.burnSd || 7, k, drv.v / 75);   // rundliche Pixelflammen an zufälligen Stellen, im Fahrtwind nach hinten
   if (Math.random() < 0.5) parts.push({ x: x + rnd(-5, 5), y: y - 10, vx: rnd(-10, 10), vy: rnd(10, 40), life: rnd(0.4, 0.9), col: pick(['#3a3a3a', '#1a1a1a', '#5a5a5a']), screen: true });
 }
 function drawApocFx() {
@@ -3657,8 +3665,8 @@ function drawRival() {
   if (!(blink && r.blinkK === -1)) { g.drawImage(s.sh, Math.round(r.x) - RSPR / 2 + 2, sy - RSPR / 2 + 3); g.drawImage(s.spr, Math.round(r.x) - RSPR / 2, sy - RSPR / 2); }
   if (lv >= 1 && lv < 4) wreckSmoke(r.x, sy - 4, r.sd);
   const wind = r.v / 75;   // Fahrtwind
-  if (lv === 3) windFlames(r.x, sy - 8, 8, 18, r.sd, wind);
-  if (r.ph === 'burn') { if (wind > 0.15) windFlames(r.x, sy - 12, 18, 40, r.sd, wind); else flames(r.x - 8, sy, 16, 14, r.sd); }
+  if (lv === 3) burnSpots(r.x, sy - 2, r.sd, 0.8, wind);
+  if (r.ph === 'burn') { if (wind > 0.15) burnSpots(r.x, sy - 2, r.sd + 5, 1, wind, 1.6); else flames(r.x - 8, sy, 16, 14, r.sd); }
 }
 
 // ---------- Update allgemein ----------
