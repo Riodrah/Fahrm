@@ -4305,7 +4305,6 @@ function drawPauseScreen() {
   g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, 0, LW, LH);
   const sc = Math.max(2, Math.min(7, Math.floor(LW * 0.75 / titleUnits('PAUSE')))), y = Math.round(LH * 0.36);
   drawGameTitle(LW / 2, y, sc, 'PAUSE', true);
-  drawText('TIPPEN = WEITER', LW / 2, y + 9 * sc + 26, 2, '#fff', PAL.out, 'center');
   drawSunBar(); drawPauseBtn();
 }
 function drawSunBar() {
