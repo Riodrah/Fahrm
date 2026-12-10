@@ -3209,7 +3209,8 @@ function apocAmbience(dt) {
   drv.burn = Math.max(0, (drv.burn || 0) - dt);
   for (const f of drv.fires) if (!f.used && f.t > 0.5 && Math.abs(f.x - drv.px) < 12 && Math.abs(f.wy - drv.dist) < 13) {
     f.used = true; drv.burn = 1.8; drv.hitK = -1; Snd.explode(0.35);
-    driveHit({ type: 'fire', fire: true, x: drv.px, wy: drv.dist });
+    if (drv.rage > 0) { drv.rage = Math.max(0, drv.rage - 1); shake = 0.3; }   // Road Rage: durchs Feuer ohne Schaden, kostet nur etwas Wut
+    else driveHit({ type: 'fire', fire: true, x: drv.px, wy: drv.dist });
     for (let j = 0; j < 14; j++) parts.push({ x: drv.px + rnd(-6, 6), y: PY() + rnd(-8, 8), vx: rnd(-50, 50), vy: rnd(-80, 10), life: rnd(0.3, 0.8), col: pick(['#fff6b0', '#ffd040', '#ff8020', '#e03010']), screen: true });
   }
   for (let i = drv.booms.length - 1; i >= 0; i--) if ((drv.booms[i].t += dt) > 0.7) drv.booms.splice(i, 1);
@@ -3458,6 +3459,7 @@ function rivalBump(away, hk) {
   drv.inv = 1.0; drv.blinkK = hk; shake = 0.4; Snd.crash(); vibrate(120);
   drv.th += away * -0.12; for (const tr of drv.tr) tr.w += -away * rnd(0.6, 1.4);
   if (drv.trailers === 0) return;
+  if (drv.rage > 0) { drv.rage = Math.max(0, drv.rage - 1); return; }   // Road Rage schützt: kein Schaden, kostet nur etwas Wut
   drv.dmg += 1; loseTrailers();
 }
 function rivalDamage(r, pts, cx, cy) {
