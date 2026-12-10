@@ -1547,7 +1547,7 @@ function updateField(dt, playing) {
   if (playing && cb.started && !cb.home && cb.y > BARN.top + 30 && Math.abs(cb.x - BARN.x) < BARN.w / 2) { cb.home = { t: 0, p0: dayPlay() }; cb.moving = false; Snd.engineOff(); }
   if (cb.home && playing) { cb.home.t += dt; if (cb.home.t >= 0.8) { endDay(wk.plowAll || wk.sowAll ? 'done' : wk.seedOut ? 'noseed' : 'home'); return; } }
   if (playing && !cb.started && cb.y < BARN.top - 20) {
-    cb.started = true; Snd.rooster();
+    cb.started = true;   // kein Hahnenschrei mehr beim Rausfahren
     addFloat(cb.x, cb.y - 36, 'GUTEN MORGEN!', PAL.y1);
   }
   if (playing) updateFieldZombies(dt);
