@@ -2765,7 +2765,7 @@ function windFlames(cx, y, w, len, sd, wind) {
     g.fillRect(px - r, py - r + 1, r * 2, r * 2 - 2); g.fillRect(px - r + 1, py - r, r * 2 - 2, r * 2);
   }
   // runde Feuerzungen: weiche Kugeln, die nach hinten kleiner werden und sanft hin und her wehen
-  const disc = (x0, y0, r, c) => { if (r < 0.6) return; g.fillStyle = c; g.beginPath(); g.arc(x0, y0, r, 0, 6.283); g.fill(); };
+  const disc = pixDisc;
   const nT = Math.max(2, Math.round(w / 5)), rw = w * 0.5, layers = [['#6a1406', 1], ['#d02c14', 0.82], ['#ff7a1c', 0.62], ['#ffd040', 0.42], ['#fff6c8', 0.2]];
   const tongues = [];
   for (let k = 0; k < nT; k++) {
@@ -2785,8 +2785,14 @@ function windFlames(cx, y, w, len, sd, wind) {
     R(Math.round(cx + (hash(sd, k + 30) - 0.5) * w * 1.6 + Math.sin(ph * 9 + k) * 4), Math.round(y + ph * (L + 40 * (0.5 + wind))), 1, 1, ph < 0.5 ? '#ffe070' : '#ff8a30');
   }
 }
+// runde Scheibe aus ganzen Pixeln (passt zum Pixel-Look, kein weicher Rand)
+function pixDisc(x0, y0, r, c) {
+  if (r < 0.6) return;
+  const cx = Math.round(x0), cy = Math.round(y0), ri = Math.round(r);
+  for (let dy = -ri; dy <= ri; dy++) { const hw = Math.round(Math.sqrt(Math.max(0, r * r - dy * dy)) - 0.25); if (hw >= 0) R(cx - hw, cy + dy, hw * 2 + 1, 1, c); }
+}
 function roundTongues(cx, y, w, h, sd) {   // aufsteigende runde Feuerzungen
-  const disc = (x0, y0, r, c) => { if (r < 0.6) return; g.fillStyle = c; g.beginPath(); g.arc(x0, y0, r, 0, 6.283); g.fill(); };
+  const disc = pixDisc;
   const nT = Math.max(2, Math.round(w / 5)), layers = [['#6a1406', 1], ['#d02c14', 0.8], ['#ff7a1c', 0.6], ['#ffd040', 0.4], ['#fff6c8', 0.2]], T = [];
   for (let k = 0; k < nT; k++) {
     const off = nT === 1 ? 0 : (k / (nT - 1) - 0.5) * w * 0.75, ph = sd * 0.7 + k * 1.9;
