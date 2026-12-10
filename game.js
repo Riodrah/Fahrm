@@ -3413,7 +3413,8 @@ const rivalLv = r => r.ph === 'burn' || r.ph === 'dead' ? 4 : Math.min(3, Math.f
 function updateRival(dt) {
   const r = drv.rv; if (!r) return;
   r.t += dt; r.cd -= dt; if (r.blink > 0) r.blink -= dt;
-  if (r.ph === 'dead') { r.wy += 0; if (scrY(r.wy) > LH + 120) drv.rv = null; return; }   // liegt brennend auf der Straße (das Feuer macht den Schaden)
+  if ((r.ph === 'dead' || r.ph === 'burn') && scrY(r.wy) > LH - 34) { rivalExplode(r); return; }   // kurz vor dem unteren Rand fliegt das Wrack in die Luft
+  if (r.ph === 'dead') return;   // liegt brennend auf der Straße (das Feuer macht den Schaden)
   if (r.ph === 'burn') {   // rollt brennend aus
     r.v = Math.max(0, r.v - 70 * dt); r.vx *= Math.pow(0.1, dt); r.x += r.vx * dt; r.wy += r.v * dt; r.th *= Math.pow(0.2, dt);
     if (r.v <= 0) { r.ph = 'dead'; drv.fires.push({ x: r.x, wy: r.wy, t: 1, life: 999, sd: r.sd, road: true }); }
@@ -3511,6 +3512,15 @@ function rivalDropTrailer(r) {
   if (!drv.trailers) return;
   const N = 14;   // Korn fliegt in kleinen Häufchen im Bogen auf deine Hänger
   for (let j = 0; j < N; j++) drv.kf.push({ x: tp.x + rnd(-4, 4), wy: tp.wy + rnd(-5, 5), k: j % drv.trailers, t: -j * 0.06, dur: rnd(0.65, 0.95), h: rnd(22, 42), amt: amt / N });
+}
+function rivalExplode(r) {
+  const sy = scrY(r.wy);
+  drv.fires = drv.fires.filter(f => !(f.life === 999 && f.sd === r.sd));   // das Dauerfeuer am Wrack geht mit hoch
+  drv.booms.push({ x: r.x, wy: r.wy, t: 0, r: 36, sd: r.sd });
+  drv.fires.push({ x: r.x, wy: r.wy, t: 0, life: 3, sd: r.sd + 1, road: true });
+  for (let j = 0; j < 50; j++) parts.push({ x: r.x + rnd(-6, 6), y: sy + rnd(-6, 6), vx: rnd(-130, 130), vy: rnd(-170, 40), life: rnd(0.5, 1.3), col: pick(['#fff6b0', '#ffd040', '#ff8020', '#e03010', '#2f5fb8', '#5a8ae0', '#3a3a3a', '#1a1a1a']), screen: true });
+  Snd.explode(1); shake = Math.max(shake, 0.6); vibrate([80, 30, 120]);
+  drv.rv = null;
 }
 function rivalIgnite(r) {
   r.ph = 'burn'; Snd.explode(0.9); vibrate([60, 30, 90]); shake = 0.5;
