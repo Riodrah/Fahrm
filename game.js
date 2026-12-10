@@ -1289,7 +1289,7 @@ function setupDay(i) {
     preloadSets('combine');
   }
   else if (m === 'drive') {
-    resetDrive(); wk.costVeh = 0; drv.rv = null; drv.kf = []; drv.rvAt = Math.random() < 1 / 3 ? rnd(ruralEnd() + 400, drv.D - 1500) : null; drv.heli = null; drv.booms = []; drv.fires = []; drv.burn = 0;
+    resetDrive(); wk.costVeh = 0; drv.rv = null; drv.kf = []; drv.rvAt = Math.random() < 1 / 3 ? pick([[ruralEnd() + 250, ruralEnd() + 900], [cityAt() - 400, cityAt() + 900], [drv.D - 2100, drv.D - 1300]].map(([a, b]) => rnd(a, b))) : null;   // im Schnitt alle 3 Wochen einmal; mal am Anfang, mal in der Mitte, mal gegen Ende drv.heli = null; drv.booms = []; drv.fires = []; drv.burn = 0;
     // Hubschrauber: ab Woche 3 mit Glück jede zweite Fahrt, ab Woche 6 meist einmal, ab Woche 9 zwei- bis dreimal am Tag
     const w = save.week || 1, r = Math.random(), n = w < 3 ? 0 : w < 6 ? (r < 0.5 ? 1 : 0) : w < 9 ? (r < 0.3 ? 2 : 1) : (r < 0.7 ? 2 : 1);   // höchstens zweimal am Tag
     const a = ruralEnd() + 500, b = drv.D - 500;
@@ -3478,8 +3478,8 @@ function updateRival(dt) {
   // längs: aufholen, auf gleicher Höhe bleiben, dann davon oder zurückfallen
   if (r.ph === 'come') { r.v = drv.v * 1.45; if (r.wy >= drv.dist + r.dy - 4) { r.ph = 'side'; r.t = 0; } }
   else if (r.ph === 'side') {   // schwankt neben dir vor und zurück
-    const sway = r.dy + Math.sin(r.t * 0.9 + r.sd) * 20 + Math.sin(r.t * 2.3 + r.sd * 0.7) * 7;
-    r.v = drv.v + clamp((drv.dist + sway - r.wy) * 2.5, -55, 55);
+    const sway = r.dy + Math.sin(r.t * 0.8 + r.sd) * 34 + Math.sin(r.t * 2.1 + r.sd * 0.7) * 10;
+    r.v = drv.v + clamp((drv.dist + sway - r.wy) * 2.5, -70, 70);
     if (r.t > r.stay && !(r.ram > 0) && !(r.wind > 0)) { r.ph = 'leave'; r.lv = Math.random() < 0.5 ? 1 : -1; }
   }
   else { r.v = drv.v * (r.lv > 0 ? 1.6 : 0.5); const sy = scrY(r.wy); if (sy < -160 || sy > LH + 160) { drv.rv = null; return; } }
@@ -3495,7 +3495,7 @@ function updateRival(dt) {
       else { r.ram = 0.45; Snd.carHorn(0.55, 0.25, 0.08); }
     }
   }
-  let tx = r.ph === 'leave' && r.lv > 0 ? r.x : drv.px + r.side * (r.wind > 0 ? 58 : r.ram > 0 ? (r.hard ? -4 : 8) : 38);
+  let tx = r.ph === 'leave' && r.lv > 0 ? r.x : drv.px + r.side * (r.wind > 0 ? 44 : r.ram > 0 ? (r.hard ? -4 : 8) : 30);   // bleibt dicht dran
   // Verkehr vor ihm: weicht seitlich aus
   for (const o of drv.obs) {
     if (o.hit || o.dead || o.type === 'walker') continue;
@@ -3534,7 +3534,7 @@ function updateRival(dt) {
   r.cd = 0.5;
   const s = Math.sign(r.x - drv.px) || r.side, close = drv.lat * s;   // wie stark du zu ihm hin drückst
   const pts = close > 24 ? 2 : 1;   // jeder Kontakt beschädigt ihn, mit Schwung doppelt
-  const hard = r.hard; r.x += s * 5; r.vx = s * (hard ? 70 : 45); r.ram = 0; r.hard = 0; drv.lat = -s * Math.max(hard ? 40 : 10, Math.abs(drv.lat) * 0.35);
+  const hard = r.hard; r.x += s * 3; r.vx = s * (hard ? 30 : 18); r.ram = 0; r.hard = 0; r.ramT = Math.min(r.ramT, rnd(0.5, 1.2));   // prallt kaum ab und kommt schnell wieder drv.lat = -s * Math.max(hard ? 40 : 10, Math.abs(drv.lat) * 0.35);
   if (hard) { shake = 0.7; drv.th += -s * 0.15; }
   for (let j = 0; j < 14; j++) parts.push({ x: cx + rnd(-3, 3), y: scrY(cy) + rnd(-4, 4), vx: rnd(-60, 60), vy: rnd(-60, 60), life: rnd(0.2, 0.5), col: pick(['#fff6b0', '#ffd040', PAL.metal, '#2f5fb8']), screen: true });
   rivalBump(s, hk, hard ? 2 : 1);
