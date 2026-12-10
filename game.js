@@ -302,13 +302,13 @@ function titleMask(str = 'FARMAGEDDON') {   // Pixelmaske eines Wortes in der Ho
   TMASKS.set(str, M); return M;
 }
 const titleUnits = (str) => titleMask(str).w;   // Breite in Schrift-Pixeln (für die Skalierung)
-function drawGameTitle(cx, y, sc, str = 'FARMAGEDDON', drips = true) {
+function drawGameTitle(cx, y, sc, str = 'FARMAGEDDON', drips = true, fx = true) {   // fx: Schein und aufsteigende Glut
   const M = titleMask(str), x0 = Math.round(cx - M.w * sc / 2);
   y = Math.round(y);
   const P = (ux, uy, c, ox = 0, oy = 0) => R(x0 + ux * sc + ox, y + uy * sc + oy, sc, sc, c);
   // glühender Schein dahinter (pulsiert)
   g.fillStyle = 'rgba(255,60,10,' + (0.05 + 0.025 * Math.sin(t * 3)).toFixed(3) + ')';
-  for (const [ux, uy] of M.px) g.fillRect(x0 + ux * sc - sc * 2, y + uy * sc - sc * 2, sc * 5, sc * 5);
+  if (fx) for (const [ux, uy] of M.px) g.fillRect(x0 + ux * sc - sc * 2, y + uy * sc - sc * 2, sc * 5, sc * 5);
   // 3D-Kante nach rechts unten
   const depth = Math.max(2, sc);
   for (let d = depth; d >= 1; d--) for (const [ux, uy] of M.px) P(ux, uy, d === depth ? '#1a0000' : d > depth / 2 ? '#3a0402' : '#5a0806', d, d);
@@ -341,7 +341,7 @@ function drawGameTitle(cx, y, sc, str = 'FARMAGEDDON', drips = true) {
     if (ph >= 0.75) { const fy = Y + max + Math.round(((ph - 0.75) / 0.25) ** 2 * 60); R(X, fy, dw, Math.max(2, sc), '#a00e08'); R(X, fy, 1, 1, '#ff5040'); }   // Tropfen fällt
   });
   // Glut steigt auf
-  for (let k = 0; k < 14; k++) {
+  if (fx) for (let k = 0; k < 14; k++) {
     const ph = (t * (0.3 + hash(k, 41) * 0.3) + hash(k, 42)) % 1;
     const px = x0 + hash(43, k) * M.w * sc + Math.sin(ph * 7 + k) * 4, py = y - ph * 30;
     R(Math.round(px), Math.round(py), ph < 0.5 ? 2 : 1, ph < 0.5 ? 2 : 1, ph < 0.4 ? '#ffe070' : ph < 0.75 ? '#ff8a30' : '#a03010');
@@ -932,9 +932,12 @@ function demoWeek() { setFieldSize(save.up.feld); wk = { cells: new Uint8Array(C
 const cellCount = st => wk.cells.reduce((a, v) => a + (v === st ? 1 : 0), 0);
 
 // krankes Korn: Körper in der Mitte, dazu 5–8 gebogene Arme, die nach außen dünner werden
-function sickOctopus(x, y) {
-  const mark = i => { if (wk.cells[i] === WHEAT) wk.cells[i] = SICK; };
-  cellsAround(x, y, 13, mark);
+// Oktopus-Form der Krankheit als Zellliste, von innen nach außen sortiert (Körper zuerst, dann wachsen alle Arme gleichzeitig)
+function octoCells(x, y) {
+  const best = new Map(), put = (i, o) => { if (!best.has(i) || best.get(i) > o) best.set(i, o); };
+  const near = (cx, cy, rad, o) => { const c0 = Math.floor((cx - rad - MARGIN) / CELL), c1 = Math.floor((cx + rad - MARGIN) / CELL), r0 = Math.floor((cy - rad - MARGIN) / CELL), r1 = Math.floor((cy + rad - MARGIN) / CELL);
+    for (let r = Math.max(0, r0); r <= Math.min(ROWS - 1, r1); r++) for (let c = Math.max(0, c0); c <= Math.min(COLS - 1, c1); c++) { const d = Math.hypot(MARGIN + c * CELL + 4 - cx, MARGIN + r * CELL + 4 - cy); if (d <= rad) put(r * COLS + c, o(d)); } };
+  near(x, y, 13, d => 0.25 * d / 13);
   const n = 5 + ((Math.random() * 4) | 0), a0 = rnd(0, Math.PI * 2);
   for (let k = 0; k < n; k++) {
     let a = a0 + k * Math.PI * 2 / n + rnd(-0.3, 0.3), px = x + Math.cos(a) * 9, py = y + Math.sin(a) * 9;
@@ -942,8 +945,25 @@ function sickOctopus(x, y) {
     for (let d = 0; d < len; d += 3) {
       a += bend + Math.sin(d * 0.18 + wig) * 0.08;   // Arm kringelt sich
       px += Math.cos(a) * 3; py += Math.sin(a) * 3;
-      cellsAround(px, py, Math.max(4.5, 9 * (1 - d / len)), mark);
+      near(px, py, Math.max(4.5, 9 * (1 - d / len)), () => 0.25 + 0.75 * d / 50);
     }
+  }
+  return [...best.entries()].sort((p, q) => p[1] - q[1]).map(e => e[0]);
+}
+function sickOctopus(x, y) { for (const i of octoCells(x, y)) if (wk.cells[i] === WHEAT) { wk.cells[i] = SICK; drawCell(i % COLS, (i / COLS) | 0); } }
+// Sätag: die Verseuchung kriecht nach und nach in Oktopus-Form über die Saat
+function newBlight(x, y) {
+  const b = { x: Math.round(x), y: Math.round(y), cells: octoCells(x, y), shown: 0, t: 0, dur: clamp(time * 0.8, 8, 35) };
+  (wk.blight || (wk.blight = [])).push(b);
+  b.shown = 0; while (b.shown < b.cells.length && b.shown < 6) blightCell(b.cells[b.shown++]);   // gleich unter dem Zombie
+}
+function blightCell(i) { if (wk.cells[i] === SPROUT || wk.cells[i] === PLOWED) { wk.cells[i] = BLIGHT; drawCell(i % COLS, (i / COLS) | 0); return true; } return false; }
+function spreadBlight(dt) {
+  for (const b of wk.blight || []) {
+    if (Array.isArray(b) || b.shown >= b.cells.length) continue;
+    b.t += dt;
+    const n = Math.floor(b.cells.length * Math.min(1, b.t / b.dur));
+    while (b.shown < n) { const i = b.cells[b.shown++]; if (blightCell(i) && Math.random() < 0.3) parts.push({ x: MARGIN + (i % COLS) * CELL + 4, y: MARGIN + ((i / COLS) | 0) * CELL + 4, vx: rnd(-4, 4), vy: rnd(-8, -2), life: 0.5, col: pick(['#4a0c08', '#6a7432', '#2a0806']) }); }
   }
 }
 function cellsAround(x, y, rad, fn) {
@@ -1256,7 +1276,7 @@ function setupDay(i) {
   else if (m === 'sow') { drawField(); placeVehicle('seeder', true); wk.sowAll = false; wk.seedOut = false; wk.crows = []; wk.nCrow = rnd(3, 6); }
   else if (m === 'harvest') {
     for (let k = 0; k < wk.cells.length; k++) if (wk.cells[k] === SPROUT) wk.cells[k] = WHEAT; else if (wk.cells[k] === BLIGHT) wk.cells[k] = SICK;
-    for (const [bx, by] of wk.blight || []) sickOctopus(bx, by);   // über die Woche breitet sich die Krankheit aus wie ein Oktopus
+    for (const b of wk.blight || []) { if (Array.isArray(b)) sickOctopus(b[0], b[1]); else for (const i of b.cells) if (wk.cells[i] === WHEAT) wk.cells[i] = SICK; }   // fertige Oktopus-Form, wie sie sich beim Säen ausgebreitet hat
     drawField(); placeVehicle('combine', true); lives = LIVES; remaining = cellCount(WHEAT);
     trailers = [];
     for (let k = 0; k < trailerCount(); k++) trailers.push({ x: TRAIN_X, y: trainY(k), fill: 0, korn: 0, head: k === 0 });
@@ -1532,7 +1552,7 @@ function updateField(dt, playing) {
   if (playing) updateFieldZombies(dt);
   if (cb.kind === 'plow') { if (cb.plowBlood > 0) cb.plowBlood -= dt; plowWork(dt, fx, fy, rx, ry, playing); }   // Blut am Pflug trocknet nach ein paar Sekunden ab
   else if (cb.kind === 'loader') { if (loaderWork(fx, fy, playing)) return; }
-  else if (cb.kind === 'seeder') { sowWork(dt, fx, fy, rx, ry, playing); if (playing) updateCrows(dt); }
+  else if (cb.kind === 'seeder') { sowWork(dt, fx, fy, rx, ry, playing); if (playing) { updateCrows(dt); spreadBlight(dt); } }
   else harvestWork(dt, fx, fy, rx, ry, playing);
   if (!playing || !cb.started) return;
   if (wk.fastFrom) time -= Math.max(dt, wk.fastFrom / 0.6 * dt); else time -= dt;   // Rest des Tages in gut einer halben Sekunde
@@ -1917,8 +1937,7 @@ function updateFieldZombies(dt) {
     } else if (cb.kind === 'seeder') {
       if (body || (Math.abs(lx) < seedHalf() + 2 && -fw > 8 && -fw < 26)) {
         if (state === 'play' && mode() === 'sow') {   // Blut verseucht die Saat drumherum; kostet Trecker-Reparatur wie beim Liefern
-          cellsAround(z.x, z.y, 10, i => { if (wk.cells[i] === SPROUT || wk.cells[i] === PLOWED) wk.cells[i] = BLIGHT; });
-          (wk.blight || (wk.blight = [])).push([Math.round(z.x), Math.round(z.y)]); wk.costSowZ = (wk.costSowZ || 0) + 10;
+          newBlight(z.x, z.y); wk.costSowZ = (wk.costSowZ || 0) + 10;
         }
         squashZombie(z); addGore();
       }
@@ -4289,7 +4308,7 @@ function barSky(p) {
 const BAR_H = 22;   // Tagesleiste oben, etwas höher
 // Pause-Knopf ganz oben rechts in der Blutschrift; pausiert zeigt er "weiter"
 const PAUSE_W = 33;   // Kachel so groß wie die Anzeige-Kacheln (HUD_H)
-let paused = false;
+let paused = false, pauseT = 0;   // pauseT: eigene Uhr für die Pause-Animation
 const hudTop = () => safeT + BAR_H + 9;
 const pauseRect = () => ({ x: LW - PAUSE_W - 8, y: hudTop() - 6, w: PAUSE_W + 8, h: PAUSE_W + 12 });   // etwas größer zum Treffen
 function setPause(on) {
@@ -4300,12 +4319,12 @@ function setPause(on) {
 function drawPauseBtn() {
   const y = hudTop(), x = LW - 4 - PAUSE_W;   // rechts oben in der Kachel-Reihe, auf Höhe von Tank und Sägeblatt
   panel(x, y, PAUSE_W, HUD_H, UI_RED);
-  drawGameTitle(x + PAUSE_W / 2 - 1 + (paused ? 1 : 0), y + Math.round((HUD_H - 18) / 2) - 1, 2, paused ? '▶' : '‖', true);
+  drawGameTitle(x + PAUSE_W / 2 - 1 + (paused ? 1 : 0), y + Math.round((HUD_H - 18) / 2) - 1, 2, paused ? '▶' : '‖', false, false);   // schlicht: ohne Blut und Feuer
 }
 function drawPauseScreen() {
   g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, 0, LW, LH);
   const sc = Math.max(2, Math.min(7, Math.floor(LW * 0.75 / titleUnits('PAUSE')))), y = Math.round(LH * 0.36);
-  drawGameTitle(LW / 2, y, sc, 'PAUSE', true);
+  const t0 = t; t += pauseT; drawGameTitle(LW / 2, y, sc, 'PAUSE', true); t = t0;   // läuft auch in der Pause weiter
   drawSunBar(); drawPauseBtn();
 }
 function drawSunBar() {
@@ -5283,7 +5302,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; dtLast = dt;
   if (paused && state !== 'play') paused = false;
-  if (!paused) update(dt);
+  if (!paused) update(dt); else pauseT += dt;
   render();
   requestAnimationFrame(frame);
 }
