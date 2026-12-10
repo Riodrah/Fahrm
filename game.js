@@ -3443,7 +3443,7 @@ function loseTrailers() {
 // ganz selten (etwa jede dritte Lieferfahrt) holt ein blauer Trecker mit 1–3 dunkelgrünen Hängern auf, fährt eine Weile neben dir her und rammt.
 // Rammst du ihn: 6 Punkte bis ein Hänger abfällt (leicht 1, mit Schwung 2). Sein Korn fliegt dann im Bogen auf deine Hänger.
 // Ohne Hänger fängt er beim nächsten Mal Feuer und bleibt brennend liegen – dafür gibt es volle Road Rage.
-const RV_PTS = 4;   // jeder Rempler zählt mindestens 1, mit Schwung 2
+const RV_PTS = 5;   // jeder Rempler zählt mindestens 1, mit Schwung 2
 function spawnRival() {
   const { x0 } = roadGeom(), side = drv.px > x0 ? -1 : 1, n = drv.rvN || 1 + ((Math.random() * 5) | 0);   // 1–5 Hänger (rvN nur zum Testen)
   drv.rv = { x: drv.px + side * 38, wy: drv.dist - (LH - PY()) - 40 - n * 30, v: drv.v * 1.4, vx: 0, th: 0, side, n, n0: n, pts: 0, dmg: 0, ph: 'come', t: 0,
@@ -3496,9 +3496,9 @@ function updateRival(dt) {
   // Verkehr vor ihm: weicht seitlich aus
   for (const o of drv.obs) {
     if (o.hit || o.dead || o.type === 'walker') continue;
-    const ahead = o.wy - r.wy; if (ahead < 0 || ahead > 110 || Math.abs(o.x - tx) > 22) continue;
+    const ahead = o.wy - r.wy; if (ahead < 0 || ahead > 70 || Math.abs(o.x - r.x) > 14) continue;   // weicht nur knapp und spät aus
     const [a, b] = driveLims(r.wy), dir = o.x > r.x ? -1 : 1;
-    tx = clamp(o.x + dir * 26, a, b); if (Math.abs(tx - o.x) < 20) tx = clamp(o.x - dir * 26, a, b);
+    tx = clamp(o.x + dir * 17, a, b); if (Math.abs(tx - o.x) < 14) tx = clamp(o.x - dir * 17, a, b);
     break;
   }
   const vmax = r.hard ? 160 : 75;
@@ -3543,18 +3543,18 @@ function rivalSolidWreck(r) {   // das Wrack bewegt sich nicht mehr: nur du wirs
 }
 function rivalSolid(r) {
   const SW = 13, SH = 21;   // etwas enger als die Rempel-Erkennung (15/22), damit Rammen weiter zählt
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < 3; pass++) {
     const mine = [[drv.px, drv.dist, -1]].concat(drv.tp.map((q, k) => [q.x, q.wy, k])), his = [[r.x, r.wy]].concat(r.tp.slice(0, r.n).map(q => [q.x, q.wy]));
     let moved = false;
     for (const [ax, ay, k] of mine) for (const [bx, by] of his) {
       const dx = bx - ax, dy = by - ay; if (Math.abs(dx) >= SW || Math.abs(dy) >= SH) continue;
       const sd = Math.sign(dx) || r.side, ox = SW - Math.abs(dx);
       const [a, b] = driveLims(r.wy), rx0 = r.x;
-      r.x = clamp(r.x + sd * ox * (k === -1 ? 0.5 : 1), a, b);   // er wird weggeschoben
+      r.x = clamp(r.x + sd * ox * (pass === 2 ? 1 : k === -1 ? 0.3 : 0.4), a, b);   // er hält dagegen und gibt nur wenig nach (im letzten Durchgang ganz, damit nie etwas überlappt)
       const rest = ox - Math.abs(r.x - rx0);                      // was er nicht ausweichen kann (Straßenrand), schiebt dich zurück
-      if (rest > 0.01) { drv.px -= sd * rest; const [c, d] = driveLims(drv.dist); drv.px = clamp(drv.px, c, d); }
+      if (rest > 0.01 && (k === -1 || pass === 2)) { drv.px -= sd * rest; const [c, d] = driveLims(drv.dist); drv.px = clamp(drv.px, c, d); }
       if (drv.lat * sd > 0) drv.lat *= 0.3;                       // du rutschst an ihm entlang statt durch
-      if (r.vx * sd < 0) r.vx = 0;
+      if (r.vx * sd > -25) r.vx = -sd * 25;                       // und drückt zurück
       moved = true;
     }
     if (!moved) break;
