@@ -4260,7 +4260,7 @@ function drawFactory(x, by) {
       for (let k = 0; k < 4; k++) { const ph = (t * 0.8 + k / 4) % 1, r = 22 + k * 7; R(Math.round(hx + dx * r), Math.round(hy + dy * r + ph * 40), 1, 1, ph < 0.6 ? '#ffb030' : '#a03010'); }
     }
     flames(x - 14, capY + 6, 12 + Math.round(zk * 16), Math.round(12 + zk * 24), 5);
-    if (zk > 0.5) for (const wy of [top + 14, top + 32]) flames(x - 4, wy + 3, 8, Math.round(6 + zk * 10), wy);
+    if (zk > 0.5) for (const [k, wy] of [[0, top + 14], [1, top + 32]]) flames(x - 4, wy + 3, 8, Math.round(6 + zk * 10), 31 + k * 6);   // fester Zufallswert, sonst springt das Feuer beim Fahren
     if (zk > 0.5) flames(x + 4, top + 30, 12, Math.round(zk * 18), 9);
     if (zk >= 0.85) flames(x - 20, by - 6, 18, 18, 13);
   }
