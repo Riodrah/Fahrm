@@ -3273,7 +3273,8 @@ const roadAheadOK = () => { const a = drv.dist + 150; return a > ruralEnd() + RT
 function drawTractorBurn() {   // der Trecker steht kurz in Flammen
   if (!(drv.burn > 0)) return;
   const k = clamp(drv.burn / 0.5, 0.35, 1), x = Math.round(drv.px), y = Math.round(PY());
-  flames(x - 7, y - 16, 14, Math.round(18 * k), 7); flames(x - 5, y - 4, 10, Math.round(14 * k), 23);
+  const wind = drv.v / 75;   // rundliche Pixelflammen, die im Fahrtwind nach hinten wehen
+  windFlames(x, y - 12, Math.round(12 * k), Math.round(18 * k), 7, wind); windFlames(x, y + 2, Math.round(9 * k), Math.round(14 * k), 23, wind);
   if (Math.random() < 0.5) parts.push({ x: x + rnd(-5, 5), y: y - 10, vx: rnd(-10, 10), vy: rnd(10, 40), life: rnd(0.4, 0.9), col: pick(['#3a3a3a', '#1a1a1a', '#5a5a5a']), screen: true });
 }
 function drawApocFx() {
