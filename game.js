@@ -46,7 +46,7 @@ const UPG = [
   { id: 'maehwerk', short: 'ERNTER', name: 'ERNTER', desc: 'BREITER ERNTEN' },
   { id: 'brecher', short: 'BRECHER', name: 'BRECHER', desc: '4 STEINE PRO WOCHE ZERSCHLAGEN' },
   { id: 'tempo', short: 'TEMPO', name: 'TEMPO', desc: 'SCHNELLER FAHREN' },
-  { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'PFLUG ZIEHT WENIGER' },
+  { id: 'spur', short: 'SPUR', name: 'SPURHALTER', desc: 'GERÄTE ZIEHEN WENIGER' },
   { id: 'panzer', short: 'RAGE', name: 'ROAD RAGE', desc: '+10 ROAD RAGE' },
   { id: 'haenger', short: 'KORN', name: 'KORNHÄNGER', desc: '+1 HÄNGER (800 KORN)' },
   { id: 'ballen', short: 'BALLEN', name: 'BALLENHÄNGER', desc: '+1 BALLENHÄNGER (4 BALLEN)' },
@@ -1532,7 +1532,7 @@ function updateField(dt, playing) {
     const a0 = cb.a, PIV = cb.kind === 'combine' ? 11 : cb.kind === 'loader' ? -4 : 0;
     cb.a += steer * TURN * (cb.kind === 'loader' ? 1.4 : 1) * dt;   // Frontlader lenkt stärker ein
     // der schräge Pflug zerrt den Trecker mal nach links, mal nach rechts
-    if (playing && cb.kind === 'plow' && cb.started && !cb.autoHome) cb.a += (0.95 * Math.sin(t * 0.85) + 0.45 * Math.sin(t * 2.3 + 1.3) + 0.25 * Math.sin(t * 5.1 + 0.4) + 0.15) * 1.55 * plowPull() * dt;
+    if (playing && (cb.kind === 'plow' || cb.kind === 'seeder') && cb.started && !cb.autoHome) cb.a += (0.95 * Math.sin(t * 0.85) + 0.45 * Math.sin(t * 2.3 + 1.3) + 0.25 * Math.sin(t * 5.1 + 0.4) + 0.15) * 1.55 * plowPull() * dt;
     if (PIV) { cb.x += (Math.cos(a0) - Math.cos(cb.a)) * PIV; cb.y += (Math.sin(a0) - Math.sin(cb.a)) * PIV; }   // dreht um einen Punkt PIV vor der Mitte (Mähdrescher: Vorderachse; Frontlader: Hinterachse, die Vorderräder lenken)
     cb.x = clamp(cb.x + Math.cos(cb.a) * spd * dt, 18, W - 18);
     cb.y = clamp(cb.y + Math.sin(cb.a) * spd * dt, 18, H - 18);
@@ -3527,7 +3527,7 @@ function update(dt) {
     if (m === 'drive') updateDrive(dt);
     else { if (m === 'bale') updateBaler(dt); if (state === 'play') updateField(dt, true); }
     // Motorgeräusch folgt dem Tempo
-    const ev = m === 'drive' ? drv.v / 75 : (cb.moving && !(cb.stall > 0) && !cb.home ? 0.55 + 0.35 * (cb.kind === 'plow' ? 1 : 0.6) : 0);
+    const ev = m === 'drive' ? drv.v / 75 : (cb.moving && !(cb.stall > 0) && !cb.home ? 0.55 + 0.35 * (cb.kind === 'plow' || cb.kind === 'seeder' ? 1 : 0.6) : 0);
     Snd.engineSet(ev);
   } else if (state === 'dayend' && endReason === 'broken') smoke(1, dt);
   else if (state === 'pay') updatePay(dt);
