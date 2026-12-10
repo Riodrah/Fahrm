@@ -109,7 +109,7 @@ const seedR = () => SEED_RAD[save.up.samen] || 24;
 const SEED_HALF = [18, 24, 30, 37, 46];               // halbe Breite der Sämaschine je Saat-Stufe (etwas breiter als der Pflug)
 const seedHalf = () => SEED_HALF[save.up.samen] || 18;
 const SEED_STONE = [0, 20, 50, 80];                   // Saat je Steingröße (klein, mittel, groß); jede Ackerzelle braucht 1 Saat
-const SEED_ZOMBIE = 50;                               // Saat für einen Zombie unterm Pflug
+const SEED_ZOMBIE = 20;                               // Saat für einen Zombie unterm Pflug
 const plowPull = () => save.up.spur >= MAXLV ? 0 : 1 - 0.2 * save.up.spur;   // volle Spurhalter-Stufe: kein Schlingern mehr
 const trailerCount = () => 1 + save.up.haenger;
 const harvestCap = () => trailerCount() * trailerCap();
