@@ -3392,11 +3392,11 @@ function loseTrailers() {
 // ganz selten (etwa jede dritte Lieferfahrt) holt ein blauer Trecker mit 1–3 dunkelgrünen Hängern auf, fährt eine Weile neben dir her und rammt.
 // Rammst du ihn: 6 Punkte bis ein Hänger abfällt (leicht 1, mit Schwung 2). Sein Korn fliegt dann im Bogen auf deine Hänger.
 // Ohne Hänger fängt er beim nächsten Mal Feuer und bleibt brennend liegen – dafür gibt es volle Road Rage.
-const RV_PTS = 6;
+const RV_PTS = 3;   // geht leicht kaputt: jeder Rempler zählt mindestens 1
 function spawnRival() {
   const { x0 } = roadGeom(), side = drv.px > x0 ? -1 : 1, n = 1 + ((Math.random() * 3) | 0);
   drv.rv = { x: drv.px + side * 38, wy: drv.dist - (LH - PY()) - 40 - n * 30, v: drv.v * 1.4, vx: 0, th: 0, side, n, n0: n, pts: 0, dmg: 0, ph: 'come', t: 0,
-             stay: (drv.rvLong ?? Math.random() < 0.5) ? rnd(16, 24) : rnd(3, 5), dy: rnd(-8, 8), ramT: rnd(0.8, 1.6), ram: 0, hard: 0, wind: 0, cd: 0, sd: (Math.random() * 999) | 0,   // bleibt mal kurz, mal lange
+             stay: drv.rvLong === true ? 16 : drv.rvLong === false ? 9 : rnd(9, 16), dy: rnd(-8, 8), ramT: rnd(0.8, 1.6), ram: 0, hard: 0, wind: 0, cd: 0, sd: (Math.random() * 999) | 0,   // bleibt mal kurz, mal lange
              tr: Array.from({ length: n }, () => ({ phi: 0, w: 0, korn: Math.round(rnd(60, 100)) })), tp: [] };
   rivalTrainPos(drv.rv);
   Snd.carHorn(0.55, 0.5, 0.1); setTimeout(() => Snd.carHorn(0.55, 0.3, 0.1), 650);
@@ -3412,7 +3412,7 @@ function rivalTrainPos(r) {
 const rivalLv = r => r.ph === 'burn' || r.ph === 'dead' ? 4 : Math.min(3, Math.floor(r.dmg / ((r.n0 + 1) * RV_PTS) * 4));
 function updateRival(dt) {
   const r = drv.rv; if (!r) return;
-  r.t += dt; r.cd -= dt;
+  r.t += dt; r.cd -= dt; if (r.blink > 0) r.blink -= dt;
   if (r.ph === 'dead') { r.wy += 0; if (scrY(r.wy) > LH + 120) drv.rv = null; return; }   // liegt brennend auf der Straße (das Feuer macht den Schaden)
   if (r.ph === 'burn') {   // rollt brennend aus
     r.v = Math.max(0, r.v - 70 * dt); r.vx *= Math.pow(0.1, dt); r.x += r.vx * dt; r.wy += r.v * dt; r.th *= Math.pow(0.2, dt);
@@ -3440,7 +3440,15 @@ function updateRival(dt) {
       else { r.ram = 0.45; Snd.carHorn(0.55, 0.25, 0.08); }
     }
   }
-  const tx = r.ph === 'leave' && r.lv > 0 ? r.x : drv.px + r.side * (r.wind > 0 ? 58 : r.ram > 0 ? (r.hard ? -4 : 8) : 38);
+  let tx = r.ph === 'leave' && r.lv > 0 ? r.x : drv.px + r.side * (r.wind > 0 ? 58 : r.ram > 0 ? (r.hard ? -4 : 8) : 38);
+  // Verkehr vor ihm: weicht seitlich aus
+  for (const o of drv.obs) {
+    if (o.hit || o.dead || o.type === 'walker') continue;
+    const ahead = o.wy - r.wy; if (ahead < 0 || ahead > 110 || Math.abs(o.x - tx) > 22) continue;
+    const [a, b] = driveLims(r.wy), dir = o.x > r.x ? -1 : 1;
+    tx = clamp(o.x + dir * 26, a, b); if (Math.abs(tx - o.x) < 20) tx = clamp(o.x - dir * 26, a, b);
+    break;
+  }
   const vmax = r.hard ? 160 : 75;
   r.vx += (clamp((tx - r.x) * (r.hard ? 8 : 4), -vmax, vmax) - r.vx) * Math.min(1, dt * (r.hard ? 10 : 6));
   r.x += r.vx * dt;
@@ -3450,8 +3458,15 @@ function updateRival(dt) {
   rivalTrainPos(r);
   // er walzt kleinen Verkehr einfach platt (zählt nicht für dich)
   for (let i = drv.obs.length - 1; i >= 0; i--) {
-    const o = drv.obs[i]; if (o.hit || o.dead || o.noHit || o.type === 'tree' || o.type === 'wreck' || o.truck || o.type === 'walker') continue;
-    if ([[r.x, r.wy]].concat(r.tp.map(q => [q.x, q.wy])).some(([bx, by]) => Math.abs(o.x - bx) < 11 && Math.abs(o.wy - by) < 16)) { const g0 = gore; rageSmash(o, true); gore = g0; drv.obs.splice(i, 1); }
+    const o = drv.obs[i]; if (o.hit || o.dead || o.noHit || o.type === 'walker') continue;
+    if (o.type === 'tree' || o.type === 'wreck') {   // Bäume und Wracks bleiben stehen, er kracht dagegen
+      if (!(o.rvT > t) && [[r.x, r.wy]].concat(r.tp.map(q => [q.x, q.wy])).some(([bx, by]) => Math.abs(o.x - bx) < 11 && Math.abs(o.wy - by) < 16)) { o.rvT = t + 1; o.shake = 0.5; Snd.crash(); r.vx = (r.x < o.x ? -1 : 1) * 60; rivalDamage(r, 2, o.x, o.wy); if (!drv.rv || r.ph === 'burn') return; }
+      continue;
+    }
+    if ([[r.x, r.wy]].concat(r.tp.map(q => [q.x, q.wy])).some(([bx, by]) => Math.abs(o.x - bx) < 11 && Math.abs(o.wy - by) < 16)) {
+      const g0 = gore; rageSmash(o, true); gore = g0; drv.obs.splice(i, 1);
+      if (o.type === 'car' && !o.bike) { Snd.crash(); rivalDamage(r, 1, o.x, o.wy); if (!drv.rv || r.ph === 'burn') return; }   // Autos und Co. beschädigen ihn
+    }
   }
   if (drv.outro || drv.turn) return;
   // Kontakt zwischen deinem Zug und seinem
@@ -3461,7 +3476,7 @@ function updateRival(dt) {
   if (hk === null || r.cd > 0) return;
   r.cd = 0.5;
   const s = Math.sign(r.x - drv.px) || r.side, close = drv.lat * s;   // wie stark du zu ihm hin drückst
-  const pts = close > 24 ? 2 : close > 5 ? 1 : 0;
+  const pts = close > 24 ? 2 : 1;   // jeder Kontakt beschädigt ihn, mit Schwung doppelt
   const hard = r.hard; r.x += s * 5; r.vx = s * (hard ? 70 : 45); r.ram = 0; r.hard = 0; drv.lat = -s * Math.max(hard ? 40 : 10, Math.abs(drv.lat) * 0.35);
   if (hard) { shake = 0.7; drv.th += -s * 0.15; }
   for (let j = 0; j < 14; j++) parts.push({ x: cx + rnd(-3, 3), y: scrY(cy) + rnd(-4, 4), vx: rnd(-60, 60), vy: rnd(-60, 60), life: rnd(0.2, 0.5), col: pick(['#fff6b0', '#ffd040', PAL.metal, '#2f5fb8']), screen: true });
@@ -3478,6 +3493,8 @@ function rivalBump(away, hk, dmg = 1) {
   drv.dmg += dmg; loseTrailers();   // harter Rammstoß: 2 Schaden
 }
 function rivalDamage(r, pts, cx, cy) {
+  // das getroffene Teil blinkt (-1 = Trecker, sonst Hänger-Nummer)
+  { let bk = -1, bd = Math.hypot(r.x - cx, r.wy - cy); r.tp.slice(0, r.n).forEach((q, k) => { const d = Math.hypot(q.x - cx, q.wy - cy); if (d < bd) { bd = d; bk = k; } }); r.blink = 0.8; r.blinkK = bk; }
   r.pts += pts; r.dmg += pts; shake = Math.max(shake, pts > 1 ? 0.45 : 0.25);
   burst(cx, scrY(cy), pts > 1 ? 16 : 8, ['#2f5fb8', '#5a8ae0', PAL.metal, '#3a3a3a'], 50); parts.forEach(q => { if (!q.screen && q.life > 0.2) q.screen = true; });
   while (r.pts >= RV_PTS) {
@@ -3543,14 +3560,14 @@ function damageify(c, lv) {
 }
 function drawRival() {
   const r = drv.rv; if (!r) return;
-  const wf = r.ph === 'dead' ? 0 : wheelFrame(r.wy), lv = rivalLv(r);
+  const wf = r.ph === 'dead' ? 0 : wheelFrame(r.wy), lv = rivalLv(r), blink = r.blink > 0 && Math.floor(t * 12) % 2;
   for (let k = r.n - 1; k >= 0; k--) {
-    const tp = r.tp[k]; if (!tp) continue;
+    const tp = r.tp[k]; if (!tp || (blink && r.blinkK === k)) continue;
     const l = clamp(Math.round(4 * r.tr[k].korn / 100), 0, 4), w = rotFine('wg_' + wf + '_' + l, () => buildWagon(wf, l, true), -Math.PI / 2 + tp.a);
     const x = Math.round(tp.x) - RSPR / 2, y = Math.round(scrY(tp.wy)) - RSPR / 2; g.drawImage(w.sh, x + 2, y + 3); g.drawImage(w.spr, x, y);
   }
   const sy = Math.round(scrY(r.wy)), s = rotFine('rv_' + wf + '_' + lv, () => damageify(recolorBlue(buildTractor('none', 0, wf, 0)), lv), -Math.PI / 2 + r.th);
-  g.drawImage(s.sh, Math.round(r.x) - RSPR / 2 + 2, sy - RSPR / 2 + 3); g.drawImage(s.spr, Math.round(r.x) - RSPR / 2, sy - RSPR / 2);
+  if (!(blink && r.blinkK === -1)) { g.drawImage(s.sh, Math.round(r.x) - RSPR / 2 + 2, sy - RSPR / 2 + 3); g.drawImage(s.spr, Math.round(r.x) - RSPR / 2, sy - RSPR / 2); }
   if (lv >= 1 && lv < 4) wreckSmoke(r.x, sy - 4, r.sd);
   if (lv === 3) flames(r.x - 4, sy - 10, 8, 6, r.sd);
   if (r.ph === 'burn') flames(r.x - 8, sy, 16, 14, r.sd);
