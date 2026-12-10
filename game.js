@@ -3602,7 +3602,7 @@ function rivalExplode(r) {
 function rivalIgnite(r) {
   r.ph = 'burn'; Snd.explode(0.9); vibrate([60, 30, 90]); shake = 0.5;
   burst(r.x, scrY(r.wy), 26, ['#fff6b0', '#ffd040', '#ff8020', '#e03010', '#2f5fb8'], 80); parts.forEach(q => { if (!q.screen && q.life > 0.2) q.screen = true; });
-  drv.rage = rageMax(); drv.rageFlash = 0.6; drv.god = 5;   // blaue Wut: 5 Sekunden unzerstörbar
+  drv.rage = rageMax(); drv.rageFlash = 0.6; drv.god = 8;   // blaue Wut: 8 Sekunden unzerstörbar
   addFloat(r.x, r.wy + 16, '+100', '#ffb030', false, 'flame');   // immer +100 Road Rage
 }
 function updateKornFly(dt) {
