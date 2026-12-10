@@ -2242,7 +2242,7 @@ function updateDrive(dt) {
   if (drv.outro) { updateOutro(dt); return; }
   const diff = trafficLevel();
   drv.dist += drv.v * dt;
-  drv.inv = Math.max(0, drv.inv - dt); drv.rageFlash = Math.max(0, (drv.rageFlash || 0) - dt);
+  drv.inv = Math.max(0, drv.inv - dt); drv.rageFlash = Math.max(0, (drv.rageFlash || 0) - dt); drv.god = Math.max(0, (drv.god || 0) - dt);
   // Schwerer Zug: Lenkung und Richtung reagieren träge, der Trecker rutscht etwas nach
   const heavy = 1 + 0.18 * drv.trailers;
   const sp = save.up.spur || 0, maxSt = 0.55 + 0.08 * sp, sIn = steerInput();   // Spurhalter: stärker einlenken …
@@ -2467,7 +2467,7 @@ function updateOutro(dt) {
     const sy = scrY(o.wy);
     if ((o.wy > drv.D - 4 && !o.exit) || sy > LH + 60 || o.x < -60 || o.x > LW + 60) drv.obs.splice(i, 1);
   }
-  drv.inv = 0; drv.rageFlash = 0;
+  drv.inv = 0; drv.rageFlash = 0; drv.god = 0;
   updateRival(dt); updateKornFly(dt);
   // Trecker lenkt selbst die Kurven entlang
   const look = 30, want = clamp(Math.atan2(sRoadX(drv.dist + look) - drv.px, look), -0.95, 0.95);
@@ -3064,11 +3064,11 @@ function drawSplat(x, sy, sd) {
 }
 function rageSmash(o, free) {   // free: ohne Road Rage - wird trotzdem platt gefahren, kostet aber nichts
   if (o.type === 'cargo') {   // Stamm oder Kiste wird weggeschleudert und zersplittert
-    if (!free) drv.rage = Math.max(0, drv.rage - 1); o.dead = true;
+    if (!free && !(drv.god > 0)) drv.rage = Math.max(0, drv.rage - 1); o.dead = true;
     burst(o.x, scrY(o.wy), 14, o.log ? ['#6a4020', '#8e5c30', '#e8c890'] : ['#b07a3a', '#d8a860', '#6a4020'], 60); parts.forEach(q => { if (q.x === o.x) q.screen = true; });
     Snd.crash(); shake = 0.2; if (!free) drv.rageFlash = 0.4; return;
   }
-  if (!free) drv.rage = Math.max(0, drv.rage - rageCost(o)); o.dead = true; if (victim(o).kind) addGore();
+  if (!free && !(drv.god > 0)) drv.rage = Math.max(0, drv.rage - rageCost(o)); o.dead = true;   // blaue Wut: kostet nichts if (victim(o).kind) addGore();
   const car = o.type === 'car', tree = o.type === 'tree', sy = scrY(o.wy);
   const wreck = o.type === 'wreck';
   drv.splats.push(Object.assign({ x: o.x, wy: o.wy, seed: (Math.random() * 1000) | 0, car: (car || wreck) && !o.bike ? o.col : null, tree, truck: !!o.truck, semi: !!o.semi, flat: wreck && !o.bike }, victim(o)));
@@ -3209,7 +3209,7 @@ function apocAmbience(dt) {
   drv.burn = Math.max(0, (drv.burn || 0) - dt);
   for (const f of drv.fires) if (!f.used && f.t > 0.5 && Math.abs(f.x - drv.px) < 12 && Math.abs(f.wy - drv.dist) < 13) {
     f.used = true; drv.burn = 1.8; drv.hitK = -1; Snd.explode(0.35);
-    if (drv.rage > 0) { drv.rage = Math.max(0, drv.rage - 1); shake = 0.3; }   // Road Rage: durchs Feuer ohne Schaden, kostet nur etwas Wut
+    if (drv.rage > 0) { if (!(drv.god > 0)) drv.rage = Math.max(0, drv.rage - 1); shake = 0.3; }   // Road Rage: durchs Feuer ohne Schaden, kostet nur etwas Wut
     else driveHit({ type: 'fire', fire: true, x: drv.px, wy: drv.dist });
     for (let j = 0; j < 14; j++) parts.push({ x: drv.px + rnd(-6, 6), y: PY() + rnd(-8, 8), vx: rnd(-50, 50), vy: rnd(-80, 10), life: rnd(0.3, 0.8), col: pick(['#fff6b0', '#ffd040', '#ff8020', '#e03010']), screen: true });
   }
@@ -3489,7 +3489,7 @@ function rivalBump(away, hk, dmg = 1) {
   drv.inv = 1.0; drv.blinkK = hk; shake = 0.4; Snd.crash(); vibrate(120);
   drv.th += away * -0.12; for (const tr of drv.tr) tr.w += -away * rnd(0.6, 1.4);
   if (drv.trailers === 0) return;
-  if (drv.rage > 0) { drv.rage = Math.max(0, drv.rage - 1); return; }   // Road Rage schützt: kein Schaden, kostet nur etwas Wut
+  if (drv.rage > 0) { if (!(drv.god > 0)) drv.rage = Math.max(0, drv.rage - 1); return; }   // Road Rage schützt: kein Schaden, kostet nur etwas Wut
   drv.dmg += dmg; loseTrailers();   // harter Rammstoß: 2 Schaden
 }
 function rivalDamage(r, pts, cx, cy) {
@@ -3516,7 +3516,7 @@ function rivalIgnite(r) {
   r.ph = 'burn'; Snd.explode(0.9); vibrate([60, 30, 90]); shake = 0.5;
   burst(r.x, scrY(r.wy), 26, ['#fff6b0', '#ffd040', '#ff8020', '#e03010', '#2f5fb8'], 80); parts.forEach(q => { if (!q.screen && q.life > 0.2) q.screen = true; });
   const gain = Math.round(rageMax() - drv.rage);
-  drv.rage = rageMax(); drv.rageFlash = 0.6;
+  drv.rage = rageMax(); drv.rageFlash = 0.6; drv.god = 5;   // blaue Wut: 5 Sekunden unzerstörbar
   addFloat(r.x, r.wy + 16, '+' + gain, '#ffb030', false, 'flame');
 }
 function updateKornFly(dt) {
@@ -4499,8 +4499,10 @@ function drawHUD() {
     if (drv.rage > 0) { // Road Rage – ganz unten im Bild; der Balken startet voll und wird mit jedem Treffer leerer, ist die Wut aufgebraucht, verschwindet er
       const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / 50), y = LH - safeB - H - 26, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       const fy0 = y + H - 40, fcx = 17;
-      drawRageFlame(3, fy0, 4); drawRageFace(fcx, fy0);
-      R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, '#3a1a10');
+      const blue = drv.god > 0 && (drv.god > 1.2 || Math.floor(t * 8) % 2);   // blaue Wut, blinkt kurz vor dem Ende
+      const C = blue ? ['#1838c8', '#3c8cff', '#c8f4ff', '#ffffff', '#0a1440'] : ['#e04020', '#ff9a30', '#ffe060', '#fff6c0', '#3a1a10'];
+      drawRageFlame(3, fy0, 4, C.slice(0, 3)); drawRageFace(fcx, fy0);
+      R(X - 1, y - 1, bw + 2, H + 2, PAL.out); R(X, y, bw, H, C[4]);
       const fw = Math.round(bw * f);
       if (fw > 0) {
         // ein einziges Flammenband: jede Pixelspalte steigt über den Balken hinaus, die Kante wogt nach rechts weiter
@@ -4510,9 +4512,9 @@ function drawHUD() {
           const hgt = Math.round((2 + wave) * taper), top = y - hgt, body = y + H - top;
           R(X + k, top - 1, 1, 1, PAL.out);                                                        // dunkle Kante oben
           const yl = Math.max(2, Math.round(body * 0.16)), og = Math.round(body * 0.55);
-          R(X + k, top, 1, body, fl ? '#fff' : '#e04020');
-          R(X + k, top, 1, og, fl ? '#fff' : '#ff9a30');
-          R(X + k, top, 1, yl, fl ? '#fff' : (Math.sin(t * 23 + k * 2.3) > 0.85 ? '#fff6c0' : '#ffe060'));
+          R(X + k, top, 1, body, fl ? '#fff' : C[0]);
+          R(X + k, top, 1, og, fl ? '#fff' : C[1]);
+          R(X + k, top, 1, yl, fl ? '#fff' : (Math.sin(t * 23 + k * 2.3) > 0.85 ? C[3] : C[2]));
         }
         if (fw > 2) R(X + fw - 1, y - 1, 1, H + 1, PAL.out);
       }
