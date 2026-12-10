@@ -2026,7 +2026,7 @@ function sowWork(dt, fx, fy, rx, ry, playing) {
     parts.push({ x: cb.x - fx * 22 + rx * lx, y: cb.y - fy * 22 + ry * lx, vx: -fx * rnd(4, 12) + rnd(-3, 3), vy: -fy * rnd(4, 12) + rnd(-3, 3), life: rnd(0.15, 0.35), col: pick(['#e8d898', '#c8a860', '#f4e8b0', '#8a6a40']) });
   }
   if (n && (sndT.work -= dt) <= 0) { Snd.sow(); sndT.work = 0.15; }
-  if (wk.seeds <= 0 && !wk.seedOut) { wk.seedOut = true; cb.autoHome = true; cb.homeWp = 0; Snd.buzz(); }   // Saat leer: Trecker fährt allein heim
+  if (wk.seeds <= 0 && !wk.seedOut) { wk.seedOut = true; cb.home = { t: 0, p0: dayPlay() }; cb.moving = false; Snd.buzz(); Snd.engineOff(); }   // Saat leer: Tag spult schnell bis zum Ende vor, kein Heimfahren
   if (n && !wk.sowAll && cellCount(PLOWED) === 0) { wk.sowAll = true; cb.autoHome = true; cb.homeWp = 0; Snd.fanfare(); }   // alles eingesät
 }
 // Raben: landen auf frischer Saat und fressen einzelne Zellen weg; der Trecker scheucht sie auf
@@ -2043,26 +2043,33 @@ function updateCrows(dt) {
     if (c.ph !== 'flee') {
       // Zombie-Rabe unter dem Trecker: platt
       // überfahren: nur ein paar Federn, kein Schaden, keine Kosten
-      if (c.ph === 'eat' && dc < 13 && cb.moving) { C.splice(i, 1); burst(c.x, c.y, 12, c.zom ? ['#2a2a30', '#4a5a40', '#6a0c0c'] : ['#1c1c24', '#3a3a4a', '#555566'], 40); Snd.click(); continue; }
-      // beim Picken sind sie gierig: fliegen erst spät auf, Zombie-Raben gar nicht
-      const scare = c.ph === 'eat' ? (c.zom ? 0 : 22) : (c.zom ? 22 : 48);
-      if (cb.moving && dc < scare) { c.ph = 'flee'; c.t = 0; Snd.caw(c.zom); const a = Math.atan2(c.y - cb.y, c.x - cb.x) + rnd(-0.4, 0.4); c.vx = Math.cos(a); c.vy = Math.sin(a); }
+      if (c.ph === 'eat' && dc < 13 && cb.moving) { C.splice(i, 1); burst(c.x, c.y, c.zom ? 18 : 12, c.zom ? ['#2a2a30', '#4a5a40', '#6a0c0c', '#a01010', '#d8d0b0'] : ['#1c1c24', '#3a3a4a', '#555566'], 40); Snd.click(); continue; }
+      // normale Raben hauen ab, sobald man näher kommt; Zombie-Raben weichen erst knapp aus und kommen gleich wieder
+      const scare = c.zom ? (c.ph === 'eat' ? 18 : 0) : (c.ph === 'eat' ? 52 : 64);
+      if (cb.started && dc < scare) {
+        Snd.caw(c.zom); const a = Math.atan2(c.y - cb.y, c.x - cb.x) + rnd(-0.4, 0.4);
+        if (c.zom) { c.ph = 'dodge'; c.t = 0; c.vx = Math.cos(a); c.vy = Math.sin(a); }
+        else { c.ph = 'flee'; c.t = 0; c.vx = Math.cos(a); c.vy = Math.sin(a); }
+      }
     }
     if (c.ph === 'fly') {
-      const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy), sp = c.zom ? 55 : 75;
+      const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy), sp = c.zom ? 120 : 75;
       if (d < 3) { c.ph = 'eat'; c.t = 0; c.h = 0; Snd.caw(c.zom); continue; }
       c.x += dx / d * Math.min(d, sp * dt); c.y += dy / d * Math.min(d, sp * dt); c.h = Math.min(14, d * 0.4); c.dir = dx < 0 ? -1 : 1;
     } else if (c.ph === 'eat') {
-      if (c.t < (c.zom ? 0.5 : 0.8)) continue;
+      if (c.t < (c.zom ? 0.3 : 0.8)) continue;
       c.t = 0;
       const i0 = cellAt(c.x, c.y);
       if (i0 >= 0 && wk.cells[i0] === SPROUT) { wk.cells[i0] = PLOWED; drawCell(i0 % COLS, (i0 / COLS) | 0); c.ate++; wk.crowAte = (wk.crowAte || 0) + 1; parts.push({ x: c.x, y: c.y, vx: rnd(-8, 8), vy: rnd(-12, -4), life: 0.3, col: '#9fe08a' }); }
-      if (c.ate >= (c.zom ? 5 : 3)) { c.ph = 'flee'; c.t = 0; const a = rnd(0, Math.PI * 2); c.vx = Math.cos(a); c.vy = Math.sin(a); continue; }
+      if (c.ate >= (c.zom ? 8 : 3)) { c.ph = 'flee'; c.t = 0; const a = rnd(0, Math.PI * 2); c.vx = Math.cos(a); c.vy = Math.sin(a); continue; }
       // zur nächsten Saat-Zelle hüpfen
       const nb = [];
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = cellAt(c.x + dx * CELL, c.y + dy * CELL); if (j >= 0 && wk.cells[j] === SPROUT) nb.push([dx, dy]); }
       if (nb.length) { const [dx, dy] = pick(nb); c.x += dx * CELL; c.y += dy * CELL; if (dx) c.dir = dx; }
       else { const tg = crowTarget(); if (tg) { c.tx = tg[0]; c.ty = tg[1]; c.ph = 'fly'; } else c.ph = 'flee'; }
+    } else if (c.ph === 'dodge') {   // Zombie-Rabe flattert kurz zur Seite und stürzt sich gleich wieder auf die Saat
+      c.x += c.vx * 130 * dt; c.y += c.vy * 130 * dt; c.h = Math.min(16, (c.h || 0) + 60 * dt); c.dir = c.vx < 0 ? -1 : 1;
+      if (c.t > 0.45) { const tg = crowTarget(); if (tg) { c.tx = tg[0]; c.ty = tg[1]; c.ph = 'fly'; c.t = 0; } else { c.ph = 'flee'; c.t = 0; } }
     } else {   // wegfliegen und verschwinden
       const sp = c.zom ? 70 : 110;
       c.x += c.vx * sp * dt; c.y += c.vy * sp * dt; c.h = Math.min(30, (c.h || 0) + 40 * dt); c.dir = c.vx < 0 ? -1 : 1;
@@ -2084,28 +2091,30 @@ function spawnCrow(zom) {
 const CROW_SIT = ['......ooo....', '.....obbbo...', '.....obebkk..', 'oo..obbbbo...', 'obooobhbbbo..', 'obbbbhhbbbo..', '.obbbbbbbo...', '..ooooooo....', '....l..l.....'];
 const CROW_UP = ['...oo..........', '..obho.........', '..obbho...ooo..', '...obbhoobbbo..', 'oo..obbbbbebkk.', 'obbbbbbbbbo....', '.ooooooooo.....'];
 const CROW_DN = ['.........ooo...', 'oo......obebkk.', 'obbbbbbbbbo....', '.oobbbbbbo.....', '...obhbbo......', '...obho........', '....oo.........'];
-function crowMap(map, x0, y0, d, col, headDy = 0) {
+function crowMap(map, x0, y0, d, col, headDy = 0, rot = -1) {
   const w = map[0].length;
   for (let j = 0; j < map.length; j++) for (let i = 0; i < w; i++) {
-    const ch = map[j][i]; if (ch === '.') continue;
+    let ch = map[j][i]; if (ch === '.') continue;
+    if (rot >= 0 && (ch === 'b' || ch === 'h')) { const r = hash(i * 7 + rot, j * 13 + 5); if (r < 0.06) continue; if (r < 0.2) ch = 'f'; else if (r < 0.28) ch = 'r'; }   // Löcher, rohes Fleisch, Rippen
     const hd = j < 3 && i >= 5 ? headDy : 0;   // Kopf nickt beim Picken
     R(x0 + (d > 0 ? i : w - 1 - i), y0 + j + hd, 1, 1, col[ch]);
   }
 }
 function drawCrow(c) {
   const gx = Math.round(c.x), gy = Math.round(c.y), d = c.dir || 1, z = c.zom;
-  const col = { o: PAL.out, b: z ? '#3e4a38' : '#1e1e2a', h: z ? '#6e7e5a' : '#454560', e: z ? '#ff3020' : '#f0f0f0', k: z ? '#c8c0a8' : '#e8a830', l: z ? '#c8c0a8' : '#e8a830' };
+  const col = { o: PAL.out, b: z ? '#56643e' : '#1e1e2a', h: z ? '#94a464' : '#454560', e: z ? '#ff2a10' : '#f0f0f0', k: z ? '#c8c0a8' : '#e8a830', l: z ? '#c8c0a8' : '#e8a830', f: '#8a1410', r: '#d8d0b0' }, rot = z ? c.sd : -1;
+  if (z && Math.random() < 0.06) parts.push({ x: c.x + rnd(-4, 4), y: c.y - (c.h || 0) - 2, vx: rnd(-5, 5), vy: rnd(4, 14), life: 0.5, col: pick(['#6a0c0c', '#38442e', '#2a2a20']) });   // tropft und verliert Federn
   if (c.ph === 'eat') {   // sitzt und pickt
     const peck = Math.sin(c.anim * 14) > 0.3 ? 2 : 0, x0 = gx - 6, y0 = gy - 8;
     R(gx - 5, gy + 1, 11, 2, 'rgba(0,0,0,0.25)');
-    crowMap(CROW_SIT, x0, y0, d, col, peck);
-    if (z) { R(x0 + (d > 0 ? 7 : 5), y0 + 5, 1, 1, '#b41c1c'); R(x0 + (d > 0 ? 3 : 9), y0 + 5, 1, 1, '#d8d0c0'); }   // Wunde und Knochen
+    crowMap(CROW_SIT, x0, y0, d, col, peck, rot);
+    if (z) { const ex = x0 + (d > 0 ? 7 : 5), ey = y0 + 2 + peck; R(ex - 1, ey - 1, 3, 3, 'rgba(255,40,10,' + (0.25 + 0.2 * Math.sin(t * 9)).toFixed(2) + ')'); R(x0 + (d > 0 ? 7 : 5), y0 + 5, 1, 2, '#b41c1c'); }   // glühendes Auge, Blut
     return;
   }
   const h = Math.round(c.h || 0), up = Math.sin(c.anim * (c.ph === 'flee' ? 22 : 16)) > 0, x0 = gx - 7, y0 = gy - h - 4;
   R(gx - 6, gy + 1, 13, 2, 'rgba(0,0,0,' + (0.25 - Math.min(0.15, h / 200)).toFixed(2) + ')');   // Schatten am Boden
-  crowMap(up ? CROW_UP : CROW_DN, x0, y0, d, col);
-  if (z) R(x0 + (d > 0 ? 6 : 8), y0 + 4, 1, 1, '#b41c1c');
+  crowMap(up ? CROW_UP : CROW_DN, x0, y0, d, col, 0, rot);
+  if (z) { const ex = x0 + (d > 0 ? 11 : 3), ey = y0 + (up ? 4 : 1); R(ex - 1, ey - 1, 3, 3, 'rgba(255,40,10,' + (0.25 + 0.2 * Math.sin(t * 9)).toFixed(2) + ')'); }   // glühendes Auge
 }
 
 // ---------- DO: Lieferfahrt ----------
