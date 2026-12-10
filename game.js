@@ -3272,7 +3272,8 @@ const roadAheadOK = () => { const a = drv.dist + 150; return a > ruralEnd() + RT
 function burnSpots(x, y, sd, k, wind, big = 1) {
   const n = 1 + Math.floor(hash(sd, 61) * 3);
   for (let i = 0; i < n; i++) {
-    const ox = Math.round((hash(sd, 62 + i) - 0.5) * 12), oy = Math.round((hash(sd, 66 + i) - 0.5) * 22) - 4;
+    // nur überm Motor (vorn) oder hinten am Trecker, nie an den Rädern
+    const ox = Math.round((hash(sd, 62 + i) - 0.5) * 5), oy = (hash(sd, 66 + i) < 0.5 ? -9 : 6) + Math.round((hash(sd, 74 + i) - 0.5) * 4);
     const sz = (i === 0 ? 1 : 0.6 + 0.35 * hash(sd, 70 + i)) * big;
     windFlames(x + ox, y + oy, Math.max(4, Math.round(11 * k * sz)), Math.max(5, Math.round(17 * k * sz)), sd + i * 13, wind);
   }
