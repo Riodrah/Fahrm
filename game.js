@@ -3446,9 +3446,9 @@ function loseTrailers() {
 // ganz selten (etwa jede dritte Lieferfahrt) holt ein blauer Trecker mit 1–3 dunkelgrünen Hängern auf, fährt eine Weile neben dir her und rammt.
 // Rammst du ihn: 6 Punkte bis ein Hänger abfällt (leicht 1, mit Schwung 2). Sein Korn fliegt dann im Bogen auf deine Hänger.
 // Ohne Hänger fängt er beim nächsten Mal Feuer und bleibt brennend liegen – dafür gibt es volle Road Rage.
-const RV_PTS = 3;   // geht leicht kaputt: jeder Rempler zählt mindestens 1
+const RV_PTS = 4;   // jeder Rempler zählt mindestens 1, mit Schwung 2
 function spawnRival() {
-  const { x0 } = roadGeom(), side = drv.px > x0 ? -1 : 1, n = 1 + ((Math.random() * 5) | 0);   // 1–5 Hänger
+  const { x0 } = roadGeom(), side = drv.px > x0 ? -1 : 1, n = drv.rvN || 1 + ((Math.random() * 5) | 0);   // 1–5 Hänger (rvN nur zum Testen)
   drv.rv = { x: drv.px + side * 38, wy: drv.dist - (LH - PY()) - 40 - n * 30, v: drv.v * 1.4, vx: 0, th: 0, side, n, n0: n, pts: 0, dmg: 0, ph: 'come', t: 0,
              stay: drv.rvLong === true ? 16 : drv.rvLong === false ? 9 : rnd(9, 16), dy: rnd(-8, 8), ramT: rnd(0.8, 1.6), ram: 0, hard: 0, wind: 0, cd: 0, sd: (Math.random() * 999) | 0,   // bleibt mal kurz, mal lange
              tr: Array.from({ length: n }, () => ({ phi: 0, w: 0, korn: Math.round(rnd(60, 100)) })), tp: [] };
