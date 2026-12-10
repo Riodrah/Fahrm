@@ -3467,11 +3467,11 @@ function updateRival(dt) {
   const r = drv.rv; if (!r) return;
   r.t += dt; r.cd -= dt; if (r.blink > 0) r.blink -= dt;
   if ((r.ph === 'dead' || r.ph === 'burn') && scrY(r.wy) > LH - 34) { rivalExplode(r); return; }   // kurz vor dem unteren Rand fliegt das Wrack in die Luft
-  if (r.ph === 'dead') return;   // liegt brennend auf der Straße (das Feuer macht den Schaden)
+  if (r.ph === 'dead') { if (!drv.outro && !drv.turn) rivalSolidWreck(r); return; }   // liegt brennend auf der Straße (das Feuer macht den Schaden)
   if (r.ph === 'burn') {   // rollt brennend aus
     r.v = Math.max(0, r.v - 70 * dt); r.vx *= Math.pow(0.1, dt); r.x += r.vx * dt; r.wy += r.v * dt; r.th *= Math.pow(0.2, dt);
     if (r.v <= 0) { r.ph = 'dead'; drv.fires.push({ x: r.x, wy: r.wy, t: 1, life: 999, sd: r.sd, road: true }); }
-    rivalTrainPos(r); return;
+    rivalTrainPos(r); if (!drv.outro && !drv.turn) rivalSolidWreck(r); return;
   }
   if (drv.outro && r.ph !== 'leave') { r.ph = 'leave'; r.lv = -1; }
   // längs: aufholen, auf gleicher Höhe bleiben, dann davon oder zurückfallen
@@ -3523,6 +3523,8 @@ function updateRival(dt) {
     }
   }
   if (drv.outro || drv.turn) return;
+  // fest: man kann schieben und rammen, aber nie über ihn oder seine Hänger fahren
+  rivalSolid(r);
   // Kontakt zwischen deinem Zug und seinem
   const mine = [[drv.px, drv.dist, -1]].concat(drv.tp.map((q, k) => [q.x, q.wy, k])), his = [[r.x, r.wy]].concat(r.tp.map(q => [q.x, q.wy]));
   let hk = null, cx = 0, cy = 0;
@@ -3536,6 +3538,30 @@ function updateRival(dt) {
   for (let j = 0; j < 14; j++) parts.push({ x: cx + rnd(-3, 3), y: scrY(cy) + rnd(-4, 4), vx: rnd(-60, 60), vy: rnd(-60, 60), life: rnd(0.2, 0.5), col: pick(['#fff6b0', '#ffd040', PAL.metal, '#2f5fb8']), screen: true });
   rivalBump(s, hk, hard ? 2 : 1);
   if (pts) rivalDamage(r, pts, cx, cy);
+}
+function rivalSolidWreck(r) {   // das Wrack bewegt sich nicht mehr: nur du wirst seitlich abgedrängt
+  const dx = r.x - drv.px, dy = r.wy - drv.dist;
+  if (Math.abs(dx) < 13 && Math.abs(dy) < 21) { const sd = Math.sign(dx) || 1; drv.px -= sd * (13 - Math.abs(dx)); const [c, d] = driveLims(drv.dist); drv.px = clamp(drv.px, c, d); if (drv.lat * sd > 0) drv.lat *= 0.3; }
+}
+function rivalSolid(r) {
+  const SW = 13, SH = 21;   // etwas enger als die Rempel-Erkennung (15/22), damit Rammen weiter zählt
+  for (let pass = 0; pass < 2; pass++) {
+    const mine = [[drv.px, drv.dist, -1]].concat(drv.tp.map((q, k) => [q.x, q.wy, k])), his = [[r.x, r.wy]].concat(r.tp.slice(0, r.n).map(q => [q.x, q.wy]));
+    let moved = false;
+    for (const [ax, ay, k] of mine) for (const [bx, by] of his) {
+      const dx = bx - ax, dy = by - ay; if (Math.abs(dx) >= SW || Math.abs(dy) >= SH) continue;
+      const sd = Math.sign(dx) || r.side, ox = SW - Math.abs(dx);
+      const [a, b] = driveLims(r.wy), rx0 = r.x;
+      r.x = clamp(r.x + sd * ox * (k === -1 ? 0.5 : 1), a, b);   // er wird weggeschoben
+      const rest = ox - Math.abs(r.x - rx0);                      // was er nicht ausweichen kann (Straßenrand), schiebt dich zurück
+      if (rest > 0.01) { drv.px -= sd * rest; const [c, d] = driveLims(drv.dist); drv.px = clamp(drv.px, c, d); }
+      if (drv.lat * sd > 0) drv.lat *= 0.3;                       // du rutschst an ihm entlang statt durch
+      if (r.vx * sd < 0) r.vx = 0;
+      moved = true;
+    }
+    if (!moved) break;
+    rivalTrainPos(r);
+  }
 }
 // Rempler kostet dich 1 Schaden
 function rivalBump(away, hk, dmg = 1) {
