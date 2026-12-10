@@ -4563,13 +4563,12 @@ function drawHUD() {
       const H = 34, mx = rageMax(), X = 40, bw = Math.round((LW - X - 6) * mx / 50), y = LH - safeB - H - 26, f = drv.rage / mx, fl = drv.rageFlash > 0 && Math.floor(t * 20) % 2;
       const fy0 = y + H - 40, fcx = 17;
       const blue = drv.god > 0 && (drv.god > 1.2 || Math.floor(t * 8) % 2);   // blaue Wut, blinkt kurz vor dem Ende
-      // blaue Wut: der ganze Balken pulsiert groß, dahinter ein blauer Schein
-      const pulse = drv.god > 0, pcy = y + H / 2, wl = 2, wr = X + bw + 2, pcx = (wl + wr) / 2, pby = y + H + 2;   // wächst vom unteren Rand nach oben
+      // blaue Wut: dahinter pulsiert ein blauer Schein (der Balken selbst bleibt gleich groß)
+      const pulse = drv.god > 0, pcy = y + H / 2, pcx = (2 + X + bw + 2) / 2;
       if (pulse) {
-        const smax = Math.min(1.45, (LW - 2) / (wr - wl)), sc = 1 + (smax - 1) * (0.5 + 0.5 * Math.sin(t * 9)), gr = g.createRadialGradient(pcx, pcy, 4, pcx, pcy, LW * 0.6);
+        const gr = g.createRadialGradient(pcx, pcy, 4, pcx, pcy, LW * 0.6);
         gr.addColorStop(0, 'rgba(60,140,255,' + (0.35 + 0.15 * Math.sin(t * 9)).toFixed(2) + ')'); gr.addColorStop(1, 'rgba(40,80,255,0)');
         g.fillStyle = gr; g.fillRect(0, pcy - LW * 0.6, LW, LW * 1.2);
-        g.save(); g.translate(wl, pby); g.scale(sc, sc); g.translate(-wl, -pby);   // wächst von links unten, bleibt im Bild
       }
       const C = blue ? ['#1838c8', '#3c8cff', '#c8f4ff', '#ffffff', '#0a1440'] : ['#e04020', '#ff9a30', '#ffe060', '#fff6c0', '#3a1a10'];
       drawRageFlame(3, fy0, 4, C.slice(0, 3)); drawRageFace(fcx, fy0);
@@ -4589,7 +4588,6 @@ function drawHUD() {
         }
         if (fw > 2) R(X + fw - 1, y - 1, 1, H + 1, PAL.out);
       }
-      if (pulse) g.restore();
     }
   }
 }
