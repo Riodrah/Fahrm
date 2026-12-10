@@ -1393,7 +1393,7 @@ function onTap(lx, ly) {
     if (t - introAt > 0.6) { Snd.click(); beginDay(); }
   } else if (state === 'play') {
     const m = mode();
-    if ((m === 'plow' || m === 'sow' || m === 'harvest') && !cb.moving && !cb.home) { cb.moving = true; Snd.clickSoft(); Snd.ignition(); setTimeout(() => { if (state === 'play' && !cb.home) { Snd.engineStart(); Snd.horn(); } }, 700); }
+    if ((m === 'plow' || m === 'sow' || m === 'harvest') && !cb.moving && !cb.home) { cb.moving = true; Snd.clickSoft(); Snd.ignition(); setTimeout(() => { if (state === 'play' && !cb.home) { Snd.engineStart(); } }, 700); }
   } else if (state === 'dayend') {
     if (t - overAt > 1) { Snd.click(); nextDay(); }
   } else if (state === 'pay') {
@@ -1519,7 +1519,7 @@ function homePilot() {
 }
 function updateField(dt, playing) {
   if (playing && mode() === 'bale' && !cb.moving && !cb.home && t - (wk.baleT0 ?? t) >= 4) {   // eigener Trecker wartet 4 s in der Scheune, dann fährt er raus
-    cb.moving = true; Snd.ignition(); setTimeout(() => { if (state === 'play' && !cb.home) { Snd.engineStart(); Snd.horn(); } }, 700);
+    cb.moving = true; Snd.ignition(); setTimeout(() => { if (state === 'play' && !cb.home) { Snd.engineStart(); } }, 700);
   }
   if (cb.moving && door < 1) door = Math.min(1, door + dt * 2.5);
   const impK = playing && cb.imp ? updateImpale(dt) : 1;
