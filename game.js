@@ -1569,7 +1569,7 @@ function plowWork(dt, fx, fy, rx, ry, playing) {
   if (n && Math.random() < 0.9) { const lx = rnd(-w, w), d = 22 + lx * PLOW_SKEW; parts.push({ x: cb.x - fx * d + rx * lx, y: cb.y - fy * d + ry * lx, vx: -fx * rnd(5, 20) + rnd(-6, 6), vy: -fy * rnd(5, 20) + rnd(-6, 6), life: rnd(0.3, 0.7), col: pick(['#8a6a40', '#5a4226', '#a08a6a']) }); }
   if (n && playing && (sndT.work -= dt) <= 0) { Snd.plow(); sndT.work = 0.12; }
   // alles gepflügt: Sonne geht schnell unter, Tag ist in 2 Sekunden vorbei
-  if (n && playing && !wk.plowAll && cellCount(EARTH) === 0) { wk.plowAll = true; cb.autoHome = true; cb.homeWp = 0; Snd.fanfare(); }
+  if (n && playing && !wk.plowAll && cellCount(EARTH) === 0) { wk.plowAll = true; cb.home = { t: 0, p0: dayPlay() }; cb.moving = false; Snd.engineOff(); Snd.fanfare(); }   // fertig: Tag spult schnell vor, kein Heimfahren
   // Steine mit dem Pflug einsammeln
   for (let i = wk.stones.length - 1; i >= 0; i--) {
     const s = wk.stones[i], dx = s.x - cb.x, dy = s.y - cb.y;
@@ -2047,7 +2047,7 @@ function sowWork(dt, fx, fy, rx, ry, playing) {
   }
   if (n && (sndT.work -= dt) <= 0) { Snd.sow(); sndT.work = 0.15; }
   if (wk.seeds <= 0 && !wk.seedOut) { wk.seedOut = true; cb.home = { t: 0, p0: dayPlay() }; cb.moving = false; Snd.buzz(); Snd.engineOff(); }   // Saat leer: Tag spult schnell bis zum Ende vor, kein Heimfahren
-  if (n && !wk.sowAll && cellCount(PLOWED) === 0) { wk.sowAll = true; cb.autoHome = true; cb.homeWp = 0; Snd.fanfare(); }   // alles eingesät
+  if (n && !wk.sowAll && cellCount(PLOWED) === 0) { wk.sowAll = true; cb.home = { t: 0, p0: dayPlay() }; cb.moving = false; Snd.engineOff(); Snd.fanfare(); }   // alles eingesät: Tag spult schnell vor
 }
 // Raben: landen auf frischer Saat und fressen einzelne Zellen weg; der Trecker scheucht sie auf
 // ab Woche 3 kommen auch Zombie-Raben: fressen schneller, mehr und lassen sich kaum verscheuchen
