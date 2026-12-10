@@ -3396,7 +3396,7 @@ const RV_PTS = 6;
 function spawnRival() {
   const { x0 } = roadGeom(), side = drv.px > x0 ? -1 : 1, n = 1 + ((Math.random() * 3) | 0);
   drv.rv = { x: drv.px + side * 38, wy: drv.dist - (LH - PY()) - 40 - n * 30, v: drv.v * 1.4, vx: 0, th: 0, side, n, n0: n, pts: 0, dmg: 0, ph: 'come', t: 0,
-             stay: rnd(3, 9), dy: rnd(-8, 8), ramT: rnd(0.8, 1.6), ram: 0, cd: 0, sd: (Math.random() * 999) | 0,
+             stay: (drv.rvLong ?? Math.random() < 0.5) ? rnd(16, 24) : rnd(3, 5), dy: rnd(-8, 8), ramT: rnd(0.8, 1.6), ram: 0, hard: 0, wind: 0, cd: 0, sd: (Math.random() * 999) | 0,   // bleibt mal kurz, mal lange
              tr: Array.from({ length: n }, () => ({ phi: 0, w: 0, korn: Math.round(rnd(60, 100)) })), tp: [] };
   rivalTrainPos(drv.rv);
   Snd.carHorn(0.55, 0.5, 0.1); setTimeout(() => Snd.carHorn(0.55, 0.3, 0.1), 650);
@@ -3422,13 +3422,27 @@ function updateRival(dt) {
   if (drv.outro && r.ph !== 'leave') { r.ph = 'leave'; r.lv = -1; }
   // längs: aufholen, auf gleicher Höhe bleiben, dann davon oder zurückfallen
   if (r.ph === 'come') { r.v = drv.v * 1.45; if (r.wy >= drv.dist + r.dy - 4) { r.ph = 'side'; r.t = 0; } }
-  else if (r.ph === 'side') { r.v = drv.v + clamp((drv.dist + r.dy - r.wy) * 2.5, -40, 40); if (r.t > r.stay) { r.ph = 'leave'; r.lv = Math.random() < 0.5 ? 1 : -1; } }
+  else if (r.ph === 'side') {   // schwankt neben dir vor und zurück
+    const sway = r.dy + Math.sin(r.t * 0.9 + r.sd) * 20 + Math.sin(r.t * 2.3 + r.sd * 0.7) * 7;
+    r.v = drv.v + clamp((drv.dist + sway - r.wy) * 2.5, -55, 55);
+    if (r.t > r.stay && !(r.ram > 0) && !(r.wind > 0)) { r.ph = 'leave'; r.lv = Math.random() < 0.5 ? 1 : -1; }
+  }
   else { r.v = drv.v * (r.lv > 0 ? 1.6 : 0.5); const sy = scrY(r.wy); if (sy < -160 || sy > LH + 160) { drv.rv = null; return; } }
   r.wy += r.v * dt;
   // quer: neben dir halten, ab und zu ausholen und reinrammen
-  if (r.ph === 'side') { if (r.ram > 0) r.ram -= dt; else if ((r.ramT -= dt) <= 0) { r.ram = 0.45; r.ramT = rnd(1.1, 2.6); Snd.carHorn(0.55, 0.25, 0.08); } }
-  const tx = r.ph === 'leave' && r.lv > 0 ? r.x : drv.px + r.side * (r.ram > 0 ? 8 : 38);
-  r.vx += (clamp((tx - r.x) * 4, -75, 75) - r.vx) * Math.min(1, dt * 6);
+  // ab und zu holt er weit aus, hupt lange und kracht aggressiv rein
+  if (r.ph === 'side') {
+    if (r.wind > 0) { r.wind -= dt; if (r.wind <= 0) { r.ram = 0.6; r.hard = 1; } }
+    else if (r.ram > 0) { r.ram -= dt; if (r.ram <= 0) r.hard = 0; }
+    else if ((r.ramT -= dt) <= 0) {
+      r.ramT = rnd(1.1, 2.6);
+      if (Math.random() < 0.35) { r.wind = 0.55; Snd.carHorn(0.6, 0.6, 0.12); }
+      else { r.ram = 0.45; Snd.carHorn(0.55, 0.25, 0.08); }
+    }
+  }
+  const tx = r.ph === 'leave' && r.lv > 0 ? r.x : drv.px + r.side * (r.wind > 0 ? 58 : r.ram > 0 ? (r.hard ? -4 : 8) : 38);
+  const vmax = r.hard ? 160 : 75;
+  r.vx += (clamp((tx - r.x) * (r.hard ? 8 : 4), -vmax, vmax) - r.vx) * Math.min(1, dt * (r.hard ? 10 : 6));
   r.x += r.vx * dt;
   { const [a, b] = driveLims(r.wy); r.x = clamp(r.x, a, b); }
   r.th = clamp(Math.atan2(r.vx, Math.max(40, r.v)) * 0.6, -0.35, 0.35);
@@ -3448,19 +3462,20 @@ function updateRival(dt) {
   r.cd = 0.5;
   const s = Math.sign(r.x - drv.px) || r.side, close = drv.lat * s;   // wie stark du zu ihm hin drückst
   const pts = close > 24 ? 2 : close > 5 ? 1 : 0;
-  r.x += s * 5; r.vx = s * 45; r.ram = 0; drv.lat = -s * Math.max(10, Math.abs(drv.lat) * 0.35);
+  const hard = r.hard; r.x += s * 5; r.vx = s * (hard ? 70 : 45); r.ram = 0; r.hard = 0; drv.lat = -s * Math.max(hard ? 40 : 10, Math.abs(drv.lat) * 0.35);
+  if (hard) { shake = 0.7; drv.th += -s * 0.15; }
   for (let j = 0; j < 14; j++) parts.push({ x: cx + rnd(-3, 3), y: scrY(cy) + rnd(-4, 4), vx: rnd(-60, 60), vy: rnd(-60, 60), life: rnd(0.2, 0.5), col: pick(['#fff6b0', '#ffd040', PAL.metal, '#2f5fb8']), screen: true });
-  rivalBump(s, hk);
+  rivalBump(s, hk, hard ? 2 : 1);
   if (pts) rivalDamage(r, pts, cx, cy);
 }
 // Rempler kostet dich 1 Schaden
-function rivalBump(away, hk) {
+function rivalBump(away, hk, dmg = 1) {
   if (drv.inv > 0) { Snd.crash(); return; }
   drv.inv = 1.0; drv.blinkK = hk; shake = 0.4; Snd.crash(); vibrate(120);
   drv.th += away * -0.12; for (const tr of drv.tr) tr.w += -away * rnd(0.6, 1.4);
   if (drv.trailers === 0) return;
   if (drv.rage > 0) { drv.rage = Math.max(0, drv.rage - 1); return; }   // Road Rage schützt: kein Schaden, kostet nur etwas Wut
-  drv.dmg += 1; loseTrailers();
+  drv.dmg += dmg; loseTrailers();   // harter Rammstoß: 2 Schaden
 }
 function rivalDamage(r, pts, cx, cy) {
   r.pts += pts; r.dmg += pts; shake = Math.max(shake, pts > 1 ? 0.45 : 0.25);
