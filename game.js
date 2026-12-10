@@ -1961,7 +1961,7 @@ function updateFieldZombies(dt) {
       }
     } else if (cb.kind === 'loader') {
       if (!cb.imp && Math.abs(lx) < 9 && fw > 28 && fw < 46) { z.dead = true; addGore(); cb.imp = { ph: 'stop', t: 0, sd: z.sd, anim: 0, bale: !!cb.carry }; if (cb.carry) cb.redBale = true; Snd.splat(); Snd.groan(); vibrate([60, 30, 60]); shake = 0.3; burst(z.x, z.y, 12, ['#b41c1c', '#e04848', '#6a0c0c'], 40); }
-      else if (body) { squashZombie(z); addGore(); }
+      else if (body) { squashZombie(z); addGore(); if (state === 'play' && mode() === 'bale') { wk.costSowZ = (wk.costSowZ || 0) + 10; addFloat(z.x, z.y - 12, '-10 € REPARATUR', PAL.redHi); } }   // nur der Trecker selbst nimmt Schaden, Gabel und Ballen nicht
     }
   }
   // Blutstropfen fliegen und malen eine Spur auf den Boden
