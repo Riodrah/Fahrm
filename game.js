@@ -25,7 +25,7 @@ const BARN = { x: 0, top: 0, w: 56, h: 70 };
 const TRAILER_CAPS = [800, 800, 800, 800, 800];        // jeder Hänger fasst immer 800 Korn; das Upgrade bringt nur weitere Hänger
 const trailerCap = () => TRAILER_CAPS[save.up.haenger] || 800;
 const ROT_STEPS = 32, SPR = 128, RSPR = 182;
-const EARTH = 0, PLOWED = 1, SPROUT = 2, WHEAT = 3, STUBBLE = 4, BALED = 5;
+const EARTH = 0, PLOWED = 1, SPROUT = 2, WHEAT = 3, STUBBLE = 4, BALED = 5, BLIGHT = 6, SICK = 7;   // BLIGHT: Saat mit Zombieblut verseucht, SICK: daraus krankes, wertloses Korn
 
 const DAYS = [
   { k: 'MO', name: 'PFLÜGEN', mode: 'plow', hint: ['FELD PFLÜGEN', 'STEINE MIT DEM PFLUG', 'EINSAMMELN = SAMEN'] },
@@ -852,6 +852,14 @@ TILES[SPROUT] = makeTiles((x, y, n, v) => {
   return plowCol(y, n);
 });
 TILES[WHEAT] = makeTiles((x, y, n) => (x % 3 === 0 && ((y + ((x / 3) | 0) * 2) & 3) < 2 && n < 0.7) ? '#f4d777' : n < 0.12 ? '#b8872c' : n < 0.55 ? '#d9a93e' : '#e6bb4e');
+TILES[BLIGHT] = makeTiles((x, y, n, v) => {   // rötlich-schwarz verseuchte Saat
+  const col = (x + v) % 4 === 1;
+  if (col && y % 4 === 0) return n < 0.5 ? '#8a1c14' : '#4a0c08';
+  if (col && y % 4 === 1) return n < 0.6 ? '#2a0806' : '#6a1410';
+  return (y % 4) < 2 ? (n < 0.4 ? '#4a2018' : '#3a1812') : (n < 0.5 ? '#22100c' : '#2c140e');
+});
+TILES[SICK] = makeTiles((x, y, n) => (x % 3 === 0 && ((y + ((x / 3) | 0) * 2) & 3) < 2 && n < 0.6) ? (n < 0.15 ? '#8a9a5a' : '#b4b4a0')   // krankes Korn: grau, fleckig, schimmelig
+  : n < 0.14 ? '#4a4a40' : n < 0.5 ? '#7a786a' : n < 0.85 ? '#8e8c7c' : '#6a7448');
 TILES[BALED] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#b49658' : '#9c804c') : (n < 0.3 ? '#74582f' : n < 0.75 ? '#866a40' : '#927448'));
 TILES[STUBBLE] = makeTiles((x, y, n) => (y % 3 === 0) ? (n < 0.5 ? '#d6bd78' : '#c2a463') : (n < 0.22 ? '#8c6e3e' : n < 0.7 ? '#ad8f55' : '#b89a5c'));
 
@@ -921,6 +929,11 @@ function newWeek() {
 function demoWeek() { setFieldSize(save.up.feld); wk = { cells: new Uint8Array(COLS * ROWS).fill(WHEAT), stones: [], seeds: 0, harvest: 0 }; }
 const cellCount = st => wk.cells.reduce((a, v) => a + (v === st ? 1 : 0), 0);
 
+function cellsAround(x, y, rad, fn) {
+  const c0 = Math.floor((x - rad - MARGIN) / CELL), c1 = Math.floor((x + rad - MARGIN) / CELL), r0 = Math.floor((y - rad - MARGIN) / CELL), r1 = Math.floor((y + rad - MARGIN) / CELL);
+  for (let r = Math.max(0, r0); r <= Math.min(ROWS - 1, r1); r++) for (let c = Math.max(0, c0); c <= Math.min(COLS - 1, c1); c++)
+    if (Math.hypot(MARGIN + c * CELL + 4 - x, MARGIN + r * CELL + 4 - y) <= rad) { const i = r * COLS + c, v = wk.cells[i]; fn(i); if (wk.cells[i] !== v) drawCell(c, r); }
+}
 function drawCell(c, r) { const tl = TILES[wk.cells[r * COLS + c]]; fg.drawImage(tl[(hash(c, r) * 6) | 0], MARGIN + c * CELL, MARGIN + r * CELL); }
 function drawField() { for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) drawCell(c, r); }
 function cellAt(wx, wy) {
@@ -1225,7 +1238,8 @@ function setupDay(i) {
   if (m === 'plow') { drawField(); placeVehicle('plow', true); }
   else if (m === 'sow') { drawField(); placeVehicle('seeder', true); wk.sowAll = false; wk.seedOut = false; wk.crows = []; wk.nCrow = rnd(3, 6); }
   else if (m === 'harvest') {
-    for (let k = 0; k < wk.cells.length; k++) if (wk.cells[k] === SPROUT) wk.cells[k] = WHEAT;
+    for (let k = 0; k < wk.cells.length; k++) if (wk.cells[k] === SPROUT) wk.cells[k] = WHEAT; else if (wk.cells[k] === BLIGHT) wk.cells[k] = SICK;
+    for (const [bx, by] of wk.blight || []) cellsAround(bx, by, 18, i => { if (wk.cells[i] === WHEAT) wk.cells[i] = SICK; });   // über die Woche breitet sich die Krankheit etwas aus
     drawField(); placeVehicle('combine', true); lives = LIVES; remaining = cellCount(WHEAT);
     trailers = [];
     for (let k = 0; k < trailerCount(); k++) trailers.push({ x: TRAIN_X, y: trainY(k), fill: 0, korn: 0, head: k === 0 });
@@ -1257,7 +1271,7 @@ function setupDay(i) {
     wk.kornEur = Math.floor(wk.delivered * EUR_PER_KORN);
     wk.baleBonus = (wk.balesDelivered || 0) * baleEur();
     wk.earned = wk.kornEur + wk.baleBonus;
-    const costs = true ? [['REPARATUR|MÄHDRESCHER', ((wk.costZ || 0) + (wk.costS || 0)) * 100, 'w'], ['REPARATUR|TRECKER', wk.costVeh || 0, 'w'], ['HÄNGER|VERLOREN', Math.max(0, wk.trailersStart - wk.trailersLeft) * 400, 'h']].filter(c => c[1] > 0) : [];
+    const costs = true ? [['REPARATUR|MÄHDRESCHER', ((wk.costZ || 0) + (wk.costS || 0)) * 100, 'w'], ['REPARATUR|TRECKER', (wk.costVeh || 0) + (wk.costSowZ || 0), 'w'], ['HÄNGER|VERLOREN', Math.max(0, wk.trailersStart - wk.trailersLeft) * 400, 'h']].filter(c => c[1] > 0) : [];
     startPay(save.money, wk.earned, costs);
     save.money = pay.final; save.bought = [];
     if (pay.final > 0) saveDay(i + 1); else storeSave();
@@ -1533,6 +1547,9 @@ function harvestWork(dt, fx, fy, rx, ry, playing) {
   const full = playing && cb.tank >= TM;
   let got = 0;
   if (!full) for (let lx = -hh; lx <= hh; lx += 3) for (const d of [20, 24, 27]) got += workCell(cb.x + rx * lx + fx * d, cb.y + ry * lx + fy * d, WHEAT, STUBBLE);
+  let bad = 0;
+  if (!full) for (let lx = -hh; lx <= hh; lx += 3) for (const d of [20, 24, 27]) bad += workCell(cb.x + rx * lx + fx * d, cb.y + ry * lx + fy * d, SICK, STUBBLE);
+  if (bad) for (let i = 0; i < 3; i++) parts.push({ x: cb.x + fx * 22 + rx * rnd(-hh, hh), y: cb.y + fy * 22 + ry * rnd(-hh, hh), vx: rnd(-12, 12), vy: rnd(-16, 4), life: rnd(0.4, 0.9), col: pick(['#7a786a', '#5a5a50', '#8a9a5a', '#4a4a40']) });   // krankes Korn zerfällt nur zu grauem Staub
   if (got) { cb.harv = 0.15; remaining -= got; if (playing) cb.tank = Math.min(TM, cb.tank + got); }
   else cb.harv -= dt;
   if (!playing && remaining < COLS * ROWS * 0.25) { demoWeek(); drawField(); remaining = COLS * ROWS; }
@@ -1876,7 +1893,13 @@ function updateFieldZombies(dt) {
       const w = plowHalf(), bk = -fw - lx * PLOW_SKEW;
       if (body || (Math.abs(lx) < w + 3 && bk > 8 && bk < 28)) { squashZombie(z); cb.plowBlood = 4; addGore(); wk.seeds += SEED_MUL; addFloat(z.x, z.y - 10, '+' + SEED_MUL, '#9fe08a', false, 'sprout'); Snd.pling(); }
     } else if (cb.kind === 'seeder') {
-      if (body || (Math.abs(lx) < seedHalf() + 2 && -fw > 8 && -fw < 26)) { squashZombie(z); addGore(); }
+      if (body || (Math.abs(lx) < seedHalf() + 2 && -fw > 8 && -fw < 26)) {
+        if (state === 'play' && mode() === 'sow') {   // Blut verseucht die Saat drumherum; kostet Trecker-Reparatur wie beim Liefern
+          cellsAround(z.x, z.y, 10, i => { if (wk.cells[i] === SPROUT || wk.cells[i] === PLOWED) wk.cells[i] = BLIGHT; });
+          (wk.blight || (wk.blight = [])).push([Math.round(z.x), Math.round(z.y)]); wk.costSowZ = (wk.costSowZ || 0) + 10;
+        }
+        squashZombie(z); addGore();
+      }
     } else if (cb.kind === 'combine') {
       const hh = headerHalf();
       const header = Math.abs(lx) < hh + 2 && fw > 14 && fw < 33;
@@ -1978,8 +2001,11 @@ function updateCrows(dt) {
     const dc = Math.hypot(c.x - cb.x, c.y - cb.y);
     if (c.ph !== 'flee') {
       // Zombie-Rabe unter dem Trecker: platt
-      if (c.zom && dc < 13 && cb.moving) { C.splice(i, 1); burst(c.x, c.y, 14, ['#2a2a30', '#4a5a40', '#b41c1c', '#6a0c0c'], 40); Snd.splat(); addGore(); continue; }
-      if (cb.moving && dc < (c.zom ? 22 : 48)) { c.ph = 'flee'; c.t = 0; Snd.caw(c.zom); const a = Math.atan2(c.y - cb.y, c.x - cb.x) + rnd(-0.4, 0.4); c.vx = Math.cos(a); c.vy = Math.sin(a); }
+      // überfahren: nur ein paar Federn, kein Schaden, keine Kosten
+      if (c.ph === 'eat' && dc < 13 && cb.moving) { C.splice(i, 1); burst(c.x, c.y, 12, c.zom ? ['#2a2a30', '#4a5a40', '#6a0c0c'] : ['#1c1c24', '#3a3a4a', '#555566'], 40); Snd.click(); continue; }
+      // beim Picken sind sie gierig: fliegen erst spät auf, Zombie-Raben gar nicht
+      const scare = c.ph === 'eat' ? (c.zom ? 0 : 22) : (c.zom ? 22 : 48);
+      if (cb.moving && dc < scare) { c.ph = 'flee'; c.t = 0; Snd.caw(c.zom); const a = Math.atan2(c.y - cb.y, c.x - cb.x) + rnd(-0.4, 0.4); c.vx = Math.cos(a); c.vy = Math.sin(a); }
     }
     if (c.ph === 'fly') {
       const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy), sp = c.zom ? 55 : 75;
@@ -1990,7 +2016,7 @@ function updateCrows(dt) {
       c.t = 0;
       const i0 = cellAt(c.x, c.y);
       if (i0 >= 0 && wk.cells[i0] === SPROUT) { wk.cells[i0] = PLOWED; drawCell(i0 % COLS, (i0 / COLS) | 0); c.ate++; wk.crowAte = (wk.crowAte || 0) + 1; parts.push({ x: c.x, y: c.y, vx: rnd(-8, 8), vy: rnd(-12, -4), life: 0.3, col: '#9fe08a' }); }
-      if (c.ate >= (c.zom ? 7 : 4)) { c.ph = 'flee'; c.t = 0; const a = rnd(0, Math.PI * 2); c.vx = Math.cos(a); c.vy = Math.sin(a); continue; }
+      if (c.ate >= (c.zom ? 5 : 3)) { c.ph = 'flee'; c.t = 0; const a = rnd(0, Math.PI * 2); c.vx = Math.cos(a); c.vy = Math.sin(a); continue; }
       // zur nächsten Saat-Zelle hüpfen
       const nb = [];
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = cellAt(c.x + dx * CELL, c.y + dy * CELL); if (j >= 0 && wk.cells[j] === SPROUT) nb.push([dx, dy]); }
