@@ -1105,13 +1105,14 @@ const combineSet = (reel, auger, wf = 0) => { const hh = headerHalf(); return ge
 const plowSet = (wf = 0) => { const w = plowHalf(); return getSet('p' + w + '_' + wf, () => buildTractor('plow', w, wf)); };
 const seederSet = (wf = 0) => { const w = seedHalf(); return getSet('s_' + w + '_' + wf, () => buildTractor('seeder', w, wf)); };
 const tractorSet = (wf = 0) => getSet('t_' + wf, () => buildTractor('none', 0, wf));
-function buildWagon(wf, lvl = 4) {
+function buildWagon(wf, lvl = 4, green = false) {
+  const PW = green ? { wood: '#2e5a2a', woodHi: '#4a7e3a', woodDk: '#1c3a1a' } : PAL;   // dunkelgrün: Hänger vom blauen Rivalen
   return sprCanvas(R => {
     R(-1, -16, 2, 7, PAL.out); R(-2, -17, 4, 2, PAL.out);
     R(-11, -4, 4, 8, PAL.out); R(7, -4, 4, 8, PAL.out);
     for (let y = -3; y < 3; y++) { const c = tread(y, wf); R(-10, y, 2, 1, c); R(8, y, 2, 1, c); }
-    R(-8, -10, 16, 20, PAL.out); R(-7, -9, 14, 18, PAL.wood); R(-7, -9, 14, 1, PAL.woodHi); R(-7, -9, 1, 18, PAL.woodHi);
-    R(-5, -7, 10, 14, PAL.woodDk);
+    R(-8, -10, 16, 20, PAL.out); R(-7, -9, 14, 18, PW.wood); R(-7, -9, 14, 1, PW.woodHi); R(-7, -9, 1, 18, PW.woodHi);
+    R(-5, -7, 10, 14, PW.woodDk);
     const fh = Math.round(14 * lvl / 4);   // Korn von hinten nach vorne aufgeschüttet
     if (fh > 0) { R(-5, 7 - fh, 10, fh, PAL.grain); if (fh > 4) R(-3, 9 - fh, 3, 2, PAL.grainHi); if (fh > 8) R(1, 7 - fh + 6, 2, 1, PAL.grainHi); R(-2, 3, 2, 1, PAL.grainHi); }
     R(-1, 10, 2, 2, PAL.out);
@@ -1236,7 +1237,7 @@ function setupDay(i) {
     preloadSets('combine');
   }
   else if (m === 'drive') {
-    resetDrive(); wk.costVeh = 0; drv.heli = null; drv.booms = []; drv.fires = []; drv.burn = 0;
+    resetDrive(); wk.costVeh = 0; drv.rv = null; drv.kf = []; drv.rvAt = Math.random() < 1 / 3 ? rnd(ruralEnd() + 400, drv.D - 1500) : null; drv.heli = null; drv.booms = []; drv.fires = []; drv.burn = 0;
     // Hubschrauber: ab Woche 3 mit Glück jede zweite Fahrt, ab Woche 6 meist einmal, ab Woche 9 zwei- bis dreimal am Tag
     const w = save.week || 1, r = Math.random(), n = w < 3 ? 0 : w < 6 ? (r < 0.5 ? 1 : 0) : w < 9 ? (r < 0.3 ? 2 : 1) : (r < 0.7 ? 2 : 1);   // höchstens zweimal am Tag
     const a = ruralEnd() + 500, b = drv.D - 500;
@@ -2352,6 +2353,8 @@ function updateDrive(dt) {
     if (trHit || tHit) { if (drv.rage > 0) rageSmash(o); else driveHit(o); }
     if (o.dead) drv.obs.splice(i, 1);
   }
+  if (roadOK && drv.rvAt != null && drv.dist >= drv.rvAt && !drv.rv && drv.trailers > 0) { drv.rvAt = null; spawnRival(); }
+  updateRival(dt); updateKornFly(dt);
   npcRunOver();
   carChaos(dt);
   if (drv.dist >= drv.D) drv.outro = { t: 0, stop: 0 };
@@ -2369,6 +2372,7 @@ function updateOutro(dt) {
     if ((o.wy > drv.D - 4 && !o.exit) || sy > LH + 60 || o.x < -60 || o.x > LW + 60) drv.obs.splice(i, 1);
   }
   drv.inv = 0; drv.rageFlash = 0;
+  updateRival(dt); updateKornFly(dt);
   // Trecker lenkt selbst die Kurven entlang
   const look = 30, want = clamp(Math.atan2(sRoadX(drv.dist + look) - drv.px, look), -0.95, 0.95);
   drv.st = want; drv.th += (want - drv.th) * Math.min(1, dt * 4);
@@ -3271,6 +3275,9 @@ function driveHit(o) {
   if (drv.trailers === 0) return;
   drv.dmg += hitDamage(o);
   addFloat(drv.px, drv.dist + 22, 'AUTSCH!', PAL.redHi);
+  loseTrailers();
+}
+function loseTrailers() {
   while (drv.dmg >= DMG_MAX && drv.trailers > 0) {
     drv.dmg -= DMG_MAX;
     const k = drv.trailers - 1;
@@ -3282,6 +3289,158 @@ function driveHit(o) {
     Snd.boom();
   }
   if (drv.trailers === 0) drv.dmg = 0;
+}
+
+// ---------- Blauer Rivale beim Liefern ----------
+// ganz selten (etwa jede dritte Lieferfahrt) holt ein blauer Trecker mit 1–3 dunkelgrünen Hängern auf, fährt eine Weile neben dir her und rammt.
+// Rammst du ihn: 6 Punkte bis ein Hänger abfällt (leicht 1, mit Schwung 2). Sein Korn fliegt dann im Bogen auf deine Hänger.
+// Ohne Hänger fängt er beim nächsten Mal Feuer und bleibt brennend liegen – dafür gibt es volle Road Rage.
+const RV_PTS = 6;
+function spawnRival() {
+  const { x0 } = roadGeom(), side = drv.px > x0 ? -1 : 1, n = 1 + ((Math.random() * 3) | 0);
+  drv.rv = { x: drv.px + side * 38, wy: drv.dist - (LH - PY()) - 40 - n * 30, v: drv.v * 1.4, vx: 0, th: 0, side, n, n0: n, pts: 0, dmg: 0, ph: 'come', t: 0,
+             stay: rnd(3, 9), dy: rnd(-8, 8), ramT: rnd(0.8, 1.6), ram: 0, cd: 0, sd: (Math.random() * 999) | 0,
+             tr: Array.from({ length: n }, () => ({ phi: 0, w: 0, korn: Math.round(rnd(60, 100)) })), tp: [] };
+  rivalTrainPos(drv.rv);
+  Snd.carHorn(0.55, 0.5, 0.1); setTimeout(() => Snd.carHorn(0.55, 0.3, 0.1), 650);
+}
+function rivalTrainPos(r) {
+  let hx = r.x - Math.sin(r.th) * HITCH_T, hy = r.wy - Math.cos(r.th) * HITCH_T;
+  r.tp = r.tr.slice(0, r.n).map(tr => {
+    const sx = Math.sin(tr.phi), cy = Math.cos(tr.phi), x = hx - sx * BAR, wy = hy - cy * BAR;
+    hx = x - sx * TAIL; hy = wy - cy * TAIL;
+    return { x, wy, a: tr.phi };
+  });
+}
+const rivalLv = r => r.ph === 'burn' || r.ph === 'dead' ? 4 : Math.min(3, Math.floor(r.dmg / ((r.n0 + 1) * RV_PTS) * 4));
+function updateRival(dt) {
+  const r = drv.rv; if (!r) return;
+  r.t += dt; r.cd -= dt;
+  if (r.ph === 'dead') { r.wy += 0; if (scrY(r.wy) > LH + 120) drv.rv = null; return; }   // liegt brennend auf der Straße (das Feuer macht den Schaden)
+  if (r.ph === 'burn') {   // rollt brennend aus
+    r.v = Math.max(0, r.v - 70 * dt); r.vx *= Math.pow(0.1, dt); r.x += r.vx * dt; r.wy += r.v * dt; r.th *= Math.pow(0.2, dt);
+    if (r.v <= 0) { r.ph = 'dead'; drv.fires.push({ x: r.x, wy: r.wy, t: 1, life: 999, sd: r.sd, road: true }); }
+    rivalTrainPos(r); return;
+  }
+  if (drv.outro && r.ph !== 'leave') { r.ph = 'leave'; r.lv = -1; }
+  // längs: aufholen, auf gleicher Höhe bleiben, dann davon oder zurückfallen
+  if (r.ph === 'come') { r.v = drv.v * 1.45; if (r.wy >= drv.dist + r.dy - 4) { r.ph = 'side'; r.t = 0; } }
+  else if (r.ph === 'side') { r.v = drv.v + clamp((drv.dist + r.dy - r.wy) * 2.5, -40, 40); if (r.t > r.stay) { r.ph = 'leave'; r.lv = Math.random() < 0.5 ? 1 : -1; } }
+  else { r.v = drv.v * (r.lv > 0 ? 1.6 : 0.5); const sy = scrY(r.wy); if (sy < -160 || sy > LH + 160) { drv.rv = null; return; } }
+  r.wy += r.v * dt;
+  // quer: neben dir halten, ab und zu ausholen und reinrammen
+  if (r.ph === 'side') { if (r.ram > 0) r.ram -= dt; else if ((r.ramT -= dt) <= 0) { r.ram = 0.45; r.ramT = rnd(1.1, 2.6); Snd.carHorn(0.55, 0.25, 0.08); } }
+  const tx = r.ph === 'leave' && r.lv > 0 ? r.x : drv.px + r.side * (r.ram > 0 ? 8 : 38);
+  r.vx += (clamp((tx - r.x) * 4, -75, 75) - r.vx) * Math.min(1, dt * 6);
+  r.x += r.vx * dt;
+  { const [a, b] = driveLims(r.wy); r.x = clamp(r.x, a, b); }
+  r.th = clamp(Math.atan2(r.vx, Math.max(40, r.v)) * 0.6, -0.35, 0.35);
+  r.tr.slice(0, r.n).forEach((tr, i, arr) => { const lead = i === 0 ? r.th : arr[i - 1].phi; tr.w += (r.v / BAR * Math.sin(lead - tr.phi) - tr.w) * Math.min(1, dt * 5); tr.phi += tr.w * dt; });
+  rivalTrainPos(r);
+  // er walzt kleinen Verkehr einfach platt (zählt nicht für dich)
+  for (let i = drv.obs.length - 1; i >= 0; i--) {
+    const o = drv.obs[i]; if (o.hit || o.dead || o.noHit || o.type === 'tree' || o.type === 'wreck' || o.truck || o.type === 'walker') continue;
+    if ([[r.x, r.wy]].concat(r.tp.map(q => [q.x, q.wy])).some(([bx, by]) => Math.abs(o.x - bx) < 11 && Math.abs(o.wy - by) < 16)) { const g0 = gore; rageSmash(o, true); gore = g0; drv.obs.splice(i, 1); }
+  }
+  if (drv.outro || drv.turn) return;
+  // Kontakt zwischen deinem Zug und seinem
+  const mine = [[drv.px, drv.dist, -1]].concat(drv.tp.map((q, k) => [q.x, q.wy, k])), his = [[r.x, r.wy]].concat(r.tp.map(q => [q.x, q.wy]));
+  let hk = null, cx = 0, cy = 0;
+  for (const [ax, ay, k] of mine) { for (const [bx, by] of his) if (Math.abs(ax - bx) < 15 && Math.abs(ay - by) < 22) { hk = k; cx = (ax + bx) / 2; cy = (ay + by) / 2; break; } if (hk !== null) break; }
+  if (hk === null || r.cd > 0) return;
+  r.cd = 0.5;
+  const s = Math.sign(r.x - drv.px) || r.side, close = drv.lat * s;   // wie stark du zu ihm hin drückst
+  const pts = close > 24 ? 2 : close > 5 ? 1 : 0;
+  r.x += s * 5; r.vx = s * 45; r.ram = 0; drv.lat = -s * Math.max(10, Math.abs(drv.lat) * 0.35);
+  for (let j = 0; j < 14; j++) parts.push({ x: cx + rnd(-3, 3), y: scrY(cy) + rnd(-4, 4), vx: rnd(-60, 60), vy: rnd(-60, 60), life: rnd(0.2, 0.5), col: pick(['#fff6b0', '#ffd040', PAL.metal, '#2f5fb8']), screen: true });
+  rivalBump(s, hk);
+  if (pts) rivalDamage(r, pts, cx, cy);
+}
+// Rempler kostet dich 1 Schaden
+function rivalBump(away, hk) {
+  if (drv.inv > 0) { Snd.crash(); return; }
+  drv.inv = 1.0; drv.blinkK = hk; shake = 0.4; Snd.crash(); vibrate(120);
+  drv.th += away * -0.12; for (const tr of drv.tr) tr.w += -away * rnd(0.6, 1.4);
+  if (drv.trailers === 0) return;
+  drv.dmg += 1; loseTrailers();
+}
+function rivalDamage(r, pts, cx, cy) {
+  r.pts += pts; r.dmg += pts; shake = Math.max(shake, pts > 1 ? 0.45 : 0.25);
+  burst(cx, scrY(cy), pts > 1 ? 16 : 8, ['#2f5fb8', '#5a8ae0', PAL.metal, '#3a3a3a'], 50); parts.forEach(q => { if (!q.screen && q.life > 0.2) q.screen = true; });
+  while (r.pts >= RV_PTS) {
+    r.pts -= RV_PTS;
+    if (r.n > 0) rivalDropTrailer(r);
+    else { rivalIgnite(r); break; }
+  }
+}
+function rivalDropTrailer(r) {
+  const k = r.n - 1, tp = r.tp[k], amt = r.tr[k].korn;
+  r.n--; drv.lost.push({ x: tp.x, wy: tp.wy, tilt: Math.random() < 0.5 ? -1 : 1, green: true });
+  Snd.boom(); addFloat(tp.x, tp.wy + 14, '+' + amt, PAL.y1, true);
+  for (let j = 0; j < 20; j++) parts.push({ x: tp.x + rnd(-6, 6), y: scrY(tp.wy) + rnd(-6, 6), vx: rnd(-40, 40), vy: rnd(-40, 40), life: rnd(0.4, 0.9), col: pick([PAL.grain, PAL.grainHi, '#2e5a2a']), screen: true });
+  if (!drv.trailers) return;
+  const N = 14;   // Korn fliegt in kleinen Häufchen im Bogen auf deine Hänger
+  for (let j = 0; j < N; j++) drv.kf.push({ x: tp.x + rnd(-4, 4), wy: tp.wy + rnd(-5, 5), k: j % drv.trailers, t: -j * 0.06, dur: rnd(0.65, 0.95), h: rnd(22, 42), amt: amt / N });
+}
+function rivalIgnite(r) {
+  r.ph = 'burn'; Snd.explode(0.9); vibrate([60, 30, 90]); shake = 0.5;
+  burst(r.x, scrY(r.wy), 26, ['#fff6b0', '#ffd040', '#ff8020', '#e03010', '#2f5fb8'], 80); parts.forEach(q => { if (!q.screen && q.life > 0.2) q.screen = true; });
+  const gain = Math.round(rageMax() - drv.rage);
+  drv.rage = rageMax(); drv.rageFlash = 0.6;
+  addFloat(r.x, r.wy + 16, '+' + gain, '#ffb030', false, 'flame');
+}
+function updateKornFly(dt) {
+  const F = drv.kf || (drv.kf = []);
+  for (let i = F.length - 1; i >= 0; i--) {
+    const c = F[i]; c.t += dt;
+    if (c.t < c.dur) continue;
+    F.splice(i, 1);
+    if (!drv.trailers) continue;
+    const k = Math.min(c.k, drv.trailers - 1); wk.loads = wk.loads || []; wk.loads[k] = (wk.loads[k] || 0) + c.amt;
+    if ((sndT.unload -= 1) <= 0 || Math.random() < 0.3) { Snd.pling(); sndT.unload = 3; }
+    for (let j = 0; j < 4; j++) parts.push({ x: trailerX(k) + rnd(-4, 4), y: scrY(trailerWy(k)) + rnd(-4, 4), vx: rnd(-20, 20), vy: rnd(-25, 5), life: 0.3, col: pick([PAL.grain, PAL.grainHi]), screen: true });
+  }
+}
+function drawKornFly() {
+  for (const c of drv.kf || []) {
+    const u = clamp(c.t / c.dur, 0, 1), k = Math.min(c.k, Math.max(0, drv.trailers - 1));
+    const x = c.x + (trailerX(k) - c.x) * u, wy = c.wy + (trailerWy(k) - c.wy) * u, gy = Math.round(scrY(wy)), y = gy - Math.round(Math.sin(Math.PI * u) * c.h), xi = Math.round(x);
+    R(xi - 1, gy, 3, 1, 'rgba(0,0,0,0.25)');
+    R(xi - 2, y - 2, 5, 4, PAL.out); R(xi - 1, y - 1, 3, 2, PAL.grain); R(xi - 1, y - 1, 1, 1, PAL.grainHi);
+  }
+}
+// blauer Trecker: rote Lackteile umfärben, Schaden als Ruß und Beulen
+function recolorBlue(c) {
+  const x2 = c.getContext('2d'), im = x2.getImageData(0, 0, c.width, c.height), d = im.data;
+  const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const M = [[hex(PAL.red), hex('#2f5fb8')], [hex(PAL.redHi), hex('#5a8ae0')], [hex(PAL.redDk), hex('#1a3470')]];
+  for (let i = 0; i < d.length; i += 4) for (const [a, b] of M) if (d[i] === a[0] && d[i + 1] === a[1] && d[i + 2] === a[2]) { d[i] = b[0]; d[i + 1] = b[1]; d[i + 2] = b[2]; break; }
+  x2.putImageData(im, 0, 0); return c;
+}
+function damageify(c, lv) {
+  if (!lv) return c;
+  const x2 = c.getContext('2d'), im = x2.getImageData(0, 0, c.width, c.height), d = im.data, S = c.width;
+  const p = [0, 0.08, 0.17, 0.28, 0.55][lv], cols = lv >= 4 ? [[30, 28, 28], [58, 50, 46], [90, 60, 40]] : [[40, 40, 44], [70, 70, 76], [120, 120, 126]];
+  for (let y = 0; y < S; y += 2) for (let x = 0; x < S; x += 2) {
+    if (hash(x * 3 + 11, y * 7 + 5) >= p) continue;
+    const col = cols[(hash(x, y * 5) * cols.length) | 0];
+    for (let yy = y; yy < y + 2; yy++) for (let xx = x; xx < x + 2; xx++) { const i = (yy * S + xx) * 4; if (d[i + 3] < 200 || d[i] + d[i + 1] + d[i + 2] < 90) continue; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; }
+  }
+  x2.putImageData(im, 0, 0); return c;
+}
+function drawRival() {
+  const r = drv.rv; if (!r) return;
+  const wf = r.ph === 'dead' ? 0 : wheelFrame(r.wy), lv = rivalLv(r);
+  for (let k = r.n - 1; k >= 0; k--) {
+    const tp = r.tp[k]; if (!tp) continue;
+    const l = clamp(Math.round(4 * r.tr[k].korn / 100), 0, 4), w = rotFine('wg_' + wf + '_' + l, () => buildWagon(wf, l, true), -Math.PI / 2 + tp.a);
+    const x = Math.round(tp.x) - RSPR / 2, y = Math.round(scrY(tp.wy)) - RSPR / 2; g.drawImage(w.sh, x + 2, y + 3); g.drawImage(w.spr, x, y);
+  }
+  const sy = Math.round(scrY(r.wy)), s = rotFine('rv_' + wf + '_' + lv, () => damageify(recolorBlue(buildTractor('none', 0, wf, 0)), lv), -Math.PI / 2 + r.th);
+  g.drawImage(s.sh, Math.round(r.x) - RSPR / 2 + 2, sy - RSPR / 2 + 3); g.drawImage(s.spr, Math.round(r.x) - RSPR / 2, sy - RSPR / 2);
+  if (lv >= 1 && lv < 4) wreckSmoke(r.x, sy - 4, r.sd);
+  if (lv === 3) flames(r.x - 4, sy - 10, 8, 6, r.sd);
+  if (r.ph === 'burn') flames(r.x - 8, sy, 16, 14, r.sd);
 }
 
 // ---------- Update allgemein ----------
@@ -3787,12 +3946,12 @@ function drawPed(x, sy, col, anim, still, z) {
   R(x - 2, sy - 1, 5, 4, col); R(x - 2, sy - 1, 5, 1, 'rgba(255,255,255,0.3)');
   R(x - 1 + leg, sy + 3, 1, 2, '#2a2a40'); R(x + 1 - leg, sy + 3, 1, 2, '#2a2a40');
 }
-function drawWagon(x, sy, fill, broken) {
+function drawWagon(x, sy, fill, broken, green) {
   x = Math.round(x); sy = Math.round(sy);
   R(x - 11, sy - 4, 4, 8, PAL.out); R(x + 7, sy - 4, 4, 8, PAL.out);
   if (!broken) for (let y = -3; y < 3; y++) { const c = tread(y, Math.floor(drv.dist / 2)); R(x - 10, sy + y, 2, 1, c); R(x + 8, sy + y, 2, 1, c); }
-  R(x - 8, sy - 10, 16, 20, PAL.out); R(x - 7, sy - 9, 14, 18, broken ? '#6a5a4a' : PAL.wood); R(x - 7, sy - 9, 14, 1, PAL.woodHi);
-  R(x - 5, sy - 7, 10, 14, broken ? '#3a3028' : PAL.woodDk);
+  R(x - 8, sy - 10, 16, 20, PAL.out); R(x - 7, sy - 9, 14, 18, green ? '#2a4a26' : broken ? '#6a5a4a' : PAL.wood); R(x - 7, sy - 9, 14, 1, green ? '#3e6a34' : PAL.woodHi);
+  R(x - 5, sy - 7, 10, 14, green ? '#16301a' : broken ? '#3a3028' : PAL.woodDk);
   if (fill) { R(x - 5, sy - 7, 10, 14, PAL.grain); R(x - 3, sy - 5, 3, 2, PAL.grainHi); R(x + 1, sy, 2, 1, PAL.grainHi); R(x - 2, sy + 3, 2, 1, PAL.grainHi); }
   R(x - 1, sy - 13, 2, 3, PAL.out);
 }
@@ -4001,7 +4160,7 @@ function drawDriveWorld() {
   const fy = Math.round(scrY(drv.D + FAB_OFF));
   if (fy > -10 && fy < LH + 160) drawFactory(x0, fy);
   // verlorene Hänger
-  for (const l of drv.lost) drawWagon(l.x + l.tilt * 3, scrY(l.wy), false, true);
+  for (const l of drv.lost) drawWagon(l.x + l.tilt * 3, scrY(l.wy), false, true, l.green);
   // Hindernisse (hinter dem Zug)
   for (const o of drv.obs) {
     const sy = scrY(o.wy);
@@ -4023,6 +4182,7 @@ function drawDriveWorld() {
     else if (o.type === 'cargo') drawCargo(o, sy);
     else drawPed(o.x, sy, o.col, o.anim, o.type === 'walker' && o.s === 0, o.z);
   }
+  drawRival();
   drawApocFx();   // Brände und Explosionen
   // Zug: Hänger + Trecker
   const blink = drv.inv > 0 && Math.floor(t * 12) % 2, bk = drv.blinkK ?? -1;
@@ -4044,6 +4204,7 @@ function drawDriveWorld() {
     if (!(blink && bk === -1)) g.drawImage(s.sh, Math.round(drv.px) - RSPR / 2 + 2, PY() - RSPR / 2 + 3);
     if (!(blink && bk === -1)) g.drawImage(s.spr, Math.round(drv.px) - RSPR / 2, PY() - RSPR / 2);
   }
+  drawKornFly();
   drawParts();
   const dark = applyLight();
   drawFlashes();
