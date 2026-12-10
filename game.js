@@ -3394,7 +3394,7 @@ function loseTrailers() {
 // Ohne Hänger fängt er beim nächsten Mal Feuer und bleibt brennend liegen – dafür gibt es volle Road Rage.
 const RV_PTS = 3;   // geht leicht kaputt: jeder Rempler zählt mindestens 1
 function spawnRival() {
-  const { x0 } = roadGeom(), side = drv.px > x0 ? -1 : 1, n = 1 + ((Math.random() * 3) | 0);
+  const { x0 } = roadGeom(), side = drv.px > x0 ? -1 : 1, n = 1 + ((Math.random() * 5) | 0);   // 1–5 Hänger
   drv.rv = { x: drv.px + side * 38, wy: drv.dist - (LH - PY()) - 40 - n * 30, v: drv.v * 1.4, vx: 0, th: 0, side, n, n0: n, pts: 0, dmg: 0, ph: 'come', t: 0,
              stay: drv.rvLong === true ? 16 : drv.rvLong === false ? 9 : rnd(9, 16), dy: rnd(-8, 8), ramT: rnd(0.8, 1.6), ram: 0, hard: 0, wind: 0, cd: 0, sd: (Math.random() * 999) | 0,   // bleibt mal kurz, mal lange
              tr: Array.from({ length: n }, () => ({ phi: 0, w: 0, korn: Math.round(rnd(60, 100)) })), tp: [] };
