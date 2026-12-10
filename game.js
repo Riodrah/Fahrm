@@ -280,7 +280,9 @@ const TFONT = {
   7: ['######', '######', '....##', '...##.', '..##..', '..##..', '.##...', '.##...', '.#....'],
   8: ['.####.', '######', '##..##', '.####.', '######', '##..##', '##..##', '######', '.####.'],
   9: ['.####.', '######', '##..##', '##..##', '######', '.#####', '....##', '######', '.####.'],
-  '!': ['##', '##', '##', '##', '##', '#.', '..', '##', '##']
+  '!': ['##', '##', '##', '##', '##', '#.', '..', '##', '##'],
+  '‖': ['##.##', '##.##', '##.##', '##.##', '##.##', '##.##', '##.##', '##.##', '##.##'],   // Pause
+  '▶': ['#....', '##...', '###..', '####.', '#####', '####.', '###..', '##...', '#....']    // Weiter
 };
 const TITLE_FIRE = ['#fffbe0', '#ffec90', '#ffcc48', '#ffa024', '#ff7414', '#f04a10', '#d02a0e', '#a8160a', '#780c06'];
 const TMASKS = new Map();
@@ -1390,8 +1392,11 @@ function onTap(lx, ly) {
 addEventListener('pointerdown', e => {
   e.preventDefault();
   Snd.init(); if (state === 'menu') playMusic('title');
+  const lx = e.clientX * dpr / px, ly = e.clientY * dpr / px;
+  if (paused) { setPause(false); return; }   // irgendwo tippen geht weiter
+  if (state === 'play' && inRect(pauseRect(), lx, ly)) { setPause(true); return; }
   ptrs.set(e.pointerId, sideOf(e));
-  onTap(e.clientX * dpr / px, e.clientY * dpr / px);
+  onTap(lx, ly);
 }, { passive: false });
 addEventListener('pointermove', e => { if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, sideOf(e)); });
 addEventListener('pointerup', e => { ptrs.delete(e.pointerId); App.flush(); });
@@ -1403,7 +1408,8 @@ addEventListener('keydown', e => {
   if (k === 'arrowleft' || k === 'a') keys.L = true;
   else if (k === 'arrowright' || k === 'd') keys.R = true;
   else if (k === 'm') { Snd.init(); Snd.toggleMute(); }
-  else if (k === ' ' || k === 'enter') { Snd.init(); onTap(-1, -1); App.flush(); }
+  else if ((k === 'p' || k === 'escape') && state === 'play') setPause(!paused);
+  else if (k === ' ' || k === 'enter') { Snd.init(); if (paused) setPause(false); else onTap(-1, -1); App.flush(); }
 });
 addEventListener('keyup', e => {
   const k = e.key.toLowerCase();
@@ -1411,8 +1417,9 @@ addEventListener('keyup', e => {
   else if (k === 'arrowright' || k === 'd') keys.R = false;
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { Snd.suspend(); StageMusic.pause(); }
-  else { Snd.resume(); StageMusic.resume(); if (state === 'play') App.wakeOn(); }
+  if (document.hidden) { if (state === 'play') paused = true; Snd.suspend(); StageMusic.pause(); }
+  else if (!paused) { Snd.resume(); StageMusic.resume(); if (state === 'play') App.wakeOn(); }
+  else last = performance.now();
 });
 
 // ---------- Update: Feldtage (MO / MI, auch Menü-Demo) ----------
@@ -4280,10 +4287,31 @@ function barSky(p) {
   return BAR_SKY[BAR_SKY.length - 1][1];
 }
 const BAR_H = 22;   // Tagesleiste oben, etwas höher
+// Pause-Knopf ganz oben rechts in der Blutschrift; pausiert zeigt er "weiter"
+const PAUSE_W = 24;
+let paused = false;
+const pauseRect = () => ({ x: LW - PAUSE_W - 2, y: 0, w: PAUSE_W + 2, h: safeT + BAR_H + 10 });
+function setPause(on) {
+  if (paused === on) return;
+  paused = on; ptrs.clear(); keys.L = keys.R = false;
+  if (on) { Snd.click(); Snd.suspend(); StageMusic.pause(); } else { Snd.resume(); StageMusic.resume(); Snd.click(); last = performance.now(); }
+}
+function drawPauseBtn() {
+  const h = safeT + BAR_H, x = LW - PAUSE_W;
+  R(x - 1, 0, PAUSE_W + 1, h - 3, 'rgba(20,0,0,0.45)'); R(x - 2, 0, 1, h - 3, PAL.out);
+  drawGameTitle(x + PAUSE_W / 2 - 2 + (paused ? 1 : 0), safeT + Math.round((BAR_H - 3 - 18) / 2), 2, paused ? '▶' : '‖', true);
+}
+function drawPauseScreen() {
+  g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, 0, LW, LH);
+  const sc = Math.max(2, Math.min(7, Math.floor(LW * 0.75 / titleUnits('PAUSE')))), y = Math.round(LH * 0.36);
+  drawGameTitle(LW / 2, y, sc, 'PAUSE', true);
+  drawText('TIPPEN = WEITER', LW / 2, y + 9 * sc + 26, 2, '#fff', PAL.out, 'center');
+  drawSunBar(); drawPauseBtn();
+}
 function drawSunBar() {
   const h = safeT + BAR_H;
   for (let x = 0; x < LW; x++) R(x, 0, 1, h, 'rgb(' + barSky(x / (LW - 1)).join(',') + ')');
-  const p = dayProgress(), sx = Math.round(p * (LW - 11)) + 5;
+  const p = dayProgress(), sx = Math.round(p * (LW - 11 - PAUSE_W)) + 5;   // rechts ist Platz für den Pause-Knopf
   R(0, 0, sx, h, 'rgba(0,0,0,0.25)');
   R(0, h - 3, LW, 2, '#3f7a28'); R(0, h - 1, LW, 1, PAL.out);
   const k = clamp(Math.floor((h - 5) / 8), 1, 3), sz = 7 * k, sy = Math.round((h - 3 - sz) / 2), x0 = Math.round(sx - sz / 2);
@@ -5242,7 +5270,7 @@ function render() {
   else {
     if (m === 'drive') drawDriveWorld(); else drawFieldWorld();
     if (state === 'play' && m === 'drive') { drawTractorBurn(); drawHeli(); }   // ganz vorne, versperrt die Sicht
-    if (state === 'play') drawHUD();
+    if (state === 'play') { drawHUD(); if (paused) drawPauseScreen(); else drawPauseBtn(); }
     else if (state === 'intro') drawIntro();
     else if (state === 'dayend') drawDayEnd();
   }
@@ -5254,7 +5282,8 @@ function render() {
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; dtLast = dt;
-  update(dt);
+  if (paused && state !== 'play') paused = false;
+  if (!paused) update(dt);
   render();
   requestAnimationFrame(frame);
 }
