@@ -1274,7 +1274,7 @@ function setupDay(i) {
   const m = mode();
   time = m === 'plow' || m === 'sow' || m === 'harvest' || m === 'bale' ? dayLen() : GAME_TIME; lastSec = 99;
   if (m === 'plow') { drawField(); placeVehicle('plow', true); }
-  else if (m === 'sow') { drawField(); placeVehicle('seeder', true); wk.sowAll = false; wk.seedOut = false; wk.crows = []; wk.nCrow = rnd(3, 6); }
+  else if (m === 'sow') { drawField(); placeVehicle('seeder', true); wk.sowAll = false; wk.seedOut = false; wk.crows = []; wk.nCrow = rnd(1.5, 3); }
   else if (m === 'harvest') {
     for (let k = 0; k < wk.cells.length; k++) if (wk.cells[k] === SPROUT) wk.cells[k] = WHEAT; else if (wk.cells[k] === BLIGHT) wk.cells[k] = SICK;
     for (const b of wk.blight || []) { if (Array.isArray(b)) sickOctopus(b[0], b[1]); else for (const i of b.cells) if (wk.cells[i] === WHEAT) wk.cells[i] = SICK; }   // fertige Oktopus-Form, wie sie sich beim Säen ausgebreitet hat
@@ -2055,8 +2055,11 @@ function sowWork(dt, fx, fy, rx, ry, playing) {
 function updateCrows(dt) {
   const C = wk.crows || (wk.crows = []), w = save.week || 1;
   if (cb.started && !cb.home && !cb.autoHome && (wk.nCrow -= dt) <= 0) {
-    wk.nCrow = rnd(7, 12) * (w < 3 ? 1.3 : 1) / (1 + 0.04 * w);   // nur ab und zu
-    if (C.length < 3 + Math.floor(w / 3)) spawnCrow(w >= 3 && Math.random() < Math.min(0.75, 0.15 * (w - 2)));
+    wk.nCrow = rnd(3, 5.5) * (w < 3 ? 1.3 : 1) / (1 + 0.04 * w);   // ständig neue Raben, oft zu zweit oder dritt
+    const n0 = C.length, max = 5 + Math.floor(w / 2);
+    let here = C.filter(c => c.ph !== 'flee').length;
+    for (let k = 1 + Math.floor(Math.random() * (w < 3 ? 2 : 3)); k > 0 && here < max; k--, here++) spawnCrow(w >= 3 && Math.random() < Math.min(0.75, 0.15 * (w - 2)));
+    if (C.length === n0 && n0 < max) wk.nCrow = 0.6;   // noch keine Saat gefunden: gleich wieder probieren
   }
   for (let i = C.length - 1; i >= 0; i--) {
     const c = C[i]; c.t += dt; c.anim += dt;
@@ -2106,7 +2109,7 @@ function spawnCrow(zom) {
   const tg = crowTarget(); if (!tg) return;
   const side = Math.random(), x = side < 0.5 ? (Math.random() < 0.5 ? -20 : W + 20) : rnd(0, W), y = side < 0.5 ? rnd(MARGIN, MARGIN + FH) : -20;
   wk.crows.push({ x, y, tx: tg[0], ty: tg[1], ph: 'fly', t: 0, anim: rnd(0, 1), h: 14, ate: 0, zom, dir: tg[0] < x ? -1 : 1, sd: (Math.random() * 99) | 0 });
-  Snd.caw(zom);
+  if (Math.abs(t - (wk.cawT || 0)) > 0.15) { wk.cawT = t; Snd.caw(zom); }   // ein Schwarm krächzt nicht übereinander
 }
 // Rabe in Seitenansicht (Pixel-Karten, nach rechts schauend; gespiegelt für links)
 const CROW_SIT = ['......ooo....', '.....obbbo...', '.....obebkk..', 'oo..obbbbo...', 'obooobhbbbo..', 'obbbbhhbbbo..', '.obbbbbbbo...', '..ooooooo....', '....l..l.....'];
