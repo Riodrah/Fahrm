@@ -3454,7 +3454,7 @@ function loseTrailers() {
 // Rammst du ihn: 6 Punkte bis ein Hänger abfällt (leicht 1, mit Schwung 2). Sein Korn fliegt dann im Bogen auf deine Hänger.
 // Ohne Hänger fängt er beim nächsten Mal Feuer und bleibt brennend liegen – dafür gibt es volle Road Rage.
 const RV_PTS = 5;   // jeder Rempler zählt mindestens 1, mit Schwung 2
-const rivalMax = () => clamp(Math.floor((save.week || 1) / 2), 1, 5);   // höchstens Woche / 2 Hänger (abgerundet), mindestens 1
+const rivalMax = () => clamp(Math.ceil((save.week || 1) / 2), 1, 5);   // höchstens Woche / 2 Hänger (aufgerundet), mindestens 1
 function spawnRival() {
   const { x0 } = roadGeom(), side = drv.px > x0 ? -1 : 1, n = drv.rvN || 1 + Math.floor(Math.random() * rivalMax());   // rvN nur zum Testen
   drv.rv = { x: drv.px + side * 38, wy: drv.dist - (LH - PY()) - 40 - n * 30, v: drv.v * 1.4, vx: 0, th: 0, side, n, n0: n, pts: 0, dmg: 0, ph: 'come', t: 0,
