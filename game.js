@@ -1289,7 +1289,7 @@ function setupDay(i) {
     preloadSets('combine');
   }
   else if (m === 'drive') {
-    resetDrive(); wk.costVeh = 0; drv.rv = null; drv.kf = []; drv.rvAt = Math.random() < 1 / 3 ? pick([[ruralEnd() + 250, ruralEnd() + 900], [cityAt() - 400, cityAt() + 900], [drv.D - 2100, drv.D - 1300]].map(([a, b]) => rnd(a, b))) : null;   // im Schnitt alle 3 Wochen einmal; mal am Anfang, mal in der Mitte, mal gegen Ende drv.heli = null; drv.booms = []; drv.fires = []; drv.burn = 0;
+    resetDrive(); wk.costVeh = 0; drv.rv = null; drv.kf = []; drv.rvAt = (save.week || 1) >= 3 && Math.random() < 1 / 3 ? pick([[ruralEnd() + 250, ruralEnd() + 900], [cityAt() - 400, cityAt() + 900], [drv.D - 2100, drv.D - 1300]].map(([a, b]) => rnd(a, b))) : null;   // im Schnitt alle 3 Wochen einmal; mal am Anfang, mal in der Mitte, mal gegen Ende drv.heli = null; drv.booms = []; drv.fires = []; drv.burn = 0;
     // Hubschrauber: ab Woche 3 mit Glück jede zweite Fahrt, ab Woche 6 meist einmal, ab Woche 9 zwei- bis dreimal am Tag
     const w = save.week || 1, r = Math.random(), n = w < 3 ? 0 : w < 6 ? (r < 0.5 ? 1 : 0) : w < 9 ? (r < 0.3 ? 2 : 1) : (r < 0.7 ? 2 : 1);   // höchstens zweimal am Tag
     const a = ruralEnd() + 500, b = drv.D - 500;
@@ -3454,8 +3454,9 @@ function loseTrailers() {
 // Rammst du ihn: 6 Punkte bis ein Hänger abfällt (leicht 1, mit Schwung 2). Sein Korn fliegt dann im Bogen auf deine Hänger.
 // Ohne Hänger fängt er beim nächsten Mal Feuer und bleibt brennend liegen – dafür gibt es volle Road Rage.
 const RV_PTS = 5;   // jeder Rempler zählt mindestens 1, mit Schwung 2
+const rivalMax = () => clamp(Math.floor((save.week || 1) / 2), 1, 5);   // höchstens Woche / 2 Hänger (abgerundet), mindestens 1
 function spawnRival() {
-  const { x0 } = roadGeom(), side = drv.px > x0 ? -1 : 1, n = drv.rvN || 1 + ((Math.random() * 5) | 0);   // 1–5 Hänger (rvN nur zum Testen)
+  const { x0 } = roadGeom(), side = drv.px > x0 ? -1 : 1, n = drv.rvN || 1 + Math.floor(Math.random() * rivalMax());   // rvN nur zum Testen
   drv.rv = { x: drv.px + side * 38, wy: drv.dist - (LH - PY()) - 40 - n * 30, v: drv.v * 1.4, vx: 0, th: 0, side, n, n0: n, pts: 0, dmg: 0, ph: 'come', t: 0,
              stay: drv.rvLong === true ? 16 : drv.rvLong === false ? 9 : rnd(9, 16), dy: rnd(-8, 8), ramT: rnd(0.8, 1.6), ram: 0, hard: 0, wind: 0, cd: 0, sd: (Math.random() * 999) | 0,   // bleibt mal kurz, mal lange
              tr: Array.from({ length: n }, () => ({ phi: 0, w: 0, korn: Math.round(rnd(60, 100)) })), tp: [] };
