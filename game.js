@@ -5452,13 +5452,13 @@ function drawBuyBanner(wallY, ctrY) {
   const cy = Math.round((wallY + ctrY) / 2 + (1 - out) * 10);
   const l1 = f.ok ? 'GEKAUFT!' : f.max ? 'SCHON MAX!' : 'ZU WENIG GELD!';
   const l2 = f.ok ? u.name + ' STUFE ' + f.lv : u.name, l3 = f.ok ? '-' + f.cost + ' €' : '';
-  const sc = pop >= 1.05 ? 3 : 2, bw = Math.min(LW - 16, Math.max(textW(l1, 3), textW(l2, 1) + 16) + 30 + 46), bh = f.ok ? 74 : 50;
-  const bx = Math.round((LW - bw) / 2), by = cy - (bh >> 1), tx = bx + 46 + ((bw - 46) >> 1);
+  const sc = pop >= 1.05 ? 3 : 2, bw = Math.min(LW - 16, Math.max(textW(l1, 3), textW(l2, 1) + 16) + 30 + 56), bh = f.ok ? 74 : 50;
+  const bx = Math.round((LW - bw) / 2), by = cy - (bh >> 1), tx = bx + 54 + ((bw - 54) >> 1);
   g.save(); g.globalAlpha = Math.max(0, Math.min(1, out));
   R(bx + 3, by + 4, bw, bh, 'rgba(0,0,0,0.45)');
   const T = f.ok ? TIER[Math.min(4, f.lv)] : { c: '#b02214', hi: '#ff8a70' };
   ob(bx, by, bw, bh, T.c); R(bx, by, bw, 2, T.hi); R(bx + 3, by + 3, bw - 6, bh - 6, '#2c1c10');
-  drawUpIcon(u.id, bx + 26, cy, f.ok ? f.lv : save.up[u.id], '#2c1c10');   // Logo vom Upgrade links im Schild
+  drawUpIcon(u.id, bx + 33, cy, f.ok ? f.lv : save.up[u.id], '#2c1c10');   // Logo vom Upgrade links im Schild
   drawText(l1, tx, by + 7, sc, f.ok ? '#9fe08a' : '#ff6a50', PAL.out, 'center');
   drawText(l2, tx, by + 7 + sc * 8 + 4, 1, '#fff', PAL.out, 'center');
   if (l3) drawText(l3, tx, by + bh - 24, 2, PAL.y1, PAL.out, 'center');
