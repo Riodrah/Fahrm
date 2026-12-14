@@ -5444,11 +5444,13 @@ function drawBuyCoins(ctrY) {
   const tick = Math.floor((t - f.t) / 0.07);
   if (tick !== f.tick && tick >= 10 && tick < 10 + n) { f.tick = tick; Snd.coin(); }
 }
+const bannerDur = f => f.ok ? 1.9 : 1.1;
+const bannerOpen = () => { const f = ui.flash; return !!f && !f.undo && f.close == null && t - f.t < bannerDur(f); };
 // deutliche Kaufbestätigung: großes Schild mit Upgrade, neuer Stufe und Preis
 function drawBuyBanner(wallY, ctrY) {
   const f = ui.flash; if (!f || f.undo) return;
-  const e = t - f.t, dur = f.ok ? 1.9 : 1.1; if (e > dur) return;
-  const u = UPG[f.i], pop = e < 0.12 ? 0.6 + e / 0.12 * 0.5 : e < 0.22 ? 1.1 - (e - 0.12) : 1, out = e > dur - 0.25 ? (dur - e) / 0.25 : 1;
+  const e = t - f.t, dur = bannerDur(f); if (e > dur || (f.close != null && t - f.close > 0.15)) return;
+  const u = UPG[f.i], pop = e < 0.12 ? 0.6 + e / 0.12 * 0.5 : e < 0.22 ? 1.1 - (e - 0.12) : 1, out = Math.min(e > dur - 0.25 ? (dur - e) / 0.25 : 1, f.close != null ? 1 - (t - f.close) / 0.15 : 1);
   const cy = Math.round((wallY + ctrY) / 2 + (1 - out) * 10);
   const l1 = f.ok ? 'GEKAUFT!' : f.max ? 'SCHON MAX!' : 'ZU WENIG GELD!';
   const l2 = f.ok ? u.name + ' STUFE ' + f.lv : u.name, l3 = f.ok ? '-' + f.cost + ' €' : '';
@@ -5471,7 +5473,7 @@ function drawBuyBanner(wallY, ctrY) {
 const SHOP_LOCK = 1.2;   // nach dem Wechsel zum Händler erst kurz schauen, dann kaufen
 function shopTap(lx, ly) {
   if (t - overAt < SHOP_LOCK) return;
-  if (ui.flash && ui.flash.ok && !ui.flash.undo && t - ui.flash.t < 0.35) return;   // kein versehentlicher Doppelkauf
+  if (bannerOpen()) { ui.flash.close = t; Snd.clickSoft(); return; }   // Tippen, solange das Kauf-Schild da ist: nur das Schild schließen
   if (inRect(ui.undo, lx, ly)) {
     const id = (save.bought || []).pop();
     if (!id) { Snd.buzz(); return; }
