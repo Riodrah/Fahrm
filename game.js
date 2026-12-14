@@ -5438,7 +5438,7 @@ function drawBuyBanner(wallY, ctrY) {
   const cy = Math.round((wallY + ctrY) / 2 + (1 - out) * 10);
   const l1 = f.ok ? 'GEKAUFT!' : f.max ? 'SCHON MAX!' : 'ZU WENIG GELD!';
   const l2 = f.ok ? u.name + ' STUFE ' + f.lv : u.name, l3 = f.ok ? '-' + f.cost + ' €' : '';
-  const sc = pop >= 1.05 ? 3 : 2, bw = Math.min(LW - 16, Math.max(textW(l1, 3), textW(l2, 1) + 16) + 30), bh = f.ok ? 64 : 44;
+  const sc = pop >= 1.05 ? 3 : 2, bw = Math.min(LW - 16, Math.max(textW(l1, 3), textW(l2, 1) + 16) + 30), bh = f.ok ? 74 : 44;
   const bx = Math.round((LW - bw) / 2), by = cy - (bh >> 1);
   g.save(); g.globalAlpha = Math.max(0, Math.min(1, out));
   R(bx + 3, by + 4, bw, bh, 'rgba(0,0,0,0.45)');
@@ -5446,7 +5446,7 @@ function drawBuyBanner(wallY, ctrY) {
   ob(bx, by, bw, bh, T.c); R(bx, by, bw, 2, T.hi); R(bx + 3, by + 3, bw - 6, bh - 6, '#2c1c10');
   drawText(l1, LW / 2, by + 7, sc, f.ok ? '#9fe08a' : '#ff6a50', PAL.out, 'center');
   drawText(l2, LW / 2, by + 7 + sc * 8 + 4, 1, '#fff', PAL.out, 'center');
-  if (l3) drawText(l3, LW / 2, by + bh - 17, 2, PAL.y1, PAL.out, 'center');
+  if (l3) drawText(l3, LW / 2, by + bh - 24, 2, PAL.y1, PAL.out, 'center');
   if (f.ok && e < 0.6) for (let k = 0; k < 10; k++) {   // Funken rund ums Schild
     const a = k / 10 * 6.283 + f.t, rr = 20 + e * 140;
     R(Math.round(LW / 2 + Math.cos(a) * rr * (bw / 90)), Math.round(cy + Math.sin(a) * rr * 0.6), 2, 2, k % 2 ? PAL.y1 : '#fff');
