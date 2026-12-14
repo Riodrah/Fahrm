@@ -5428,7 +5428,21 @@ function drawShop() {
   // gerade erst reingekommen: Wand noch abgedunkelt, Tafeln werden nach und nach freigegeben
   const lk = t - overAt;
   if (lk < SHOP_LOCK) R(0, wallY, LW, LH - wallY, 'rgba(20,12,6,' + (0.55 * (1 - lk / SHOP_LOCK)).toFixed(3) + ')');
-  drawBuyBanner(wallY, ctrY);
+  drawBuyBanner(wallY, ctrY); drawBuyCoins(ctrY);
+}
+// beim Kauf fliegen Münzen vom Kontostand oben rechts in hohem Bogen zur Kasse auf der Theke
+function drawBuyCoins(ctrY) {
+  const f = ui.flash; if (!f || !f.ok || f.undo) return;
+  const n = clamp(Math.round(f.cost / 70), 4, 12), x0 = LW - 34, y0 = safeT + 12, x1 = Math.round(LW / 2 + 44), y1 = ctrY - 12;
+  for (let k = 0; k < n; k++) {
+    const e = t - f.t - k * 0.07, d = 0.7; if (e < 0 || e > d) continue;
+    const p = e / d, sx = (hash(f.t * 100 + k, 3) - 0.5) * 40, h = 60 + hash(f.t * 100 + k, 5) * 50;
+    const x = x0 + (x1 - x0) * p + sx * Math.sin(p * Math.PI), y = y0 + (y1 - y0) * p - h * Math.sin(p * Math.PI);
+    drawCoin(x, y, e * 14 + k);
+    if (p > 0.9 && k % 2 === 0) R(x1 + rnd(-6, 6), y1 + rnd(-4, 2), 2, 2, '#fff6b0');   // klimpert in die Kasse
+  }
+  const tick = Math.floor((t - f.t) / 0.07);
+  if (tick !== f.tick && tick >= 10 && tick < 10 + n) { f.tick = tick; Snd.coin(); }
 }
 // deutliche Kaufbestätigung: großes Schild mit Upgrade, neuer Stufe und Preis
 function drawBuyBanner(wallY, ctrY) {
