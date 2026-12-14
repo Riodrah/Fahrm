@@ -5447,12 +5447,12 @@ function drawBuyCoins(ctrY) {
 // deutliche Kaufbestätigung: großes Schild mit Upgrade, neuer Stufe und Preis
 function drawBuyBanner(wallY, ctrY) {
   const f = ui.flash; if (!f || f.undo) return;
-  const e = t - f.t, dur = f.ok ? 1.5 : 0.9; if (e > dur) return;
+  const e = t - f.t, dur = f.ok ? 1.9 : 1.1; if (e > dur) return;
   const u = UPG[f.i], pop = e < 0.12 ? 0.6 + e / 0.12 * 0.5 : e < 0.22 ? 1.1 - (e - 0.12) : 1, out = e > dur - 0.25 ? (dur - e) / 0.25 : 1;
   const cy = Math.round((wallY + ctrY) / 2 + (1 - out) * 10);
   const l1 = f.ok ? 'GEKAUFT!' : f.max ? 'SCHON MAX!' : 'ZU WENIG GELD!';
   const l2 = f.ok ? u.name + ' STUFE ' + f.lv : u.name, l3 = f.ok ? '-' + f.cost + ' €' : '';
-  const sc = pop >= 1.05 ? 3 : 2, bw = Math.min(LW - 16, Math.max(textW(l1, 3), textW(l2, 1) + 16) + 30 + 56), bh = f.ok ? 74 : 50;
+  const sc = 2, bw = Math.min(LW - 16, Math.max(textW(l1, 3), textW(l2, 1) + 16) + 30 + 56), bh = f.ok ? 74 : 50;
   const bx = Math.round((LW - bw) / 2), by = cy - (bh >> 1), tx = bx + 54 + ((bw - 54) >> 1);
   g.save(); g.globalAlpha = Math.max(0, Math.min(1, out));
   R(bx + 3, by + 4, bw, bh, 'rgba(0,0,0,0.45)');
