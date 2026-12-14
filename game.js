@@ -5425,8 +5425,38 @@ function drawShop() {
     }
     ui.undo = { x: 0, y: btnY - 6, w: bx - 4, h: btnH + 12 };   // mittig zwischen Rand und WEITER
   }
+  // gerade erst reingekommen: Wand noch abgedunkelt, Tafeln werden nach und nach freigegeben
+  const lk = t - overAt;
+  if (lk < SHOP_LOCK) R(0, wallY, LW, LH - wallY, 'rgba(20,12,6,' + (0.55 * (1 - lk / SHOP_LOCK)).toFixed(3) + ')');
+  drawBuyBanner(wallY, ctrY);
 }
+// deutliche Kaufbestätigung: großes Schild mit Upgrade, neuer Stufe und Preis
+function drawBuyBanner(wallY, ctrY) {
+  const f = ui.flash; if (!f || f.undo) return;
+  const e = t - f.t, dur = f.ok ? 1.5 : 0.9; if (e > dur) return;
+  const u = UPG[f.i], pop = e < 0.12 ? 0.6 + e / 0.12 * 0.5 : e < 0.22 ? 1.1 - (e - 0.12) : 1, out = e > dur - 0.25 ? (dur - e) / 0.25 : 1;
+  const cy = Math.round((wallY + ctrY) / 2 + (1 - out) * 10);
+  const l1 = f.ok ? 'GEKAUFT!' : f.max ? 'SCHON MAX!' : 'ZU WENIG GELD!';
+  const l2 = f.ok ? u.name + ' STUFE ' + f.lv : u.name, l3 = f.ok ? '-' + f.cost + ' €' : '';
+  const sc = pop >= 1.05 ? 3 : 2, bw = Math.min(LW - 16, Math.max(textW(l1, 3), textW(l2, 1) + 16) + 30), bh = f.ok ? 64 : 44;
+  const bx = Math.round((LW - bw) / 2), by = cy - (bh >> 1);
+  g.save(); g.globalAlpha = Math.max(0, Math.min(1, out));
+  R(bx + 3, by + 4, bw, bh, 'rgba(0,0,0,0.45)');
+  const T = f.ok ? TIER[Math.min(4, f.lv)] : { c: '#b02214', hi: '#ff8a70' };
+  ob(bx, by, bw, bh, T.c); R(bx, by, bw, 2, T.hi); R(bx + 3, by + 3, bw - 6, bh - 6, '#2c1c10');
+  drawText(l1, LW / 2, by + 7, sc, f.ok ? '#9fe08a' : '#ff6a50', PAL.out, 'center');
+  drawText(l2, LW / 2, by + 7 + sc * 8 + 4, 1, '#fff', PAL.out, 'center');
+  if (l3) drawText(l3, LW / 2, by + bh - 17, 2, PAL.y1, PAL.out, 'center');
+  if (f.ok && e < 0.6) for (let k = 0; k < 10; k++) {   // Funken rund ums Schild
+    const a = k / 10 * 6.283 + f.t, rr = 20 + e * 140;
+    R(Math.round(LW / 2 + Math.cos(a) * rr * (bw / 90)), Math.round(cy + Math.sin(a) * rr * 0.6), 2, 2, k % 2 ? PAL.y1 : '#fff');
+  }
+  g.restore();
+}
+const SHOP_LOCK = 1.2;   // nach dem Wechsel zum Händler erst kurz schauen, dann kaufen
 function shopTap(lx, ly) {
+  if (t - overAt < SHOP_LOCK) return;
+  if (ui.flash && ui.flash.ok && !ui.flash.undo && t - ui.flash.t < 0.35) return;   // kein versehentlicher Doppelkauf
   if (inRect(ui.undo, lx, ly)) {
     const id = (save.bought || []).pop();
     if (!id) { Snd.buzz(); return; }
@@ -5441,9 +5471,9 @@ function shopTap(lx, ly) {
     Snd.clickSoft();
     const lv = save.up[u.id];
     if (lv < umax(u) && save.money >= COST[lv]) {
-      save.money -= COST[lv]; save.up[u.id]++; Snd.buy(); ui.flash = { i: r.i, t, ok: true };
+      save.money -= COST[lv]; save.up[u.id]++; Snd.buy(); vibrate([30, 40, 60]); ui.flash = { i: r.i, t, ok: true, cost: COST[lv], lv: lv + 1 };
       (save.bought = save.bought || []).push(u.id); storeSave();
-    } else { Snd.buzz(); ui.flash = { i: r.i, t, ok: false }; }
+    } else { Snd.buzz(); ui.flash = { i: r.i, t, ok: false, max: lv >= umax(u) }; }
   }
 }
 function render() {
